@@ -251,23 +251,34 @@ sub render_zone {
 
     my $zone = $result->{data}{zone};
 
-    # Links from before zones had tokens use the numeric id
-    # (/manage/vendor/zone?id=132). The API only returned the zone because
-    # the user may see it; send them to the token URL in the zone's account.
-    if (   $id =~ m/^\d+$/
+    # Show the zone in its own account, so the navigation, the billing
+    # controls and the links on the page are that account's. Links from the
+    # vendor admin list, from emails and from before zones had tokens
+    # (/manage/vendor/zone?id=132) come without it or with another account.
+    # The API only returned the zone because the user may see it, and
+    # ValidateSession lets vendor admins select any account. The redirect
+    # keeps the page: the zone page or the vendor admin page.
+    my $uri           = $self->request->uri;
+    my $zone_account  = $zone->{account_token}             // '';
+    my $current_token = $self->current_account->{id_token} // '';
+    if (   $self->request->method ne 'post'
+        && ($uri eq '/manage/vendor/zone' || $uri eq '/manage/vendor/admin')
         && $zone->{id_token}
-        && $self->request->uri eq '/manage/vendor/zone'
-        && $self->request->method ne 'post')
+        && ($id ne $zone->{id_token}
+            || ($zone_account && $zone_account ne $current_token))
+      )
     {
-        return $self->redirect(
-            $self->manage_url(
-                '/manage/vendor/zone',
-                {   id => $zone->{id_token},
-                    ($zone->{account_token} ? (a    => $zone->{account_token}) : ()),
-                    ($mode                  ? (mode => $mode)                  : ()),
-                }
-            )
+        my %args = (
+            id => $zone->{id_token},
+            ($zone_account ? (a => $zone_account) : ()),
         );
+        if ($uri eq '/manage/vendor/admin') {
+            $args{show} = 1;
+        }
+        elsif ($mode eq 'edit') {
+            $args{mode} = 'edit';
+        }
+        return $self->redirect($self->manage_url($uri, \%args));
     }
 
     $self->tpl_param('vz', $zone);
