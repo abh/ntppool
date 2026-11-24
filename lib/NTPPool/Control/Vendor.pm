@@ -98,9 +98,9 @@ sub manage_dispatch {
 
 # _get_id: read the 'id' request param and pass it through to the CAPI calls
 # unchanged. Accept a token (vz_... as minted by the Go API, or the legacy
-# vz-... form older zones kept from MySQL) or a purely numeric id (the Go API
-# may resolve numerics later); anything else returns undef and callers
-# redirect to /manage/vendor.
+# vz-... form older zones kept from MySQL) or a purely numeric id (old links;
+# GetVendorZone resolves it and render_zone redirects to the token URL);
+# anything else returns undef and callers redirect to /manage/vendor.
 sub _get_id {
     my $self = shift;
     my $id   = $self->req_param('id');
@@ -250,6 +250,26 @@ sub render_zone {
     }
 
     my $zone = $result->{data}{zone};
+
+    # Links from before zones had tokens use the numeric id
+    # (/manage/vendor/zone?id=132). The API only returned the zone because
+    # the user may see it; send them to the token URL in the zone's account.
+    if (   $id =~ m/^\d+$/
+        && $zone->{id_token}
+        && $self->request->uri eq '/manage/vendor/zone'
+        && $self->request->method ne 'post')
+    {
+        return $self->redirect(
+            $self->manage_url(
+                '/manage/vendor/zone',
+                {   id => $zone->{id_token},
+                    ($zone->{account_token} ? (a    => $zone->{account_token}) : ()),
+                    ($mode                  ? (mode => $mode)                  : ()),
+                }
+            )
+        );
+    }
+
     $self->tpl_param('vz', $zone);
 
 # Check subscription status for the zone's account (not current_account, which might be admin)

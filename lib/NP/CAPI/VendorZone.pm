@@ -285,7 +285,9 @@ B<Arguments:>
         $self->api_auth_params,      # Provides auth (user/session token) and context (X-Forwarded-For)
         account => $account->{id_token},  # Optional: Account selection token
         id_token => $value,       # string - id_token identifies the zone (required). Pass the value the API returned
- unchanged; don't check its format.
+ unchanged; don't check its format. A numeric vendor_zone_id also works
+ for zones created before 2020-04-18, for links in emails from before
+ zones had tokens; the response has the token.
     );
 
 B<Returns:>
