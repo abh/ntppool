@@ -1,0 +1,11 @@
+[%# Tabs for a zone's pages. Set active to 'settings' or 'application'. %]
+<ul class="nav nav-tabs mb-3">
+    <li class="nav-item">
+        <a class="nav-link[% IF active == 'settings' %] active[% END %]"
+           [% IF active == 'settings' %]aria-current="page" [% END %]href="[% combust.manage_url('/manage/vendor/zone/settings', id=vz.id_token) %]">Settings</a>
+    </li>
+    <li class="nav-item">
+        <a class="nav-link[% IF active == 'application' %] active[% END %]"
+           [% IF active == 'application' %]aria-current="page" [% END %]href="[% combust.manage_url('/manage/vendor/zone', id=vz.id_token) %]">Application</a>
+    </li>
+</ul>

@@ -336,3 +336,32 @@ export async function editZone(page: Page, idToken: string, fields: ZoneFields):
   await expectNoErrorBleed(page, page.url());
   await expect(errorAlerts(page), "the edit should save without an error alert").toHaveCount(0);
 }
+
+export type DnsNames = "sntp" | "legacy";
+
+/** The zone's Settings page (render_settings, tpl/vendor/settings.html). */
+export function settingsPath(idToken: string): string {
+  return `/manage/vendor/zone/settings?id=${encodeURIComponent(idToken)}`;
+}
+
+/**
+ * Open the Settings page, pick the DNS names and save. A successful save
+ * redirects back to the Settings page; an API error re-renders it with an
+ * alert, which this helper treats as a failure.
+ */
+export async function setDnsNames(page: Page, idToken: string, choice: DnsNames): Promise<void> {
+  await expectCleanPage(page, bust(settingsPath(idToken)));
+  await page.locator(`#client_type_${choice}`).check();
+  await Promise.all([
+    page.waitForNavigation({ waitUntil: "load" }),
+    page.locator('form[action*="/manage/vendor/zone/settings"] input[type="submit"]').click(),
+  ]);
+  await expectNoErrorBleed(page, page.url());
+  await expect(errorAlerts(page), `saving ${choice} should not show an error alert`).toHaveCount(0);
+  await expect(page.locator(`#client_type_${choice}`), `${choice} should be selected after the save`).toBeChecked();
+}
+
+/** The "Current DNS names" list on the Settings page. */
+export async function currentDnsNames(page: Page): Promise<string[]> {
+  return (await page.locator("ul > li > code").allInnerTexts()).map((name) => name.trim());
+}

@@ -1,0 +1,84 @@
+[% USE Number.Format %]
+
+[% PROCESS tpl/vendor/_errors.html %]
+
+<div class="row">
+    <div class="col-md-12">
+        For help or questions, email <a href="mailto:vendors@ntppool.org?subject=Vendor%20DNS%20Zone%20(account%20[% vz.account_token | html %])">vendors@ntppool.org</a>.
+    </div>
+</div>
+
+<div class="row">
+
+    <div class="col-md-10 float-end">
+
+    <h3>"[% vz.zone_name | html %]" zone</h3>
+
+    [% PROCESS tpl/vendor/_zone_tabs.html active='settings' %]
+
+    <h4>DNS zone</h4>
+    <blockquote>[% vz.zone_name | html %].[% vz.dns_root_origin | html %]</blockquote>
+
+    <h4>Number of devices</h4>
+    <blockquote>
+        [% vz.device_count | format_number %]
+    </blockquote>
+
+    <h4>Current DNS names</h4>
+    <ul>
+        [% FOR name IN vz.hostnames %]
+        <li><code>[% name | html %]</code></li>
+        [% END %]
+    </ul>
+
+    [% SET switch_back_locked = 0 %]
+    [% IF vz.status == 'Approved' AND vz.client_type == 'legacy' AND NOT vz.switch_back_until AND NOT is_vendor_admin %]
+    [% SET switch_back_locked = 1 %]
+    [% END %]
+
+    <h4>DNS names to use</h4>
+    <form method="post" action="[% combust.manage_url('/manage/vendor/zone/settings', id=vz.id_token) %]" accept-charset="utf-8">
+        <input type="hidden" name="id" value="[% vz.id_token | html %]" />
+        <input type="hidden" name="a" value="[% combust.current_account.id_token | html %]">
+        <input type="hidden" name="auth_token" value="[% combust.auth_token %]">
+
+        <div class="form-check mb-3">
+            <input class="form-check-input" type="radio" name="client_type" id="client_type_sntp" value="sntp"
+                   [% IF vz.client_type == 'sntp' %]checked[% END %]
+                   [% IF switch_back_locked %]disabled[% END %]>
+            <label class="form-check-label" for="client_type_sntp">
+                <b>One name</b><br>
+                <code>[% vz.zone_name | html %].[% vz.dns_root_origin | html %]</code>
+            </label>
+        </div>
+
+        <div class="form-check mb-3">
+            <input class="form-check-input" type="radio" name="client_type" id="client_type_legacy" value="legacy"
+                   [% IF vz.client_type == 'legacy' %]checked[% END %]>
+            <label class="form-check-label" for="client_type_legacy">
+                <b>One name plus numbered names</b><br>
+                <code>[% vz.zone_name | html %].[% vz.dns_root_origin | html %]</code><br>
+                [% FOR i IN [0, 1, 2, 3] %]
+                <code>[% i %].[% vz.zone_name | html %].[% vz.dns_root_origin | html %]</code><br>
+                [% END %]
+            </label>
+        </div>
+
+        [% IF switch_back_until %]
+        <p id="switch-back-note">
+            You can switch back to one name until
+            [% switch_back_until.strftime('%B %{day}, %Y, %H:%M') %] UTC.
+        </p>
+        [% ELSIF switch_back_locked %]
+        <p id="switch-back-note">
+            To switch back to one name, email
+            <a href="mailto:vendors@ntppool.org?subject=Vendor%20zone%20[% vz.zone_name | uri %]%20switch%20to%20one%20name">vendors@ntppool.org</a>.
+        </p>
+        [% END %]
+
+        <input type="submit" class="btn btn-primary" value="Save" />
+        <a class="btn btn-secondary" href="[% combust.manage_url('/manage/vendor') %]">Back to list</a>
+    </form>
+
+    </div>
+</div>

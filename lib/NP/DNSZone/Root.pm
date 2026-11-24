@@ -272,23 +272,20 @@ sub populate_vendor_zones {
         closedir $dir;
         for my $vendor (@vendor_files) {
             $vendor =~ s!.*/!!;
-            $vendors{$vendor} = {type => 'ntp'};
+            $vendors{$vendor} = {type => 'legacy'};
         }
     }
 
     for my $name (sort keys %vendors) {
         next unless $name;    # vendor_name="" on separate dns root
         my $client_type = $vendors{$name}->{type};
-        my $sntp        = ($client_type eq 'sntp' or $client_type eq 'legacy');
-        my $ntp         = ($client_type eq 'ntp'  or $client_type eq 'legacy');
-        unless ($sntp or $ntp) {
-            $sntp = 1;
-            $ntp  = 1;
-        }
-        if ($sntp) {
-            $root->data->{"$name"}->{alias} = "";
-        }
-        if ($ntp) {
+        die "vendor zone '$name': unknown client_type '" . ($client_type // '') . "'"
+          unless defined $client_type
+          and ($client_type eq 'sntp' or $client_type eq 'legacy');
+
+        # sntp: the bare name; legacy: the bare name and the numbered names
+        $root->data->{"$name"}->{alias} = "";
+        if ($client_type eq 'legacy') {
             for my $i (0 .. 3) {
                 $root->data->{"$i.$name"}->{alias} = $i;
             }

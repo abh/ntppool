@@ -16,6 +16,7 @@ our @EXPORT_OK = qw(
     update_vendor_zone
     submit_vendor_zone
     update_vendor_zone_status
+    update_vendor_zone_settings
     list_vendor_zones_admin
     get_vendor_zone_form_metadata
 );
@@ -26,7 +27,7 @@ NP::CAPI::VendorZone - ConnectRPC client for VendorZoneService
 
 =head1 SYNOPSIS
 
-    use NP::CAPI::VendorZone qw(list_vendor_zones get_vendor_zone request_vendor_zone update_vendor_zone submit_vendor_zone update_vendor_zone_status list_vendor_zones_admin get_vendor_zone_form_metadata);
+    use NP::CAPI::VendorZone qw(list_vendor_zones get_vendor_zone request_vendor_zone update_vendor_zone submit_vendor_zone update_vendor_zone_status update_vendor_zone_settings list_vendor_zones_admin get_vendor_zone_form_metadata);
     # ListVendorZones lists vendor zones for an account.
 Authentication: Required via session middleware (sessions.GetAccount).
 Authorization: lists the zones of the selected account.
@@ -76,6 +77,18 @@ Authentication: Required via session middleware (sessions.GetUser).
 Authorization: User must have vendor_admin privilege.
 Transitions: Pending->Approved, Pending->Rejected, Rejected->Approved.
     my $result = update_vendor_zone_status(
+        $self->api_auth_params,      # Provides auth and context
+        account => $account->{id_token},
+    );
+
+    # UpdateVendorZoneSettings changes a zone's client type, which decides its
+DNS names (sntp: one name; legacy: also the numbered names).
+Authentication: Required via session middleware (sessions.GetUser).
+Authorization: a member of the zone's account, or vendor_admin. On an
+Approved zone, only vendor_admin may move legacy back to sntp once the
+switch-back window has closed (see VendorZone.switch_back_until).
+Every change is recorded in the audit log.
+    my $result = update_vendor_zone_settings(
         $self->api_auth_params,      # Provides auth and context
         account => $account->{id_token},
     );
@@ -205,7 +218,7 @@ Hashref with structure:
                 device_count => ...,  # int - device_count is estimated number of devices
                 device_information => ...,  # string - device_information is implementation details (admin-only)
                 contact_information => ...,  # string - contact_information is NOC/engineering contacts (admin-only)
-                client_type => ...,  # string - client_type is the NTP client type (sntp, ntp, legacy)
+                client_type => ...,  # string - client_type is "sntp" or "legacy"
                 opensource_info => ...,  # string - opensource_info is justification for opensource
                 rt_ticket => ...,  # int - rt_ticket is optional admin tracking number
                 dns_root_origin => ...,  # string - dns_root_origin is the DNS root domain (e.g., "pool.ntp.org")
@@ -214,6 +227,9 @@ Hashref with structure:
                 opensource_approved => ...,  # bool - opensource_approved is staff's determination (unset = undecided).
                 rejection_reason => ...,  # string - rejection_reason is the staff note returned only to vendor_admin callers.
                 modified_on => ...,  # string - modified_on is when the zone was last modified (RFC3339).
+                hostnames => ...,  # string - hostnames are the DNS names clients of this zone use, from client_type.
+                switch_back_until => ...,  # string - switch_back_until is the RFC3339 time until which a non-staff caller may
+ still move this Approved legacy zone back to sntp. Unset otherwise.
             },
             # ... more items
         ],  # arrayref[hashref (VendorZone)] - zones is the list of vendor zones
@@ -314,7 +330,7 @@ Hashref with structure:
                 device_count => ...,  # int - device_count is estimated number of devices
                 device_information => ...,  # string - device_information is implementation details (admin-only)
                 contact_information => ...,  # string - contact_information is NOC/engineering contacts (admin-only)
-                client_type => ...,  # string - client_type is the NTP client type (sntp, ntp, legacy)
+                client_type => ...,  # string - client_type is "sntp" or "legacy"
                 opensource_info => ...,  # string - opensource_info is justification for opensource
                 rt_ticket => ...,  # int - rt_ticket is optional admin tracking number
                 dns_root_origin => ...,  # string - dns_root_origin is the DNS root domain (e.g., "pool.ntp.org")
@@ -323,6 +339,9 @@ Hashref with structure:
                 opensource_approved => ...,  # bool - opensource_approved is staff's determination (unset = undecided).
                 rejection_reason => ...,  # string - rejection_reason is the staff note returned only to vendor_admin callers.
                 modified_on => ...,  # string - modified_on is when the zone was last modified (RFC3339).
+                hostnames => ...,  # arrayref[string] - hostnames are the DNS names clients of this zone use, from client_type.
+                switch_back_until => ...,  # string - switch_back_until is the RFC3339 time until which a non-staff caller may
+ still move this Approved legacy zone back to sntp. Unset otherwise.
             },  # hashref (VendorZone) - zone contains the complete vendor zone details
         },
         error        => undef,       # Error message (if any)
@@ -399,7 +418,6 @@ B<Arguments:>
         device_count => $value,       # int - device_count is estimated number of devices (required)
         device_information => $value,       # string - device_information is implementation details (optional, admin-only)
         contact_information => $value,       # string - contact_information is NOC/engineering contacts (optional, admin-only)
-        client_type => $value,       # string - client_type is the NTP client type (default: sntp)
     );
 
 B<Returns:>
@@ -430,7 +448,7 @@ Hashref with structure:
                 device_count => ...,  # int - device_count is estimated number of devices
                 device_information => ...,  # string - device_information is implementation details (admin-only)
                 contact_information => ...,  # string - contact_information is NOC/engineering contacts (admin-only)
-                client_type => ...,  # string - client_type is the NTP client type (sntp, ntp, legacy)
+                client_type => ...,  # string - client_type is "sntp" or "legacy"
                 opensource_info => ...,  # string - opensource_info is justification for opensource
                 rt_ticket => ...,  # int - rt_ticket is optional admin tracking number
                 dns_root_origin => ...,  # string - dns_root_origin is the DNS root domain (e.g., "pool.ntp.org")
@@ -439,6 +457,9 @@ Hashref with structure:
                 opensource_approved => ...,  # bool - opensource_approved is staff's determination (unset = undecided).
                 rejection_reason => ...,  # string - rejection_reason is the staff note returned only to vendor_admin callers.
                 modified_on => ...,  # string - modified_on is when the zone was last modified (RFC3339).
+                hostnames => ...,  # arrayref[string] - hostnames are the DNS names clients of this zone use, from client_type.
+                switch_back_until => ...,  # string - switch_back_until is the RFC3339 time until which a non-staff caller may
+ still move this Approved legacy zone back to sntp. Unset otherwise.
             },  # hashref (VendorZone) - zone contains the complete vendor zone details
         },
         error        => undef,       # Error message (if any)
@@ -508,7 +529,6 @@ sub request_vendor_zone {
     $request{'device_count'} = delete $args{'device_count'} if exists $args{'device_count'};
     $request{'device_information'} = delete $args{'device_information'} if exists $args{'device_information'};
     $request{'contact_information'} = delete $args{'contact_information'} if exists $args{'contact_information'};
-    $request{'client_type'} = delete $args{'client_type'} if exists $args{'client_type'};
 
     return connect_rpc(
         service     => 'ntppool.vendorzone.v1.VendorZoneService',
@@ -561,7 +581,7 @@ Hashref with structure:
                 device_count => ...,  # int - device_count is estimated number of devices
                 device_information => ...,  # string - device_information is implementation details (admin-only)
                 contact_information => ...,  # string - contact_information is NOC/engineering contacts (admin-only)
-                client_type => ...,  # string - client_type is the NTP client type (sntp, ntp, legacy)
+                client_type => ...,  # string - client_type is "sntp" or "legacy"
                 opensource_info => ...,  # string - opensource_info is justification for opensource
                 rt_ticket => ...,  # int - rt_ticket is optional admin tracking number
                 dns_root_origin => ...,  # string - dns_root_origin is the DNS root domain (e.g., "pool.ntp.org")
@@ -570,6 +590,9 @@ Hashref with structure:
                 opensource_approved => ...,  # bool - opensource_approved is staff's determination (unset = undecided).
                 rejection_reason => ...,  # string - rejection_reason is the staff note returned only to vendor_admin callers.
                 modified_on => ...,  # string - modified_on is when the zone was last modified (RFC3339).
+                hostnames => ...,  # arrayref[string] - hostnames are the DNS names clients of this zone use, from client_type.
+                switch_back_until => ...,  # string - switch_back_until is the RFC3339 time until which a non-staff caller may
+ still move this Approved legacy zone back to sntp. Unset otherwise.
             },  # hashref (VendorZone) - zone contains the updated vendor zone
         },
         error        => undef,       # Error message (if any)
@@ -680,7 +703,7 @@ Hashref with structure:
                 device_count => ...,  # int - device_count is estimated number of devices
                 device_information => ...,  # string - device_information is implementation details (admin-only)
                 contact_information => ...,  # string - contact_information is NOC/engineering contacts (admin-only)
-                client_type => ...,  # string - client_type is the NTP client type (sntp, ntp, legacy)
+                client_type => ...,  # string - client_type is "sntp" or "legacy"
                 opensource_info => ...,  # string - opensource_info is justification for opensource
                 rt_ticket => ...,  # int - rt_ticket is optional admin tracking number
                 dns_root_origin => ...,  # string - dns_root_origin is the DNS root domain (e.g., "pool.ntp.org")
@@ -689,6 +712,9 @@ Hashref with structure:
                 opensource_approved => ...,  # bool - opensource_approved is staff's determination (unset = undecided).
                 rejection_reason => ...,  # string - rejection_reason is the staff note returned only to vendor_admin callers.
                 modified_on => ...,  # string - modified_on is when the zone was last modified (RFC3339).
+                hostnames => ...,  # arrayref[string] - hostnames are the DNS names clients of this zone use, from client_type.
+                switch_back_until => ...,  # string - switch_back_until is the RFC3339 time until which a non-staff caller may
+ still move this Approved legacy zone back to sntp. Unset otherwise.
             },  # hashref (VendorZone) - zone contains the complete vendor zone details (for email template)
             email_sent => ...,  # bool - email_sent indicates if the notification email was sent successfully
             user_email => ...,  # string - user_email is the zone owner's email address
@@ -821,7 +847,7 @@ Hashref with structure:
                 device_count => ...,  # int - device_count is estimated number of devices
                 device_information => ...,  # string - device_information is implementation details (admin-only)
                 contact_information => ...,  # string - contact_information is NOC/engineering contacts (admin-only)
-                client_type => ...,  # string - client_type is the NTP client type (sntp, ntp, legacy)
+                client_type => ...,  # string - client_type is "sntp" or "legacy"
                 opensource_info => ...,  # string - opensource_info is justification for opensource
                 rt_ticket => ...,  # int - rt_ticket is optional admin tracking number
                 dns_root_origin => ...,  # string - dns_root_origin is the DNS root domain (e.g., "pool.ntp.org")
@@ -830,6 +856,9 @@ Hashref with structure:
                 opensource_approved => ...,  # bool - opensource_approved is staff's determination (unset = undecided).
                 rejection_reason => ...,  # string - rejection_reason is the staff note returned only to vendor_admin callers.
                 modified_on => ...,  # string - modified_on is when the zone was last modified (RFC3339).
+                hostnames => ...,  # arrayref[string] - hostnames are the DNS names clients of this zone use, from client_type.
+                switch_back_until => ...,  # string - switch_back_until is the RFC3339 time until which a non-staff caller may
+ still move this Approved legacy zone back to sntp. Unset otherwise.
             },  # hashref (VendorZone) - zone contains the complete vendor zone details (for email template)
             user_email => ...,  # string - user_email is the zone owner's email address (for approval emails)
             email_sent => ...,  # bool - email_sent indicates if the notification email was sent successfully
@@ -908,6 +937,120 @@ sub update_vendor_zone_status {
     return connect_rpc(
         service     => 'ntppool.vendorzone.v1.VendorZoneService',
         method      => 'UpdateVendorZoneStatus',
+        request     => \%request,
+        %args  # Pass through auth, account, context
+    );
+}
+
+
+=head2 update_vendor_zone_settings
+
+UpdateVendorZoneSettings changes a zone's client type, which decides its
+DNS names (sntp: one name; legacy: also the numbered names).
+Authentication: Required via session middleware (sessions.GetUser).
+Authorization: a member of the zone's account, or vendor_admin. On an
+Approved zone, only vendor_admin may move legacy back to sntp once the
+switch-back window has closed (see VendorZone.switch_back_until).
+Every change is recorded in the audit log.
+
+B<Arguments:>
+
+    my $result = update_vendor_zone_settings(
+        $self->api_auth_params,      # Provides auth (user/session token) and context (X-Forwarded-For)
+        account => $account->{id_token},  # Optional: Account selection token
+        id_token => $value,       # string - id_token is the zone token ID
+        client_type => $value,       # string - client_type is "sntp" or "legacy"; unset leaves it unchanged
+    );
+
+B<Returns:>
+
+Hashref with structure:
+
+    {
+        code         => 200,         # HTTP status code
+        status_line  => "200 OK",    # HTTP status text
+        connect_code => undef,       # ConnectRPC error code (or undef)
+        data         => {            # Response data
+            zone => {
+                vendor_zone_id => ...,  # int - Core identification
+ vendor_zone_id is the numeric ID
+                id_token => ...,  # string - id_token is the zone token ID. New zones get "vz_{token}"; treat it as
+ opaque and pass it back unchanged.
+                zone_name => ...,  # string - zone_name is the DNS zone name (e.g., "example")
+                status => ...,  # string - status is the zone status (New, Pending, Approved, Rejected)
+                created_on => ...,  # string - created_on is when the zone was requested (RFC3339)
+                approved_on => ...,  # string - approved_on is when the zone was approved (RFC3339, empty if pending)
+                organization_name => ...,  # string - Zone details
+ organization_name is the organization name
+                request_information => ...,  # string - request_information describes usage
+                device_count => ...,  # int - device_count is estimated number of devices
+                device_information => ...,  # string - device_information is implementation details (admin-only)
+                contact_information => ...,  # string - contact_information is NOC/engineering contacts (admin-only)
+                client_type => ...,  # string - client_type is "sntp" or "legacy"
+                opensource_info => ...,  # string - opensource_info is justification for opensource
+                rt_ticket => ...,  # int - rt_ticket is optional admin tracking number
+                dns_root_origin => ...,  # string - dns_root_origin is the DNS root domain (e.g., "pool.ntp.org")
+                account_token => ...,  # string - account_token identifies the owning account
+                opensource_requested => ...,  # bool - opensource_requested is the vendor's claim ("applying as open source").
+                opensource_approved => ...,  # bool - opensource_approved is staff's determination (unset = undecided).
+                rejection_reason => ...,  # string - rejection_reason is the staff note returned only to vendor_admin callers.
+                modified_on => ...,  # string - modified_on is when the zone was last modified (RFC3339).
+                hostnames => ...,  # arrayref[string] - hostnames are the DNS names clients of this zone use, from client_type.
+                switch_back_until => ...,  # string - switch_back_until is the RFC3339 time until which a non-staff caller may
+ still move this Approved legacy zone back to sntp. Unset otherwise.
+            },  # hashref (VendorZone) - zone contains the updated vendor zone
+        },
+        error        => undef,       # Error message (if any)
+        trace_id     => "...",       # OpenTelemetry trace ID
+    }
+
+B<Response Data Structure:>
+
+The C<data> field contains:
+
+=over 4
+
+=item * B<zone> (hashref (VendorZone))
+
+zone contains the updated vendor zone
+
+
+=back
+
+B<ConnectRPC Error Codes:>
+
+    unauthenticated, permission_denied, internal, invalid_argument, etc.
+
+B<Example:>
+
+    my $result = update_vendor_zone_settings(
+        $self->api_auth_params,           # Provides auth and context
+        account => $account->{id_token},  # Account from hashref
+    );
+
+    if ($result->{error}) {
+        warn "Error: $result->{error}";
+    } else {
+        my $data = $result->{data};
+        # Use response fields...
+    }
+
+=cut
+
+sub update_vendor_zone_settings {
+    my $validation_error = validate_key_value_args('update_vendor_zone_settings', @_);
+    return $validation_error if $validation_error;
+
+    my %args = @_;
+
+    # Extract request fields from args
+    my %request = ();
+    $request{'id_token'} = delete $args{'id_token'} if exists $args{'id_token'};
+    $request{'client_type'} = delete $args{'client_type'} if exists $args{'client_type'};
+
+    return connect_rpc(
+        service     => 'ntppool.vendorzone.v1.VendorZoneService',
+        method      => 'UpdateVendorZoneSettings',
         request     => \%request,
         %args  # Pass through auth, account, context
     );

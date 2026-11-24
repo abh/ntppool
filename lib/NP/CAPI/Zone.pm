@@ -450,7 +450,7 @@ Hashref with structure:
             {
                 id => ...,  # int - id is the database ID of the vendor zone
                 zone_name => ...,  # string - zone_name is the vendor zone name
-                client_type => ...,  # string - client_type is "sntp" or "ntp"
+                client_type => ...,  # string - client_type is "sntp" or "legacy"
             },
             # ... more items
         ],  # arrayref[hashref (ActiveVendorZone)] - vendor_zones contains approved vendor zones for this DNS root

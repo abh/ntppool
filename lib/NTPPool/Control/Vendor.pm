@@ -14,6 +14,7 @@ use NP::CAPI::VendorZone qw(
     update_vendor_zone
     submit_vendor_zone
     update_vendor_zone_status
+    update_vendor_zone_settings
     list_vendor_zones_admin
     get_vendor_zone_form_metadata
 );
@@ -24,6 +25,7 @@ use NP::CAPI::Subscription qw(
     update_account_stripe_customer
 );
 use JSON::XS ();
+use DateTime;
 
 my $json = JSON::XS->new->pretty->utf8->convert_blessed;
 
@@ -39,6 +41,10 @@ sub manage_dispatch {
     }
 
     return $self->render_form if $self->request->uri =~ m!^/manage/vendor/new$!;
+
+    if ($self->request->uri eq '/manage/vendor/zone/settings') {
+        return $self->render_settings;
+    }
 
     if ($self->request->uri eq '/manage/vendor/zone') {
 
@@ -94,6 +100,23 @@ sub manage_dispatch {
       if $self->request->uri =~ m!^/manage/vendor/?$!;
 
     return NOT_FOUND;
+}
+
+# _parse_api_time parses a UTC RFC3339 timestamp from the API, as Go's
+# time.RFC3339 writes it, into a DateTime. Anything else is an error.
+sub _parse_api_time {
+    my $value = shift;
+    $value =~ m/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})Z\z/
+      or die "unexpected API timestamp: '$value'";
+    return DateTime->new(
+        year      => $1,
+        month     => $2,
+        day       => $3,
+        hour      => $4,
+        minute    => $5,
+        second    => $6,
+        time_zone => 'UTC'
+    );
 }
 
 # _get_id: read the 'id' request param and pass it through to the CAPI calls
@@ -224,12 +247,15 @@ sub render_zones {
     return OK, $self->evaluate_template('tpl/vendor.html');
 }
 
-sub render_zone {
+# _load_zone_page fetches the zone for a zone page and redirects the page to
+# the zone's own account and token URL when needed. It returns ($zone) when
+# the page should render, or (undef, \@response) with the response the
+# caller returns as is: a redirect, or an error status.
+sub _load_zone_page {
     my ($self, $id, $mode) = @_;
 
-    return $self->redirect($self->manage_url('/manage/vendor')) unless $id;
-
-    $mode ||= $self->req_param('mode') || '';
+    return (undef, [$self->redirect($self->manage_url('/manage/vendor'))])
+      unless $id;
 
     # Fetch zone via API
     my $result = get_vendor_zone(
@@ -240,13 +266,13 @@ sub render_zone {
 
     if ($result->{error}) {
         if ($result->{code} == 404 || $result->{code} == 403) {
-            return $self->redirect($self->manage_url('/manage/vendor'));
+            return (undef, [$self->redirect($self->manage_url('/manage/vendor'))]);
         }
         warn "API error getting vendor zone: "
           . $result->{error}
           . " (trace: "
           . ($result->{trace_id} || 'none') . ")";
-        return $result->{code};
+        return (undef, [$result->{code}]);
     }
 
     my $zone = $result->{data}{zone};
@@ -257,12 +283,15 @@ sub render_zone {
     # (/manage/vendor/zone?id=132) come without it or with another account.
     # The API only returned the zone because the user may see it, and
     # ValidateSession lets vendor admins select any account. The redirect
-    # keeps the page: the zone page or the vendor admin page.
+    # keeps the page: the zone page, its settings page or the vendor admin
+    # page.
     my $uri           = $self->request->uri;
     my $zone_account  = $zone->{account_token}             // '';
     my $current_token = $self->current_account->{id_token} // '';
-    if (   $self->request->method ne 'post'
-        && ($uri eq '/manage/vendor/zone' || $uri eq '/manage/vendor/admin')
+    if ($self->request->method ne 'post'
+        && (   $uri eq '/manage/vendor/zone'
+            || $uri eq '/manage/vendor/zone/settings'
+            || $uri eq '/manage/vendor/admin')
         && $zone->{id_token}
         && ($id ne $zone->{id_token}
             || ($zone_account && $zone_account ne $current_token))
@@ -278,8 +307,19 @@ sub render_zone {
         elsif ($mode eq 'edit') {
             $args{mode} = 'edit';
         }
-        return $self->redirect($self->manage_url($uri, \%args));
+        return (undef, [$self->redirect($self->manage_url($uri, \%args))]);
     }
+
+    return ($zone);
+}
+
+sub render_zone {
+    my ($self, $id, $mode) = @_;
+
+    $mode ||= $self->req_param('mode') || '';
+
+    my ($zone, $response) = $self->_load_zone_page($id, $mode);
+    return @$response unless $zone;
 
     $self->tpl_param('vz', $zone);
 
@@ -426,6 +466,59 @@ sub render_zone {
     }
 
     return OK, $self->evaluate_template('tpl/vendor/show.html');
+}
+
+sub render_settings {
+    my $self = shift;
+
+    my $id = $self->_get_id;
+
+    my $errors;
+    if ($self->request->method eq 'post') {
+        return $self->redirect($self->manage_url('/manage/vendor')) unless $id;
+
+        my %args = (
+            auth     => $self->plain_cookie($self->user_cookie_name),
+            account  => $self->current_account->{id_token},
+            context  => $self->_get_request_context(),
+            id_token => $id,
+        );
+        my $client_type = $self->req_param('client_type');
+        $args{client_type} = $client_type if defined $client_type;
+
+        my $result = update_vendor_zone_settings(%args);
+
+        if ($result->{error}) {
+            warn "API error in render_settings: "
+              . $result->{error}
+              . " (trace: "
+              . ($result->{trace_id} || 'none') . ")";
+            $errors = {general => $result->{error}, trace_id => $result->{trace_id}};
+        }
+        else {
+            return $self->redirect(
+                $self->manage_url(
+                    '/manage/vendor/zone/settings',
+                    {   id => $result->{data}{zone}{id_token},
+                        a  => $self->current_account->{id_token},
+                    }
+                )
+            );
+        }
+    }
+
+    # The page shows the zone as it is now: after a failed save, the stored
+    # value, not the one the form sent.
+    my ($zone, $response) = $self->_load_zone_page($id, '');
+    return @$response unless $zone;
+
+    $self->tpl_param('errors',            $errors) if $errors;
+    $self->tpl_param('vz',                $zone);
+    $self->tpl_param('switch_back_until', _parse_api_time($zone->{switch_back_until}))
+      if $zone->{switch_back_until};
+    $self->tpl_param('is_vendor_admin', $self->user_is_vendor_admin ? 1 : 0);
+
+    return OK, $self->evaluate_template('tpl/vendor/settings.html');
 }
 
 sub render_submit {
