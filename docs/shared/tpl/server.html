@@ -136,7 +136,31 @@ The zones are ordered by the number of DNS answers from each zone in the
 last 72 hours that included the server's IP address. The second number is
 the server's expected share from its "netspeed": its permyriad of the zone's
 total netspeed, following changes to the setting and counting only the time
-the server was in DNS.
+the server was in DNS.<br>
+<br>
+[%- example_zone = '';
+    FOR zone = server_data.zones;
+        NEXT UNLESS zone.dns AND zone.name != '@';
+        IF zone.name.length == 2;
+            example_zone = zone;
+            LAST;
+        END;
+        IF NOT example_zone;
+            example_zone = zone;
+        END;
+    END;
+%]
+[% IF example_zone %]
+Each zone counts every answer it gave out. For [% example_zone.fqdn | html %]
+that's queries for 2.[% example_zone.fqdn | html %], and queries for
+2.pool.ntp.org that GeoDNS answered from [% example_zone.fqdn | html %]
+[%- IF example_zone.description %] (usually from clients in
+[% example_zone.description | html %])[% END %].
+[% ELSE %]
+Each zone counts every answer it gave out, whether the client asked for
+the zone by name or GeoDNS chose the zone for a query to pool.ntp.org.
+[% END %]
+Both pick servers with the same netspeed weights.
 </p>
 [% END %]
 
