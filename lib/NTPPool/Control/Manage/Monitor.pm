@@ -167,6 +167,12 @@ sub render_monitor {
     my $metrics = $self->monitor_metrics(names => $name);
     $self->tpl_param('metrics', $metrics);
 
+    # The history of the monitor (IPv4 and IPv6), for monitor admins.
+    if ($self->user_is_monitor_admin) {
+        $self->tpl_param('logs',
+            $self->account_logs(monitor_tls_name => $mon->{tls_name}));
+    }
+
     return ($opt{status} || OK), $self->evaluate_template('tpl/monitors/show.html');
 }
 

@@ -539,7 +539,7 @@ sub render_users {
     $self->tpl_param('users',         $users);
     $self->tpl_param('users_error',   1) unless defined $users;
 
-    if ($self->user_is_support_staff) {
+    if ($self->user_is_any_staff) {
 
       # Use new AuditService API (eliminates N+1 query problem: ~150 queries → ~5 queries)
         my $logs = $self->account_logs(types => ['invitation', 'account-users'],);
@@ -553,15 +553,26 @@ sub render_account_form {
     my ($self, $account) = @_;
     $self->tpl_param('account', $account);
 
-    if ($account && ($self->user_is_support_staff || $self->user_is_monitor_admin)) {
-        if (my $flags = $self->account_flags($account)) {
-            $self->tpl_param('account_flags',  $flags);
-            $self->tpl_param('monitor_config', $flags->{monitor_config});
+    # One GetAccount call for the staff panels: the flags for support and
+    # monitor staff, the counts for every staff role.
+    if ($account && $self->user_is_any_staff) {
+        my $want_flags = $self->user_is_support_staff || $self->user_is_monitor_admin;
+        my $details    = $self->account_details(
+            $account,
+            include_flags  => $want_flags,
+            include_counts => 1,
+        );
+        if ($details) {
+            if ($want_flags && (my $flags = $details->{flags})) {
+                $self->tpl_param('account_flags',  $flags);
+                $self->tpl_param('monitor_config', $flags->{monitor_config});
+            }
+            $self->tpl_param('account_counts', $details->{counts});
         }
     }
 
     # todo: how do you end up here without an account?
-    if ($self->user_is_support_staff && $self->current_account) {
+    if ($self->user_is_any_staff && $self->current_account) {
 
       # Use new AuditService API (eliminates N+1 query problem: ~150 queries → ~5 queries)
         my $logs = $self->account_logs();

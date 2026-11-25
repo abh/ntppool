@@ -250,6 +250,16 @@ sub user_is_support_staff {
     return $self->{_user_privileges}{support_staff} || 0;
 }
 
+# Any staff role, as the API's IsStaff. The API decides what each role
+# sees; this only gates whether a staff panel is shown at all.
+sub user_is_any_staff {
+    my $self = shift;
+    return
+         $self->user_is_support_staff
+      || $self->user_is_vendor_admin
+      || $self->user_is_monitor_admin;
+}
+
 sub user_is_monitor_admin {
     my $self = shift;
     $self->current_account();    # Ensure session data is loaded
@@ -873,28 +883,38 @@ sub monitor_eligibility {
     };
 }
 
-sub account_flags {
-    my ($self, $account) = @_;
+# account_details returns GetAccount's response data for the account, with
+# the optional parts named in %include (include_flags, include_counts), or
+# undef on error. One call per account and set of parts per request.
+sub account_details {
+    my ($self, $account, %include) = @_;
 
     $account ||= $self->current_account;
     return undef unless $account;
 
-    my $cache_key = '_account_flags_' . $account->{account_id};
+    my @include   = sort grep { $include{$_} } keys %include;
+    my $cache_key = join '_', '_account_details', $account->{account_id}, @include;
     return $self->{$cache_key} if exists $self->{$cache_key};
 
     my $result = get_account(
         $self->api_auth_params,
-        account       => $account->{id_token},
-        include_flags => JSON::XS::true,
+        account => $account->{id_token},
+        map { $_ => JSON::XS::true } @include,
     );
 
     if ($result->{error}) {
-        warn "GetAccount (account flags) error: " . $result->{error};
+        warn "GetAccount (@include) error: " . $result->{error};
         warn "Trace ID: " . $result->{trace_id} if $result->{trace_id};
         return $self->{$cache_key} = undef;
     }
 
-    return $self->{$cache_key} = $result->{data}{flags};
+    return $self->{$cache_key} = $result->{data};
+}
+
+sub account_flags {
+    my ($self, $account) = @_;
+    my $data = $self->account_details($account, include_flags => 1) or return undef;
+    return $data->{flags};
 }
 
 sub account_monitor_config {
@@ -956,6 +976,8 @@ Fetch audit logs via ConnectRPC AuditService API (eliminates N+1 query problem).
         account => $account,
         types   => ['invitation', 'server-delete'],  # optional filter
         limit   => 50,                               # optional (default: 50)
+        vendor_zone_token => $vz->{id_token},        # optional, vendor_admin
+        monitor_tls_name  => $mon->{tls_name},       # optional, monitor_admin
     );
 
 Returns arrayref of log objects compatible with log_table.html template.
@@ -980,6 +1002,11 @@ sub account_logs {
         account => $account->{id_token},
         ($args{types} ? (types => $args{types}) : ()),
         ($args{limit} ? (limit => $args{limit}) : ()),
+        (   $args{vendor_zone_token}
+            ? (vendor_zone_token => $args{vendor_zone_token})
+            : ()
+        ),
+        ($args{monitor_tls_name} ? (monitor_tls_name => $args{monitor_tls_name}) : ()),
     );
 
     # Handle errors - return empty array for graceful degradation

@@ -323,6 +323,13 @@ sub render_zone {
 
     $self->tpl_param('vz', $zone);
 
+    # The zone's history, for vendor admins. _load_zone_page has put the
+    # page in the zone's own account.
+    if ($self->user_is_vendor_admin) {
+        $self->tpl_param('logs',
+            $self->account_logs(vendor_zone_token => $zone->{id_token}));
+    }
+
 # Check subscription status for the zone's account (not current_account, which might be admin)
     my $account_token = $zone->{account_token};
     my $sub_status =

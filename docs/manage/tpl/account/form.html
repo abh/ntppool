@@ -176,4 +176,17 @@
 
 </div>
 
+[% IF account_counts %]
+[% BLOCK state_counts %]
+    [%- IF list.size;
+          FOR c IN list %][% c.count | html %] [% c.state.replace('_', ' ') | html %][% UNLESS loop.last %], [% END %][% END;
+        ELSE %]none[% END -%]
+[% END %]
+<p class="text-muted small mt-4">
+    Servers: [% PROCESS state_counts list = account_counts.servers %]
+    &middot; Monitors: [% PROCESS state_counts list = account_counts.monitors %]
+    &middot; Vendor zones: [% PROCESS state_counts list = account_counts.vendor_zones %]
+</p>
+[% END %]
+
 [% INCLUDE tpl/log_table.html %]

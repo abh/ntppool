@@ -27,6 +27,8 @@ Authorization: any staff role. Each role sees its own entries:
 support_staff: every type except `vendor-zone` and `monitor`
 vendor_admin:  `vendor-zone`
 monitor_admin: `monitor`
+Every staff role also sees the account's own changes: `account`,
+`account-users`, `invitation` and `user`.
 A user with several roles sees the combined set. `hidden` counts the
 matching entries the caller's roles hide.
 A filter the roles can't see is PermissionDenied: vendor_zone_token
@@ -116,6 +118,8 @@ Authorization: any staff role. Each role sees its own entries:
 support_staff: every type except `vendor-zone` and `monitor`
 vendor_admin:  `vendor-zone`
 monitor_admin: `monitor`
+Every staff role also sees the account's own changes: `account`,
+`account-users`, `invitation` and `user`.
 A user with several roles sees the combined set. `hidden` counts the
 matching entries the caller's roles hide.
 A filter the roles can't see is PermissionDenied: vendor_zone_token

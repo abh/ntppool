@@ -7,6 +7,9 @@
 
 [% IF !logs; RETURN; END; %]
 
+[%# log_title optionally names the table, for pages where it isn't obvious. %]
+[% IF log_title %]<h4 class="mt-4">[% log_title | html %]</h4>[% END %]
+
 [% IF logs_hidden.size %]
 <p class="text-muted small">
     [% FOR h IN logs_hidden %]
@@ -22,6 +25,11 @@
         [% UNLESS loop.last %]<br>[% END %]
     [% END %]
 </p>
+[% END %]
+
+[% IF !logs.size %]
+<p class="text-muted small">No log entries.</p>
+[% RETURN %]
 [% END %]
 
 <div>

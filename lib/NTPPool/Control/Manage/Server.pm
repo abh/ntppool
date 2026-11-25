@@ -114,7 +114,7 @@ sub show_manage {
 
     my @server_ids = map { $_->{id} } @$servers;
 
-    if ($self->user_is_support_staff) {
+    if ($self->user_is_any_staff) {
 
         # Use AuditService API (eliminates N+1 query problem: ~150 queries → ~5 queries)
         my $logs = $self->account_logs(
