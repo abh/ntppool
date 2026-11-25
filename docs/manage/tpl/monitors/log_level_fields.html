@@ -1,0 +1,41 @@
+[%#
+  The OTLP log level dropdown, with the state the form was loaded in.
+
+  Parameters:
+    lf          the level form built by NTPPool::Control::Manage::Monitor:
+                selected, orig, extra and the exp_v4_* / exp_v6_* expectations
+                of the address rows the form showed
+    lf_id       the dropdown's id
+    unset_label the label of the empty option, which removes the key
+
+  The controller also sets log_levels (the choices, in order) and
+  level_mixed (the Mixed sentinel).
+
+  The Mixed option appears only when the rows differed when the page loaded.
+  It is display-only: submitting it unchanged sends no edit.
+%]
+<div class="form-group">
+  <label for="[% lf_id | html %]">OTLP log level</label>
+  <select class="form-select form-control" id="[% lf_id | html %]" name="level">
+    [% IF lf.orig == level_mixed %]
+    <option value="[% level_mixed | html %]" [% IF lf.selected == level_mixed %]selected[% END %]>Mixed</option>
+    [% END %]
+    [% IF lf.extra.length %]
+    <option value="[% lf.extra | html %]" [% IF lf.selected == lf.extra %]selected[% END %]>[% lf.extra | html %]</option>
+    [% END %]
+    <option value="" [% IF lf.selected == '' %]selected[% END %]>[% unset_label | html %]</option>
+    [% FOREACH level IN log_levels %]
+    <option value="[% level | html %]" [% IF lf.selected == level %]selected[% END %]>[% level | html %]</option>
+    [% END %]
+  </select>
+  <input type="hidden" name="level_orig" value="[% lf.orig | html %]">
+  [% IF lf.exp_v4_id %]
+  <input type="hidden" name="exp_v4_id" value="[% lf.exp_v4_id | html %]">
+  <input type="hidden" name="exp_v4_level" value="[% lf.exp_v4_level | html %]">
+  [% END %]
+  [% IF lf.exp_v6_id %]
+  <input type="hidden" name="exp_v6_id" value="[% lf.exp_v6_id | html %]">
+  <input type="hidden" name="exp_v6_level" value="[% lf.exp_v6_level | html %]">
+  [% END %]
+  <small class="form-text text-muted">Changes reach monitors at their next config fetch, within 60 minutes.</small>
+</div>

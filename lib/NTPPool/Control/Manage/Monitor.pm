@@ -6,8 +6,10 @@ use Combust::Constant qw(OK NOT_FOUND FORBIDDEN SERVER_ERROR);
 use JSON              ();
 use MIME::Base64      qw(encode_base64);
 use Data::Dump        qw(pp);
-use NP::CAPI::Monitor
-  qw(get_monitor list_monitors update_monitor_status get_monitor_metrics_summary);
+use NP::CAPI::Monitor qw(
+    get_monitor list_monitors update_monitor_status get_monitor_metrics_summary
+    get_monitor_defaults update_monitor_defaults update_monitor_config
+);
 use NP::CAPI::MonitorRegistration qw(get_registration_data accept_registration);
 use OpenTelemetry::Trace;
 use OpenTelemetry -all;
@@ -16,6 +18,23 @@ use experimental             qw( defer );
 use Syntax::Keyword::Dynamically;
 
 my $json = JSON::XS->new->pretty->utf8->convert_blessed;
+
+# Renders a stored base_checks value in the defaults textareas. The API
+# returns the text of the stored JSON; this only lays it out for editing.
+my $pretty_json = JSON::XS->new->allow_nonref->canonical->indent->space_after;
+
+# The levels a person can choose, in dropdown order. The empty value removes
+# the key: "not set" on the defaults, "use default" on one monitor.
+my @LEVELS = qw(debug info warn error);
+
+# The display-only option for rows whose stored levels differ. It is never a
+# value to save: submitting it unchanged sends nothing.
+my $LEVEL_MIXED = '__mixed__';
+
+# The API errors a level or defaults save shows on its form, with the HTTP
+# status of the page; any other error is handled by _handle_capi_error.
+my %LEVEL_ERROR_STATUS = (invalid_argument => 400, failed_precondition => 409);
+my $LEVEL_ERROR_CODES  = [sort keys %LEVEL_ERROR_STATUS];
 
 sub manage_dispatch {
     my $self = shift;
@@ -54,6 +73,14 @@ sub manage_dispatch {
 
     if ($self->request->uri =~ m!^/manage/monitors/admin$!) {
         return $self->render_admin_list();
+    }
+
+    if ($self->request->uri =~ m!^/manage/monitors/admin/defaults$!) {
+        return $self->render_monitor_defaults;
+    }
+
+    if ($self->request->uri =~ m!^/manage/monitors/monitor/config$!) {
+        return $self->render_monitor_config_update;
     }
 
     if ($self->request->uri =~ m!^/manage/monitors/monitor/status$!) {
@@ -106,6 +133,7 @@ sub _fetch_monitor_details {
 
 sub render_monitor {
     my $self = shift;
+    my %opt  = @_;
 
     my $span = NP::Tracing->tracer->create_span(
         name => "monitor.render_monitor",
@@ -125,11 +153,21 @@ sub render_monitor {
     # statuses, so supply the fixed enum here.
     $self->tpl_param('status_options', [qw(pending testing active paused deleted)]);
 
+    # The log level form is for monitor admins; the API discloses the stored
+    # levels only to them. After a failed save the form comes back as
+    # submitted, with the expectations it was loaded with.
+    my $level_form = $opt{level_form} || $self->_monitor_level_form($mon);
+    if ($level_form) {
+        $self->tpl_param('level_form', $level_form);
+        $self->_tpl_param_levels;
+    }
+    $self->tpl_param('saved', $self->req_param('saved'));
+
     # Fetch metrics for this specific monitor
     my $metrics = $self->monitor_metrics(names => $name);
     $self->tpl_param('metrics', $metrics);
 
-    return OK, $self->evaluate_template('tpl/monitors/show.html');
+    return ($opt{status} || OK), $self->evaluate_template('tpl/monitors/show.html');
 }
 
 sub _tpl_param_registration_result {
@@ -301,6 +339,365 @@ sub render_admin_status {
     my $redirect = $self->manage_url('/manage/monitors/monitor', {name => $name});
     return $self->redirect($redirect);
 
+}
+
+# Newlines of a submitted textarea arrive as CRLF; the text the page rendered
+# has LF. Compare and send both as LF.
+sub _normalize_newlines {
+    my $text = shift // '';
+    $text =~ s/\r\n?/\n/g;
+    return $text;
+}
+
+sub _pretty_checks {
+    my $stored = shift;
+    return '' if !defined $stored || $stored eq '';
+
+    my $text = eval { $pretty_json->encode($pretty_json->decode($stored)) };
+    if (my $err = $@) {
+        warn "monitor defaults: stored base checks are not JSON: $err";
+        return $stored;
+    }
+    $text =~ s/\n\z//;
+    return $text;
+}
+
+# The option a shared level that is not one of the choices (hand edited data)
+# gets of its own, so it still shows and is not rewritten. Undef for the
+# empty level, the choices and the Mixed sentinel.
+sub _extra_level_option {
+    my $level = shift;
+
+    return undef if $level eq '' || $level eq $LEVEL_MIXED;
+    return undef if grep { $_ eq $level } @LEVELS;
+    return $level;
+}
+
+# The level selection a set of stored levels shows: the one level they share,
+# or the Mixed sentinel, and the extra option it needs, if any.
+sub _level_selection {
+    my @stored = @_;
+
+    my %distinct = map { $_ => 1 } @stored;
+    return ($LEVEL_MIXED, undef) if keys %distinct > 1;
+
+    return ($stored[0], _extra_level_option($stored[0]));
+}
+
+# The level choices and the Mixed sentinel, for log_level_fields.html.
+sub _tpl_param_levels {
+    my $self = shift;
+    $self->tpl_param('log_levels',  \@LEVELS);
+    $self->tpl_param('level_mixed', $LEVEL_MIXED);
+}
+
+# Sets a form's level fields from the stored level of each address row it
+# shows, given as [short, row id, level]: the expectations, and the
+# selection with its extra option.
+sub _set_level_fields {
+    my ($form, @rows) = @_;
+
+    for my $row (@rows) {
+        my ($short, $id, $level) = @$row;
+        $form->{"exp_${short}_id"}    = $id;
+        $form->{"exp_${short}_level"} = $level;
+    }
+
+    my ($selected, $extra) = _level_selection(map { $_->[2] } @rows);
+    $form->{selected} = $selected;
+    $form->{orig}     = $selected;
+    $form->{extra}    = $extra;
+}
+
+# Reads a submitted form's level fields into $form: the original
+# expectations and selection from the hidden fields, the new selection from
+# the dropdown. With $require_both, both address rows must be present,
+# otherwise at least one. Returns false for a request the form could not
+# have produced.
+sub _level_fields_from_post {
+    my ($self, $form, $require_both) = @_;
+
+    my $rows = 0;
+    for my $short (qw(v4 v6)) {
+        my $id    = $self->req_param("exp_${short}_id");
+        my $level = $self->req_param("exp_${short}_level");
+
+        next if !$require_both && !(defined $id && $id ne '');
+        return 0 unless defined $id && $id =~ /\A[0-9]+\z/ && defined $level;
+
+        $form->{"exp_${short}_id"}    = $id;
+        $form->{"exp_${short}_level"} = $level;
+        $rows++;
+    }
+    return 0 unless $rows;
+
+    my $selected = $self->req_param('level');
+    my $orig     = $self->req_param('level_orig');
+    return 0 unless defined $selected && defined $orig;
+
+    $form->{selected} = $selected;
+    $form->{orig}     = $orig;
+    $form->{extra}    = _extra_level_option($orig);
+    return 1;
+}
+
+# The level form of the monitor page, from what GetMonitor returned. Only
+# address rows that exist count, and only for a monitor admin, for whom the
+# API sets otlp_log_level. Returns undef when there is no form to show.
+sub _monitor_level_form {
+    my ($self, $mon) = @_;
+
+    return undef unless $self->user_is_monitor_admin;
+
+    my @rows;
+    for my $row ([v4 => 'ipv4'], [v6 => 'ipv6']) {
+        my ($short, $family) = @$row;
+        my $addr = $mon->{$family};
+        next unless $addr && $addr->{id} && exists $addr->{otlp_log_level};
+
+        push @rows, [$short, $addr->{id}, $addr->{otlp_log_level} // ''];
+    }
+    return undef unless @rows;
+
+    my %form;
+    _set_level_fields(\%form, @rows);
+    return \%form;
+}
+
+# The monitor level form as submitted: the original expectations and
+# selection from the hidden fields, the new selection from the dropdown.
+# Returns undef for a request the form could not have produced.
+sub _monitor_level_form_from_post {
+    my $self = shift;
+
+    my %form;
+    return undef unless $self->_level_fields_from_post(\%form, 0);
+    return \%form;
+}
+
+# The expected level of a row as the API takes it.
+sub _expected_level {
+    my ($form, $short) = @_;
+
+    my $id = $form->{"exp_${short}_id"};
+    return () unless defined $id;
+    return (
+        "expected_$short" => {
+            row_id => 0 + $id,
+            level  => '' . $form->{"exp_${short}_level"},
+        }
+    );
+}
+
+# After a failed save, tell the form what went wrong. Returns the HTTP status
+# for an error the person can correct (and so is shown on the form), or undef
+# for any other failure.
+sub _form_error_status {
+    my ($self, $form, $result) = @_;
+
+    my $connect_code = $result->{connect_code} || '';
+    my $status       = $LEVEL_ERROR_STATUS{$connect_code} or return undef;
+
+    $form->{error}    = $result->{error};
+    $form->{trace_id} = $result->{trace_id};
+    return $status;
+}
+
+sub render_monitor_config_update {
+    my $self = shift;
+
+    return 405 unless $self->request->method eq 'post';
+    return 403 unless $self->user_is_monitor_admin;
+
+    my $name = $self->req_param('name');
+    return 400 unless defined $name && $name ne '';
+
+    my $form = $self->_monitor_level_form_from_post;
+    return 400 unless $form;
+
+    # Nothing was changed: the answer is a successful save of nothing, and
+    # the API is not called.
+    if ($form->{selected} eq $form->{orig}) {
+        return $self->redirect(
+            $self->manage_url('/manage/monitors/monitor', {name => $name, saved => 0}));
+    }
+
+    # The Mixed option is display-only, and only a Mixed form has it.
+    return 400 if $form->{selected} eq $LEVEL_MIXED;
+
+    my $result = update_monitor_config(
+        $self->api_auth_params,
+        account        => $self->current_account->{id_token},
+        name           => '' . $name,
+        otlp_log_level => {
+            _expected_level($form, 'v4'),
+            _expected_level($form, 'v6'),
+            value => '' . $form->{selected},
+        },
+        expected_codes => $LEVEL_ERROR_CODES,
+    );
+
+    if ($result->{error}) {
+        if (my $status = $self->_form_error_status($form, $result)) {
+            return $self->render_monitor(status => $status, level_form => $form);
+        }
+        return $self->_handle_capi_error($result);
+    }
+
+    return $self->redirect(
+        $self->manage_url('/manage/monitors/monitor', {name => $name, saved => 1}));
+}
+
+# The defaults form from what GetMonitorDefaults returned.
+sub _defaults_form_from_api {
+    my ($self, $data) = @_;
+
+    my %form;
+    my @rows;
+    for my $row ([v4 => 'ipv4'], [v6 => 'ipv6']) {
+        my ($short, $family) = @$row;
+        my $defaults = $data->{$family};
+        return undef unless $defaults && $defaults->{row_id};
+
+        push @rows, [$short, $defaults->{row_id}, $defaults->{otlp_log_level} // ''];
+
+        my $expected = $defaults->{base_checks_json} // '';
+        my $text     = _pretty_checks($expected);
+        $form{$short} = {
+            text     => $text,
+            orig     => $text,
+            expected => $expected,
+            samples  => $defaults->{samples} // 0,
+        };
+    }
+
+    _set_level_fields(\%form, @rows);
+    return \%form;
+}
+
+# The defaults form as submitted. Returns undef for a request the form could
+# not have produced.
+sub _defaults_form_from_post {
+    my $self = shift;
+
+    my %form;
+    return undef unless $self->_level_fields_from_post(\%form, 1);
+
+    for my $short (qw(v4 v6)) {
+        my $text     = $self->req_param("checks_$short");
+        my $orig     = $self->req_param("checks_${short}_orig");
+        my $expected = $self->req_param("checks_${short}_expected");
+        return undef unless defined $text && defined $orig && defined $expected;
+
+        $form{$short} = {
+            text     => _normalize_newlines($text),
+            orig     => _normalize_newlines($orig),
+            expected => $expected,
+            samples  => $self->req_param("samples_$short"),
+        };
+    }
+    return \%form;
+}
+
+sub _render_monitor_defaults_form {
+    my ($self, $status, $form) = @_;
+
+    $self->tpl_param('defaults_form', $form);
+    $self->tpl_param('saved',         $self->req_param('saved'));
+    $self->_tpl_param_levels;
+    return $status, $self->evaluate_template('tpl/monitors/defaults.html');
+}
+
+sub render_monitor_defaults {
+    my $self = shift;
+
+    my $span = NP::Tracing->tracer->create_span(
+        name => "monitor.render_monitor_defaults",
+        kind => SPAN_KIND_SERVER,
+    );
+    dynamically otel_current_context = otel_context_with_span($span);
+    defer { $span->end(); };
+
+    my $method = $self->request->method;
+    return 405 unless $method eq 'get' || $method eq 'post';
+    return 403 unless $self->user_is_monitor_admin;
+
+    return $self->_save_monitor_defaults if $method eq 'post';
+
+    my $result =
+      get_monitor_defaults($self->api_auth_params,
+          expected_codes => ['failed_precondition']);
+
+    if ($result->{error}) {
+
+        # The settings rows are missing or ambiguous: say so on the page.
+        if (($result->{connect_code} || '') eq 'failed_precondition') {
+            $self->tpl_param('error',    $result->{error});
+            $self->tpl_param('trace_id', $result->{trace_id});
+            return OK, $self->evaluate_template('tpl/monitors/defaults.html');
+        }
+        return $self->_handle_capi_error($result);
+    }
+
+    my $form = $self->_defaults_form_from_api($result->{data});
+    unless ($form) {
+        warn "GetMonitorDefaults returned no settings rows [trace: "
+          . ($result->{trace_id} || 'none') . "]";
+        return SERVER_ERROR;
+    }
+
+    return $self->_render_monitor_defaults_form(OK, $form);
+}
+
+sub _save_monitor_defaults {
+    my $self = shift;
+
+    my $form = $self->_defaults_form_from_post;
+    return 400 unless $form;
+
+    # Only what changed is sent. The level is compared with the option the
+    # page selected, a list with the text the page rendered.
+    my %edit;
+    if ($form->{selected} ne $form->{orig}) {
+
+        # The Mixed option is display-only, and only a Mixed form has it.
+        return 400 if $form->{selected} eq $LEVEL_MIXED;
+
+        $edit{otlp_log_level} = {
+            _expected_level($form, 'v4'),
+            _expected_level($form, 'v6'),
+            value => '' . $form->{selected},
+        };
+    }
+    for my $short (qw(v4 v6)) {
+        my $checks = $form->{$short};
+        next if $checks->{text} eq $checks->{orig};
+
+        $edit{"base_checks_${short}_json"} = {
+            expected_json => '' . $checks->{expected},
+            value         => '' . $checks->{text},
+        };
+    }
+
+    # Nothing was changed: the answer is a successful save of nothing, and
+    # the API is not called.
+    unless (%edit) {
+        return $self->redirect(
+            $self->manage_url('/manage/monitors/admin/defaults', {saved => 0}));
+    }
+
+    my $result = update_monitor_defaults($self->api_auth_params,
+        %edit, expected_codes => $LEVEL_ERROR_CODES,);
+
+    if ($result->{error}) {
+        if (my $status = $self->_form_error_status($form, $result)) {
+            return $self->_render_monitor_defaults_form($status, $form);
+        }
+        return $self->_handle_capi_error($result);
+    }
+
+    return $self->redirect(
+        $self->manage_url('/manage/monitors/admin/defaults', {saved => 1}));
 }
 
 sub render_confirm_delete {

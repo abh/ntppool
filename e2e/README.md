@@ -369,8 +369,14 @@ stack/test --project=manage --reporter=list > test-logs/run-1.log 2>&1
 
 Specs are named for the area they cover; see `e2e/tests/`.
 Staff specs rely on the `grant_staff` / `grant_vendor_admin` flags of
-`api e2e session`; `monitor-config` and `monitor-badges` use
-`grant_monitor_admin`.
+`api e2e session`; `monitor-config`, `monitor-badges` and
+`monitor-config-editor` use `grant_monitor_admin`.
+
+`monitor-config-editor` edits the default monitor config (the
+`settings-v4.system` and `settings-v6.system` rows) and monitors seeded in
+`stack/seed.sql` whose two rows carry different log levels (no RPC can create
+that state). Saving a level makes the rows uniform, so the spec runs in order,
+without retries, once per fresh stack.
 Selectors are derived from the templates.
 
 The suite has no DB verification layer — there is no read-only Postgres

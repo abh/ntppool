@@ -50,4 +50,39 @@ FROM servers s
 JOIN zones z ON z.name IN ('@', 'north-america', 'us')
 WHERE s.ip = '216.239.35.4';
 
+-- The default monitor config: one settings pseudo-monitor row per address
+-- family, which monitor-api merges each monitor's own config over. The two
+-- rows carry different levels, as hand-edited data can, so the defaults page
+-- starts at "Mixed" (tests/monitor-config-editor.spec.ts). Neither has an
+-- address or an account.
+INSERT INTO monitors (type, ip, ip_version, tls_name, status, config, created_on)
+SELECT 'monitor', NULL, 'v4', 'settings-v4.system', 'active',
+       '{"samples": 3, "otlp_log_level": "debug", "base_checks": ["v4-a.example.com", "192.0.2.53"]}', now()
+WHERE NOT EXISTS (SELECT 1 FROM monitors WHERE tls_name = 'settings-v4.system');
+
+INSERT INTO monitors (type, ip, ip_version, tls_name, status, config, created_on)
+SELECT 'monitor', NULL, 'v6', 'settings-v6.system', 'active',
+       '{"samples": 5, "base_checks": ["v6-a.example.com", "2001:db8::53"]}', now()
+WHERE NOT EXISTS (SELECT 1 FROM monitors WHERE tls_name = 'settings-v6.system');
+
+-- Dual-stack monitors whose two rows carry different log levels (IPv4 debug,
+-- IPv6 unset), as hand-edited data can. The monitor form shows "Mixed" for
+-- them; no RPC can create the state. Each belongs to one test, because saving
+-- a level makes the rows uniform. They are paused, so they get no score rows.
+INSERT INTO monitors (id_token, type, user_id, account_id, hostname, location, ip, ip_version,
+                      tls_name, status, config, is_current, created_on)
+SELECT v.id_token, 'monitor', u.id, a.id, '', '', v.ip, v.ip_version::monitors_ip_version,
+       v.tls_name, 'paused', v.config::jsonb, true, now()
+FROM (VALUES
+    ('mon-e2emix-r4', '198.51.100.241', 'v4', 'mixed-read.devel.mon.ntppool.dev', '{"otlp_log_level": "debug"}'),
+    ('mon-e2emix-r6', '2001:db8:ffff:ffff::241', 'v6', 'mixed-read.devel.mon.ntppool.dev', '{}'),
+    ('mon-e2emix-n4', '198.51.100.242', 'v4', 'mixed-normalize.devel.mon.ntppool.dev', '{"otlp_log_level": "debug"}'),
+    ('mon-e2emix-n6', '2001:db8:ffff:ffff::242', 'v6', 'mixed-normalize.devel.mon.ntppool.dev', '{}'),
+    ('mon-e2emix-c4', '198.51.100.243', 'v4', 'mixed-clear.devel.mon.ntppool.dev', '{"otlp_log_level": "debug"}'),
+    ('mon-e2emix-c6', '2001:db8:ffff:ffff::243', 'v6', 'mixed-clear.devel.mon.ntppool.dev', '{}')
+) AS v (id_token, ip, ip_version, tls_name, config)
+CROSS JOIN accounts a
+CROSS JOIN users u
+WHERE a.id_token = '2zrqgk7' AND u.email = 'auth0-staff@ntppool.test';
+
 COMMIT;

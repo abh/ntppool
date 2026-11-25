@@ -1,0 +1,24 @@
+[%#
+  The outcome of a monitor config form save: the error the save returned,
+  with its Trace ID and a link to reload the current values, or "Saved." /
+  "Nothing changed." after a redirect.
+
+  Parameters:
+    fs_form     the form: error and trace_id are set after a failed save
+    fs_id       the id of the error box
+    reload_url  the page that shows the current values
+    saved       the saved request parameter: '1', '0' or empty
+%]
+[% IF fs_form.error %]
+<div id="[% fs_id | html %]" class="alert alert-danger" role="alert">
+  [% fs_form.error | html %]
+  [% IF fs_form.trace_id %]
+  <br><small>Trace ID: [% fs_form.trace_id | html %]</small>
+  [% END %]
+  <br><a href="[% reload_url | html %]">Reload the current values</a>
+</div>
+[% ELSIF saved == '1' %]
+<div class="alert alert-success" role="status">Saved.</div>
+[% ELSIF saved == '0' %]
+<div class="alert alert-info" role="status">Nothing changed.</div>
+[% END %]

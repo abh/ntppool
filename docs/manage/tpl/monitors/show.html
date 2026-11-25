@@ -83,6 +83,26 @@
             [% error | html %] <code>[% traceid | html %]</code>
           </div>
         </p>
+
+        [% IF level_form %]
+        <form id="monitor-level-form" class="mb-3" action="[% combust.manage_url('/manage/monitors/monitor/config', { name => mon.tls_name }) | html %]" method="post" accept-charset="utf-8">
+          <input type="hidden" name="auth_token" value="[% combust.auth_token | html %]">
+          <input type="hidden" name="name" value="[% mon.tls_name | html %]">
+
+          [% INCLUDE tpl/monitors/form_status.html
+             fs_form    = level_form,
+             fs_id      = 'monitor-level-error',
+             reload_url = combust.manage_url('/manage/monitors/monitor', { name => mon.tls_name }),
+          %]
+
+          [% INCLUDE tpl/monitors/log_level_fields.html
+             lf          = level_form,
+             lf_id       = 'monitor-level',
+             unset_label = 'use default',
+          %]
+          <input type="submit" class="btn btn-primary" value="Save log level">
+        </form>
+        [% END %]
         [% END %]
 
         <a href="[% combust.manage_url('/manage/monitors/') %]">Back to list</a>

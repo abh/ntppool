@@ -14,6 +14,9 @@ our @EXPORT_OK = qw(
     list_monitors
     update_monitor_status
     get_monitor_metrics_summary
+    get_monitor_defaults
+    update_monitor_defaults
+    update_monitor_config
 );
 
 =head1 NAME
@@ -22,7 +25,7 @@ NP::CAPI::Monitor - ConnectRPC client for MonitorService
 
 =head1 SYNOPSIS
 
-    use NP::CAPI::Monitor qw(get_monitor list_monitors update_monitor_status get_monitor_metrics_summary);
+    use NP::CAPI::Monitor qw(get_monitor list_monitors update_monitor_status get_monitor_metrics_summary get_monitor_defaults update_monitor_defaults update_monitor_config);
     # GetMonitor returns a single monitor by TLS name.
 Authentication: Required via session middleware (sessions.RequireUser).
 Authorization: monitor_admin OR the monitor's account member (enforced in SQL).
@@ -56,6 +59,49 @@ Authentication: Required via session middleware (sessions.RequireUser).
 Authorization: names/account queries are scoped to what the user may see;
 all_accounts requires monitor_admin.
     my $result = get_monitor_metrics_summary(
+        $self->api_auth_params,      # Provides auth and context
+        account => $account->{id_token},
+    );
+
+    # GetMonitorDefaults returns the stored default config of each address
+family: the settings-v4.system and settings-v6.system rows that
+monitor-api merges each monitor's own config over.
+Authentication: Required via session middleware (sessions.RequireUser).
+Authorization: monitor_admin only.
+FailedPrecondition when the pair of settings rows is missing or ambiguous;
+reading never creates them.
+    my $result = get_monitor_defaults(
+        $self->api_auth_params,      # Provides auth and context
+        account => $account->{id_token},
+    );
+
+    # UpdateMonitorDefaults changes the managed keys of the default config:
+otlp_log_level on both settings rows and base_checks on each family's row.
+Only the submitted fields are compared and changed. Each carries the value
+the form showed, and a stored value that differs fails the whole request
+with FailedPrecondition. Other keys are kept as they are. One `monitor`
+log is written per changed row; a request that changes nothing writes none.
+Authentication: Required via session middleware (sessions.RequireUser).
+Authorization: monitor_admin only.
+InvalidArgument for a malformed or invalid submitted value, FailedPrecondition
+for a stale one or a missing or ambiguous pair of settings rows.
+    my $result = update_monitor_defaults(
+        $self->api_auth_params,      # Provides auth and context
+        account => $account->{id_token},
+    );
+
+    # UpdateMonitorConfig sets or clears otlp_log_level on every current address
+row of one monitor (its TLS name), IPv4 and IPv6 together, like
+UpdateMonitorStatus. An empty value removes the override so the monitor
+uses the default. The edit carries the level and row ID each address
+showed when the form loaded, and a stored value, a row or a set of
+addresses that differs fails the request with FailedPrecondition. One
+`monitor` log is written per changed row, with the monitor's account.
+Authentication: Required via session middleware (sessions.RequireUser).
+Authorization: monitor_admin only.
+InvalidArgument for a missing name or edit, an invalid level, or a name of
+the settings rows (*.system); NotFound for an unknown monitor.
+    my $result = update_monitor_config(
         $self->api_auth_params,      # Provides auth and context
         account => $account->{id_token},
     );
@@ -518,6 +564,261 @@ sub get_monitor_metrics_summary {
     return connect_rpc(
         service     => 'ntppool.monitor.v1.MonitorService',
         method      => 'GetMonitorMetricsSummary',
+        request     => \%request,
+        %args  # Pass through auth, account, context
+    );
+}
+
+
+=head2 get_monitor_defaults
+
+GetMonitorDefaults returns the stored default config of each address
+family: the settings-v4.system and settings-v6.system rows that
+monitor-api merges each monitor's own config over.
+Authentication: Required via session middleware (sessions.RequireUser).
+Authorization: monitor_admin only.
+FailedPrecondition when the pair of settings rows is missing or ambiguous;
+reading never creates them.
+
+B<Arguments:>
+
+    my $result = get_monitor_defaults(
+        $self->api_auth_params,      # Provides auth (user/session token) and context (X-Forwarded-For)
+        account => $account->{id_token},  # Optional: Account selection token
+    );
+
+B<Returns:>
+
+Hashref with structure:
+
+    {
+        code         => 200,         # HTTP status code
+        status_line  => "200 OK",    # HTTP status text
+        connect_code => undef,       # ConnectRPC error code (or undef)
+        data         => {            # Response data
+            ipv4 => {
+                row_id => ...,  # int - The settings row's ID.
+                otlp_log_level => ...,  # string - The stored otlp_log_level exactly as stored; empty when unset.
+                base_checks_json => ...,  # string - The stored base_checks value as JSON text. It is the empty string only
+ when the key is absent; a stored JSON null is "null". A value of an
+ unexpected shape is returned as stored so a form can show and repair it.
+                samples => ...,  # int - The stored samples count, read-only; 0 when unset.
+            },  # hashref (MonitorFamilyDefaults)
+            ipv6 => {
+                row_id => ...,  # int - The settings row's ID.
+                otlp_log_level => ...,  # string - The stored otlp_log_level exactly as stored; empty when unset.
+                base_checks_json => ...,  # string - The stored base_checks value as JSON text. It is the empty string only
+ when the key is absent; a stored JSON null is "null". A value of an
+ unexpected shape is returned as stored so a form can show and repair it.
+                samples => ...,  # int - The stored samples count, read-only; 0 when unset.
+            },  # hashref (MonitorFamilyDefaults)
+        },
+        error        => undef,       # Error message (if any)
+        trace_id     => "...",       # OpenTelemetry trace ID
+    }
+
+B<Response Data Structure:>
+
+The C<data> field contains:
+
+=over 4
+
+=item * B<ipv4> (hashref (MonitorFamilyDefaults))
+
+
+=item * B<ipv6> (hashref (MonitorFamilyDefaults))
+
+
+=back
+
+B<ConnectRPC Error Codes:>
+
+    unauthenticated, permission_denied, internal, invalid_argument, etc.
+
+B<Example:>
+
+    my $result = get_monitor_defaults(
+        $self->api_auth_params,           # Provides auth and context
+        account => $account->{id_token},  # Account from hashref
+    );
+
+    if ($result->{error}) {
+        warn "Error: $result->{error}";
+    } else {
+        my $data = $result->{data};
+        # Use response fields...
+    }
+
+=cut
+
+sub get_monitor_defaults {
+    my $validation_error = validate_key_value_args('get_monitor_defaults', @_);
+    return $validation_error if $validation_error;
+
+    my %args = @_;
+
+    # Extract request fields from args
+    my %request = ();
+
+    return connect_rpc(
+        service     => 'ntppool.monitor.v1.MonitorService',
+        method      => 'GetMonitorDefaults',
+        request     => \%request,
+        %args  # Pass through auth, account, context
+    );
+}
+
+
+=head2 update_monitor_defaults
+
+UpdateMonitorDefaults changes the managed keys of the default config:
+otlp_log_level on both settings rows and base_checks on each family's row.
+Only the submitted fields are compared and changed. Each carries the value
+the form showed, and a stored value that differs fails the whole request
+with FailedPrecondition. Other keys are kept as they are. One `monitor`
+log is written per changed row; a request that changes nothing writes none.
+Authentication: Required via session middleware (sessions.RequireUser).
+Authorization: monitor_admin only.
+InvalidArgument for a malformed or invalid submitted value, FailedPrecondition
+for a stale one or a missing or ambiguous pair of settings rows.
+
+B<Arguments:>
+
+    my $result = update_monitor_defaults(
+        $self->api_auth_params,      # Provides auth (user/session token) and context (X-Forwarded-For)
+        account => $account->{id_token},  # Optional: Account selection token
+        otlp_log_level => $value,       # hashref (MonitorLevelEdit)
+        base_checks_v4_json => $value,       # hashref (MonitorChecksEdit)
+        base_checks_v6_json => $value,       # hashref (MonitorChecksEdit)
+    );
+
+B<Returns:>
+
+Hashref with structure:
+
+    {
+        code         => 200,         # HTTP status code
+        status_line  => "200 OK",    # HTTP status text
+        connect_code => undef,       # ConnectRPC error code (or undef)
+        data         => {            # Response data
+        },
+        error        => undef,       # Error message (if any)
+        trace_id     => "...",       # OpenTelemetry trace ID
+    }
+
+B<ConnectRPC Error Codes:>
+
+    unauthenticated, permission_denied, internal, invalid_argument, etc.
+
+B<Example:>
+
+    my $result = update_monitor_defaults(
+        $self->api_auth_params,           # Provides auth and context
+        account => $account->{id_token},  # Account from hashref
+    );
+
+    if ($result->{error}) {
+        warn "Error: $result->{error}";
+    } else {
+        my $data = $result->{data};
+        # Use response fields...
+    }
+
+=cut
+
+sub update_monitor_defaults {
+    my $validation_error = validate_key_value_args('update_monitor_defaults', @_);
+    return $validation_error if $validation_error;
+
+    my %args = @_;
+
+    # Extract request fields from args
+    my %request = ();
+    $request{'otlp_log_level'} = delete $args{'otlp_log_level'} if exists $args{'otlp_log_level'};
+    $request{'base_checks_v4_json'} = delete $args{'base_checks_v4_json'} if exists $args{'base_checks_v4_json'};
+    $request{'base_checks_v6_json'} = delete $args{'base_checks_v6_json'} if exists $args{'base_checks_v6_json'};
+
+    return connect_rpc(
+        service     => 'ntppool.monitor.v1.MonitorService',
+        method      => 'UpdateMonitorDefaults',
+        request     => \%request,
+        %args  # Pass through auth, account, context
+    );
+}
+
+
+=head2 update_monitor_config
+
+UpdateMonitorConfig sets or clears otlp_log_level on every current address
+row of one monitor (its TLS name), IPv4 and IPv6 together, like
+UpdateMonitorStatus. An empty value removes the override so the monitor
+uses the default. The edit carries the level and row ID each address
+showed when the form loaded, and a stored value, a row or a set of
+addresses that differs fails the request with FailedPrecondition. One
+`monitor` log is written per changed row, with the monitor's account.
+Authentication: Required via session middleware (sessions.RequireUser).
+Authorization: monitor_admin only.
+InvalidArgument for a missing name or edit, an invalid level, or a name of
+the settings rows (*.system); NotFound for an unknown monitor.
+
+B<Arguments:>
+
+    my $result = update_monitor_config(
+        $self->api_auth_params,      # Provides auth (user/session token) and context (X-Forwarded-For)
+        account => $account->{id_token},  # Optional: Account selection token
+        name => $value,       # string - The monitor's TLS name.
+        otlp_log_level => $value,       # hashref (MonitorLevelEdit) - Required. An expectation is set for each address family the monitor had
+ when the form loaded, and only for those.
+    );
+
+B<Returns:>
+
+Hashref with structure:
+
+    {
+        code         => 200,         # HTTP status code
+        status_line  => "200 OK",    # HTTP status text
+        connect_code => undef,       # ConnectRPC error code (or undef)
+        data         => {            # Response data
+        },
+        error        => undef,       # Error message (if any)
+        trace_id     => "...",       # OpenTelemetry trace ID
+    }
+
+B<ConnectRPC Error Codes:>
+
+    unauthenticated, permission_denied, internal, invalid_argument, etc.
+
+B<Example:>
+
+    my $result = update_monitor_config(
+        $self->api_auth_params,           # Provides auth and context
+        account => $account->{id_token},  # Account from hashref
+    );
+
+    if ($result->{error}) {
+        warn "Error: $result->{error}";
+    } else {
+        my $data = $result->{data};
+        # Use response fields...
+    }
+
+=cut
+
+sub update_monitor_config {
+    my $validation_error = validate_key_value_args('update_monitor_config', @_);
+    return $validation_error if $validation_error;
+
+    my %args = @_;
+
+    # Extract request fields from args
+    my %request = ();
+    $request{'name'} = delete $args{'name'} if exists $args{'name'};
+    $request{'otlp_log_level'} = delete $args{'otlp_log_level'} if exists $args{'otlp_log_level'};
+
+    return connect_rpc(
+        service     => 'ntppool.monitor.v1.MonitorService',
+        method      => 'UpdateMonitorConfig',
         request     => \%request,
         %args  # Pass through auth, account, context
     );

@@ -1,0 +1,61 @@
+<div class="row">
+  <div class="col-md-8">
+
+    <h3>Monitor defaults</h3>
+
+    <p>
+      The defaults apply to every monitor, unless the monitor sets its own
+      value. The IPv4 and IPv6 values are stored separately.
+    </p>
+
+    [% PROCESS tpl/common/error_alert.html %]
+
+    [% IF defaults_form %]
+    [% f = defaults_form %]
+
+    [% INCLUDE tpl/monitors/form_status.html
+       fs_form    = f,
+       fs_id      = 'defaults-error',
+       reload_url = '/manage/monitors/admin/defaults',
+    %]
+
+    <form id="monitor-defaults-form" action="/manage/monitors/admin/defaults" method="post" accept-charset="utf-8">
+      <input type="hidden" name="auth_token" value="[% combust.auth_token | html %]">
+
+      <h4>Log level</h4>
+      [% INCLUDE tpl/monitors/log_level_fields.html
+         lf          = f,
+         lf_id       = 'defaults-level',
+         unset_label = 'not set (monitors get info)',
+      %]
+
+      <h4>Base checks</h4>
+      <p>
+        Each list is a JSON array of host names or IP addresses of its family.
+        An empty list is not accepted.
+      </p>
+
+      [% FOREACH family = [ { short => 'v4', name => 'IPv4' }, { short => 'v6', name => 'IPv6' } ] %]
+      [% short = family.short %]
+      [% checks = f.$short %]
+      <div class="form-group">
+        <label for="defaults-checks-[% short %]">[% family.name %] base checks</label>
+        <textarea class="form-control" id="defaults-checks-[% short %]" name="checks_[% short %]" rows="6" spellcheck="false">[% "\n" %][% checks.text | html %]</textarea>
+        <input type="hidden" name="checks_[% short %]_orig" value="[% checks.orig | html %]">
+        <input type="hidden" name="checks_[% short %]_expected" value="[% checks.expected | html %]">
+        <input type="hidden" name="samples_[% short %]" value="[% checks.samples | html %]">
+        <small id="defaults-samples-[% short %]" class="form-text text-muted">Samples (read-only): [% checks.samples | html %]</small>
+      </div>
+      [% END %]
+
+      <p class="text-muted">Base-check changes take effect only when the monitor restarts.</p>
+      <p class="text-muted">Before saving, check that each hostname resolves for that address family and answers NTP. A name that doesn't resolve is skipped silently.</p>
+
+      <input type="submit" class="btn btn-primary" value="Save defaults">
+    </form>
+    [% END %]
+
+    <p class="mt-3"><a href="/manage/monitors/admin">Back to the monitor list</a></p>
+
+  </div>
+</div>

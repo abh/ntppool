@@ -1,7 +1,7 @@
 import { expect, type Page } from "@playwright/test";
 import { connectRpc } from "./auth";
 import { swapFragment } from "./helpers";
-import { boolField, record, stringField } from "./json";
+import { boolField, idField, intField, record, stringField } from "./json";
 
 // Monitor list and account monitor-config helpers.
 //
@@ -13,11 +13,17 @@ import { boolField, record, stringField } from "./json";
 // render_monitor_config_form / render_monitor_config_update
 // (/manage/account/monitor-config?a=<token>), HTMX fragments swapped into
 // #monitor-config-display. The monitor-config routes answer 403 unless the
-// viewer is a monitor admin.
+// viewer is a monitor admin. render_monitor_defaults
+// (/manage/monitors/admin/defaults, GET and POST) and
+// render_monitor_config_update (POST /manage/monitors/monitor/config) are the
+// monitor-admin forms for the OTLP log level and the default base checks;
+// tests/monitor-config-editor.spec.ts drives them.
 
 export const MONITOR_LIST_PATH = "/manage/monitors";
 export const ADMIN_MONITOR_LIST_PATH = "/manage/monitors/admin";
 export const MONITOR_CONFIG_PATH = "/manage/account/monitor-config";
+export const MONITOR_DEFAULTS_PATH = "/manage/monitors/admin/defaults";
+export const MONITOR_LEVEL_PATH = "/manage/monitors/monitor/config";
 
 /** The per-account monitor list for an explicit account context. */
 export function monitorListUrl(accountToken: string): string {
@@ -133,4 +139,113 @@ export async function openMonitorConfigEditor(page: Page) {
 export async function saveMonitorConfig(page: Page) {
   await swapMonitorConfig(page, "Save Changes", "POST");
   await expect(page.locator("#monitor-config-display .badge-success")).toHaveText(/Updated/);
+}
+
+export interface FamilyDefaults {
+  rowId: string;
+  /** As stored; empty when unset. */
+  level: string;
+  /** The stored base_checks JSON text; empty when the key is absent. */
+  checksJson: string;
+  samples: number;
+}
+
+export interface MonitorDefaults {
+  ipv4: FamilyDefaults;
+  ipv6: FamilyDefaults;
+}
+
+function familyDefaults(value: unknown, label: string): FamilyDefaults {
+  const family = record(value, label);
+  return {
+    rowId: idField(family.row_id, `${label} row_id`),
+    level: family.otlp_log_level === undefined ? "" : stringField(family.otlp_log_level, `${label} otlp_log_level`, true),
+    checksJson: family.base_checks_json === undefined ? "" : stringField(family.base_checks_json, `${label} base_checks_json`, true),
+    samples: family.samples === undefined ? 0 : intField(family.samples, `${label} samples`),
+  };
+}
+
+/** MonitorService.GetMonitorDefaults as a monitor admin. */
+export async function getMonitorDefaults(sessionToken: string): Promise<MonitorDefaults> {
+  const raw = record(await connectRpc<unknown>(
+    "GetMonitorDefaults",
+    "ntppool.monitor.v1.MonitorService/GetMonitorDefaults",
+    { Authorization: `Bearer ${sessionToken}` },
+    {},
+  ), "GetMonitorDefaults response");
+  return {
+    ipv4: familyDefaults(raw.ipv4, "GetMonitorDefaults ipv4"),
+    ipv6: familyDefaults(raw.ipv6, "GetMonitorDefaults ipv6"),
+  };
+}
+
+export interface MonitorDefaultsWanted {
+  /** debug, info, warn, error, or "" to remove the key. */
+  level?: string;
+  ipv4Checks?: string[];
+  ipv6Checks?: string[];
+}
+
+/**
+ * UpdateMonitorDefaults as a monitor admin, sending only the fields that
+ * differ from what GetMonitorDefaults returns now. A level edit carries the
+ * expectation of both rows, as the API requires.
+ */
+export async function setMonitorDefaults(sessionToken: string, wanted: MonitorDefaultsWanted): Promise<MonitorDefaults> {
+  const current = await getMonitorDefaults(sessionToken);
+  const body: Record<string, unknown> = {};
+  const expected = (family: FamilyDefaults) => ({ row_id: family.rowId, level: family.level });
+  if (wanted.level !== undefined
+    && (current.ipv4.level !== wanted.level || current.ipv6.level !== wanted.level)) {
+    body.otlp_log_level = {
+      expected_v4: expected(current.ipv4),
+      expected_v6: expected(current.ipv6),
+      value: wanted.level,
+    };
+  }
+  for (const [key, family, list] of [
+    ["base_checks_v4_json", current.ipv4, wanted.ipv4Checks],
+    ["base_checks_v6_json", current.ipv6, wanted.ipv6Checks],
+  ] as const) {
+    if (list === undefined) continue;
+    const value = JSON.stringify(list);
+    if (family.checksJson === value) continue;
+    body[key] = { expected_json: family.checksJson, value };
+  }
+  if (Object.keys(body).length > 0) {
+    record(await connectRpc<unknown>(
+      "UpdateMonitorDefaults",
+      "ntppool.monitor.v1.MonitorService/UpdateMonitorDefaults",
+      { Authorization: `Bearer ${sessionToken}` },
+      body,
+    ), "UpdateMonitorDefaults response");
+  }
+  return getMonitorDefaults(sessionToken);
+}
+
+export interface StoredLevels {
+  /** Undefined when the row is absent or the API did not disclose it. */
+  ipv4?: string;
+  ipv6?: string;
+}
+
+/** The otlp_log_level stored on each address row, from MonitorService.GetMonitor as a monitor admin. */
+export async function getMonitorLevels(sessionToken: string, accountToken: string, tlsName: string): Promise<StoredLevels> {
+  const raw = record(await connectRpc<unknown>(
+    "GetMonitor",
+    "ntppool.monitor.v1.MonitorService/GetMonitor",
+    { Authorization: `Bearer ${sessionToken}`, "X-Account": accountToken },
+    { name: tlsName },
+    tlsName,
+  ), "GetMonitor response");
+  const monitor = record(raw.monitor, "GetMonitor monitor");
+  const levels: StoredLevels = {};
+  for (const family of ["ipv4", "ipv6"] as const) {
+    if (monitor[family] === undefined) continue;
+    const addr = record(monitor[family], `GetMonitor ${family}`);
+    if (addr.otlp_log_level !== undefined) {
+      levels[family] = stringField(addr.otlp_log_level, `GetMonitor ${family} otlp_log_level`, true);
+    }
+  }
+  return levels;
 }
