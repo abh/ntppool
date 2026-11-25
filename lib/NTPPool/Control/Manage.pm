@@ -873,38 +873,33 @@ sub monitor_eligibility {
     };
 }
 
-sub account_monitor_config {
+sub account_flags {
     my ($self, $account) = @_;
 
-    # Use passed account or fall back to current_account
     $account ||= $self->current_account;
-
     return undef unless $account;
 
-    my $cache_key = '_account_monitor_config_' . $account->{account_id};
+    my $cache_key = '_account_flags_' . $account->{account_id};
+    return $self->{$cache_key} if exists $self->{$cache_key};
 
-    if (exists $self->{$cache_key}) {
-        return $self->{$cache_key};
-    }
-
-    # The API owns the monitor_config defaults (stored 0 -> 3 / 1; -1 means
-    # disabled) - Perl just displays what it returns.
     my $result = get_account(
         $self->api_auth_params,
-        account                => $account->{id_token},
-        include_monitor_config => JSON::XS::true,
+        account       => $account->{id_token},
+        include_flags => JSON::XS::true,
     );
 
     if ($result->{error}) {
-        warn "GetAccount (monitor config) error: " . $result->{error};
+        warn "GetAccount (account flags) error: " . $result->{error};
         warn "Trace ID: " . $result->{trace_id} if $result->{trace_id};
-
-        # Cache the failure too: a request that renders the config twice
-        # shouldn't retry (and re-log) a call that already failed.
         return $self->{$cache_key} = undef;
     }
 
-    return $self->{$cache_key} = $result->{data}{monitor_config};
+    return $self->{$cache_key} = $result->{data}{flags};
+}
+
+sub account_monitor_config {
+    my ($self, $account) = @_;
+    return ($self->account_flags($account) || {})->{monitor_config};
 }
 
 sub user_accounts {

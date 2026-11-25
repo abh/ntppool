@@ -1,0 +1,30 @@
+[%# The API returns allow_unverified_servers only to staff who may edit it. %]
+[% has_server_settings = account_flags.exists('allow_unverified_servers') %]
+[% IF has_server_settings || server_settings_error %]
+<section id="server-settings-section" class="mt-4">
+    <h4>Server Settings <small class="text-muted">(Staff Only)</small></h4>
+    <div class="card">
+        <div class="card-body">
+            [% IF server_settings_saved %]
+            <div class="alert alert-success" role="alert">Server settings updated successfully</div>
+            [% END %]
+            [% INCLUDE tpl/common/error_alert.html error = server_settings_error %]
+            [% IF has_server_settings %]
+            <form hx-post="/manage/account/server-settings?a=[% account.id_token | html %]"
+                  hx-target="#server-settings-section" hx-swap="outerHTML">
+                <input type="hidden" name="auth_token" value="[% combust.auth_token | html %]">
+                <fieldset [% IF account.deletion_on %]disabled[% END %]>
+                    <div class="form-group form-check">
+                        <input type="checkbox" class="form-check-input" name="allow_unverified_servers"
+                               id="allow-unverified-servers" value="1"
+                               [% IF account_flags.allow_unverified_servers %]checked[% END %]>
+                        <label class="form-check-label" for="allow-unverified-servers">Allow adding servers without verification</label>
+                    </div>
+                    <button type="submit" class="btn btn-primary">Save</button>
+                </fieldset>
+            </form>
+            [% END %]
+        </div>
+    </div>
+</section>
+[% END %]

@@ -22,8 +22,9 @@
     <div class="col-[% add_col %] col-md-[% add_col + 1 %]">
         <div>
             <a name="add"></a>
+            [% IF combust.current_account.permissions.can_add_servers %]
             [% PROCESS tpl/manage/add_form.html %]
-            [% UNLESS combust.current_account.permissions.can_add_servers %]
+            [% ELSE %]
             <p><span class="error">Please verify your servers before adding more.</span></p>
             [% END %]
         </div>

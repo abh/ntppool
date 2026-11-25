@@ -29,6 +29,7 @@ our @EXPORT_OK = qw(
     resend_account_invite
     get_account
     update_account_monitor_config
+    update_account_flags
     can_delete_account
     schedule_account_deletion
     cancel_account_deletion
@@ -73,7 +74,7 @@ NP::CAPI::Account - ConnectRPC client for AccountService
 
 =head1 SYNOPSIS
 
-    use NP::CAPI::Account qw(get_account_status validate_session delete_session create_account update_account remove_user_from_account create_user_task list_user_tasks get_user_task get_account_server_verification_status get_accounts_to_notify get_account_users get_user_accounts get_account_invites create_account_invite accept_account_invite resend_account_invite get_account update_account_monitor_config can_delete_account schedule_account_deletion cancel_account_deletion check_user_deletion_eligibility get_related_accounts who_am_i);
+    use NP::CAPI::Account qw(get_account_status validate_session delete_session create_account update_account remove_user_from_account create_user_task list_user_tasks get_user_task get_account_server_verification_status get_accounts_to_notify get_account_users get_user_accounts get_account_invites create_account_invite accept_account_invite resend_account_invite get_account update_account_monitor_config update_account_flags can_delete_account schedule_account_deletion cancel_account_deletion check_user_deletion_eligibility get_related_accounts who_am_i);
     # GetAccountStatus returns the current monitor eligibility and status for an account.
 Authentication is handled by middleware - the account is extracted from the session context.
     my $result = get_account_status(
@@ -146,7 +147,7 @@ Authorization: User can only get their own tasks.
     );
 
     # GetAccountServerVerificationStatus returns server verification counts for an account.
-Used to determine if account can add new servers (blocks if 2+ unverified servers).
+Whether the account can add servers is AccountPermissions.can_add_servers.
 Authentication: Required via session middleware (sessions.GetAccount).
     my $result = get_account_server_verification_status(
         $self->api_auth_params,      # Provides auth and context
@@ -221,7 +222,20 @@ Authentication: Required via session middleware (sessions.GetAccount).
 Authorization: monitor_admin privilege required.
 Behavior: unset request fields are left unchanged; the update and its
 audit log row are written in one transaction.
+Deprecated: use UpdateAccountFlags.
     my $result = update_account_monitor_config(
+        $self->api_auth_params,      # Provides auth and context
+        account => $account->{id_token},
+    );
+
+    # UpdateAccountFlags changes staff-set settings on the selected account.
+Authentication: Required via session middleware (sessions.GetAccount).
+Authorization: monitor fields require monitor_admin and
+allow_unverified_servers requires support_staff. A request with any
+unauthorized field is rejected in full.
+Behavior: unset fields are left unchanged. Zero and false clear overrides.
+The update and its audit log row are written in one transaction.
+    my $result = update_account_flags(
         $self->api_auth_params,      # Provides auth and context
         account => $account->{id_token},
     );
@@ -496,7 +510,7 @@ Hashref with structure:
                 can_add_servers => ...,  # bool - can_add_servers: may add servers: members and support_staff, and the
  account's server verification status allows it:
  - Allow if no servers yet
- - Block if 2+ unverified servers
+ - Block if 2+ unverified servers unless the account allows them
  - Otherwise allow
                 can_manage_billing => ...,  # bool - can_manage_billing: may manage billing: members and vendor_admin.
             },  # hashref (AccountPermissions) - permissions for the authenticated user on this account
@@ -1226,7 +1240,7 @@ sub get_user_task {
 =head2 get_account_server_verification_status
 
 GetAccountServerVerificationStatus returns server verification counts for an account.
-Used to determine if account can add new servers (blocks if 2+ unverified servers).
+Whether the account can add servers is AccountPermissions.can_add_servers.
 Authentication: Required via session middleware (sessions.GetAccount).
 
 B<Arguments:>
@@ -1870,11 +1884,12 @@ B<Arguments:>
         include_permissions => $value,       # bool - Custom flags for fine-grained control (override mode defaults)
         include_users => $value,       # bool
         include_subscriptions => $value,       # bool
-        include_monitor_config => $value,       # bool
+        include_monitor_config => $value,       # bool - Deprecated: use include_flags.
         include_servers_summary => $value,       # bool
         include_servers => $value,       # bool
         include_vendor_zones => $value,       # bool
         include_monitors => $value,       # bool
+        include_flags => $value,       # bool
     );
 
 B<Returns:>
@@ -1916,7 +1931,7 @@ Hashref with structure:
                 can_add_servers => ...,  # bool - can_add_servers: may add servers: members and support_staff, and the
  account's server verification status allows it:
  - Allow if no servers yet
- - Block if 2+ unverified servers
+ - Block if 2+ unverified servers unless the account allows them
  - Otherwise allow
                 can_manage_billing => ...,  # bool - can_manage_billing: may manage billing: members and vendor_admin.
             },  # hashref (AccountPermissions) - Optional fields (based on mode or custom flags)
@@ -1991,6 +2006,10 @@ Hashref with structure:
             },
             # ... more items
         ],  # arrayref[hashref (Monitor)]
+            flags => {
+                monitor_config => ...,  # hashref (MonitorConfig)
+                allow_unverified_servers => ...,  # bool
+            },  # hashref (AccountFlags)
         },
         error        => undef,       # Error message (if any)
         trace_id     => "...",       # OpenTelemetry trace ID
@@ -2033,6 +2052,9 @@ Optional fields (based on mode or custom flags)
 =item * B<monitors> (arrayref[hashref (Monitor)])
 
 
+=item * B<flags> (hashref (AccountFlags))
+
+
 =back
 
 B<ConnectRPC Error Codes:>
@@ -2072,6 +2094,7 @@ sub get_account {
     $request{'include_servers'} = delete $args{'include_servers'} if exists $args{'include_servers'};
     $request{'include_vendor_zones'} = delete $args{'include_vendor_zones'} if exists $args{'include_vendor_zones'};
     $request{'include_monitors'} = delete $args{'include_monitors'} if exists $args{'include_monitors'};
+    $request{'include_flags'} = delete $args{'include_flags'} if exists $args{'include_flags'};
 
     return connect_rpc(
         service     => 'ntppool.account.v1.AccountService',
@@ -2089,6 +2112,7 @@ Authentication: Required via session middleware (sessions.GetAccount).
 Authorization: monitor_admin privilege required.
 Behavior: unset request fields are left unchanged; the update and its
 audit log row are written in one transaction.
+Deprecated: use UpdateAccountFlags.
 
 B<Arguments:>
 
@@ -2165,6 +2189,98 @@ sub update_account_monitor_config {
     return connect_rpc(
         service     => 'ntppool.account.v1.AccountService',
         method      => 'UpdateAccountMonitorConfig',
+        request     => \%request,
+        %args  # Pass through auth, account, context
+    );
+}
+
+
+=head2 update_account_flags
+
+UpdateAccountFlags changes staff-set settings on the selected account.
+Authentication: Required via session middleware (sessions.GetAccount).
+Authorization: monitor fields require monitor_admin and
+allow_unverified_servers requires support_staff. A request with any
+unauthorized field is rejected in full.
+Behavior: unset fields are left unchanged. Zero and false clear overrides.
+The update and its audit log row are written in one transaction.
+
+B<Arguments:>
+
+    my $result = update_account_flags(
+        $self->api_auth_params,      # Provides auth (user/session token) and context (X-Forwarded-For)
+        account => $account->{id_token},  # Optional: Account selection token
+        monitor_enabled => $value,       # bool
+        monitor_limit => $value,       # int
+        monitors_per_server_limit => $value,       # int
+        allow_unverified_servers => $value,       # bool
+    );
+
+B<Returns:>
+
+Hashref with structure:
+
+    {
+        code         => 200,         # HTTP status code
+        status_line  => "200 OK",    # HTTP status text
+        connect_code => undef,       # ConnectRPC error code (or undef)
+        data         => {            # Response data
+            flags => {
+                monitor_config => ...,  # hashref (MonitorConfig)
+                allow_unverified_servers => ...,  # bool
+            },  # hashref (AccountFlags)
+        },
+        error        => undef,       # Error message (if any)
+        trace_id     => "...",       # OpenTelemetry trace ID
+    }
+
+B<Response Data Structure:>
+
+The C<data> field contains:
+
+=over 4
+
+=item * B<flags> (hashref (AccountFlags))
+
+
+=back
+
+B<ConnectRPC Error Codes:>
+
+    unauthenticated, permission_denied, internal, invalid_argument, etc.
+
+B<Example:>
+
+    my $result = update_account_flags(
+        $self->api_auth_params,           # Provides auth and context
+        account => $account->{id_token},  # Account from hashref
+    );
+
+    if ($result->{error}) {
+        warn "Error: $result->{error}";
+    } else {
+        my $data = $result->{data};
+        # Use response fields...
+    }
+
+=cut
+
+sub update_account_flags {
+    my $validation_error = validate_key_value_args('update_account_flags', @_);
+    return $validation_error if $validation_error;
+
+    my %args = @_;
+
+    # Extract request fields from args
+    my %request = ();
+    $request{'monitor_enabled'} = delete $args{'monitor_enabled'} if exists $args{'monitor_enabled'};
+    $request{'monitor_limit'} = delete $args{'monitor_limit'} if exists $args{'monitor_limit'};
+    $request{'monitors_per_server_limit'} = delete $args{'monitors_per_server_limit'} if exists $args{'monitors_per_server_limit'};
+    $request{'allow_unverified_servers'} = delete $args{'allow_unverified_servers'} if exists $args{'allow_unverified_servers'};
+
+    return connect_rpc(
+        service     => 'ntppool.account.v1.AccountService',
+        method      => 'UpdateAccountFlags',
         request     => \%request,
         %args  # Pass through auth, account, context
     );

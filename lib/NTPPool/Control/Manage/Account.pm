@@ -10,7 +10,7 @@ use NP::CAPI::Account qw(
     check_user_deletion_eligibility
     schedule_account_deletion cancel_account_deletion
     create_account_invite accept_account_invite resend_account_invite
-    update_account_monitor_config
+    update_account_flags
 );
 use NP::CAPI::User qw(get_user schedule_user_deletion);
 use DateTime;
@@ -105,6 +105,10 @@ sub manage_dispatch {
     elsif ($self->request->uri =~ m!^/manage/account/invites/!) {
         return $self->render_user_invitations;
     }
+
+    # Don't create an account for a server settings request.
+    my $is_server_settings = $self->request->uri =~ m!^/manage/account/server-settings$!;
+    return NOT_FOUND if $is_server_settings and ($self->req_param('a') || '') eq 'new';
 
     # support for creating a new account; we deliberately
     # don't want to look for a default account
@@ -212,6 +216,11 @@ sub manage_dispatch {
             # GET request - return the edit form
             return $self->render_monitor_config_form($account);
         }
+    }
+    elsif ($is_server_settings) {
+        return 403       unless $self->user_is_staff;
+        return NOT_FOUND unless $self->request->method eq 'post';
+        return $self->render_server_settings_update($account);
     }
     elsif ($self->request->uri =~ m!^/manage/account/team$!) {
         if ($self->request->method eq 'post' and $account->{permissions}{can_edit}) {
@@ -544,13 +553,11 @@ sub render_account_form {
     my ($self, $account) = @_;
     $self->tpl_param('account', $account);
 
-    # Set monitor config for admin users. account_monitor_config() logs and
-    # returns undef on API failure; leave the template param unset so the
-    # section (monitor_config_section.html) stays hidden rather than showing
-    # a blank config.
-    if ($self->user_is_monitor_admin && $account) {
-        my $config = $self->account_monitor_config($account);
-        $self->tpl_param('monitor_config', $config) if $config;
+    if ($account && ($self->user_is_staff || $self->user_is_monitor_admin)) {
+        if (my $flags = $self->account_flags($account)) {
+            $self->tpl_param('account_flags',  $flags);
+            $self->tpl_param('monitor_config', $flags->{monitor_config});
+        }
     }
 
     # todo: how do you end up here without an account?
@@ -955,7 +962,7 @@ sub render_monitor_config_update {
         }
     }
 
-    my $result = update_account_monitor_config(
+    my $result = update_account_flags(
         $self->api_auth_params,
         account => $account->{id_token},
         %update_data,
@@ -963,9 +970,8 @@ sub render_monitor_config_update {
 
     # The response carries the effective config (defaults already applied), so
     # the display below renders the new values without a second round trip.
-    my $config;
-    unless ($self->capi_error_status($result, $result->{data}{monitor_config})) {
-        $config = $result->{data}{monitor_config};
+    my $config = $result->{data}{flags}{monitor_config};
+    unless ($self->capi_error_status($result, $config)) {
         $self->tpl_param('success', 'Monitor configuration updated successfully');
     }
 
@@ -987,6 +993,38 @@ sub render_monitor_config_display {
 
     # Use clean template for HTMX responses (no debug sections)
     return OK, $self->evaluate_template('tpl/account/monitor_config_display_clean.html');
+}
+
+sub render_server_settings_update {
+    my ($self, $account) = @_;
+
+    my $allow =
+      defined $self->req_param('allow_unverified_servers')
+      ? JSON::XS::true
+      : JSON::XS::false;
+    my $result = update_account_flags(
+        $self->api_auth_params,
+        account                  => $account->{id_token},
+        allow_unverified_servers => $allow,
+    );
+
+    my $flags     = $result->{data}{flags};
+    my $have_flag = $flags && exists $flags->{allow_unverified_servers};
+    if ($self->capi_error_status($result, $have_flag)) {
+        $self->tpl_param('server_settings_error',
+            $result->{error} || 'Unable to update server settings');
+        $self->tpl_param('trace_id', $result->{trace_id}) if $result->{trace_id};
+
+        # Show the submitted value again rather than asking the API a second time.
+        $flags = {allow_unverified_servers => $allow};
+    }
+    else {
+        $self->tpl_param('server_settings_saved', 1);
+    }
+
+    $self->tpl_param('account',       $account);
+    $self->tpl_param('account_flags', $flags);
+    return OK, $self->evaluate_template('tpl/account/server_settings_section.html');
 }
 
 1;

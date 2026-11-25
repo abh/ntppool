@@ -59,7 +59,8 @@ missing, expired or used token nothing is added; the response carries a
 fresh precheck and a new token (outcome CHECK_EXPIRED).
 Authentication: Required via session middleware
 Authorization: a member of the selected account, or support_staff
-Requires can_add_servers (fewer than 2 unverified servers); otherwise
+Requires can_add_servers (fewer than 2 unverified servers or an account
+that allows unverified servers); otherwise
 PERMISSION_DENIED and nothing is added
     my $result = add_server(
         $self->api_auth_params,      # Provides auth and context
@@ -344,7 +345,8 @@ missing, expired or used token nothing is added; the response carries a
 fresh precheck and a new token (outcome CHECK_EXPIRED).
 Authentication: Required via session middleware
 Authorization: a member of the selected account, or support_staff
-Requires can_add_servers (fewer than 2 unverified servers); otherwise
+Requires can_add_servers (fewer than 2 unverified servers or an account
+that allows unverified servers); otherwise
 PERMISSION_DENIED and nothing is added
 
 B<Arguments:>
