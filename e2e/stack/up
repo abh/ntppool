@@ -68,37 +68,17 @@ for name in traces.json connector-api.log connector-web.log; do
     chmod a+w "$path"
 done
 
-if ! compose up -d postgres seed otelcol api; then
+# Compose waits for both seed jobs before starting the API.
+if ! compose up -d otelcol api; then
     echo "compose up failed; service logs follow" >&2
     compose logs --no-color >&2 || true
     exit 1
 fi
 
-# Surface a failed seed with its own logs instead of waiting for api to time out.
-seed_deadline=$((SECONDS + 180))
-while :; do
-    seed_id=$(compose ps -a -q seed)
-    seed_state=$(docker inspect -f '{{.State.Status}} {{.State.ExitCode}}' "$seed_id")
-    case $seed_state in
-    "exited 0") break ;;
-    exited*)
-        echo "seed failed ($seed_state)" >&2
-        compose logs --no-color seed >&2
-        exit 1
-        ;;
-    esac
-    if [ "$SECONDS" -ge "$seed_deadline" ]; then
-        echo "seed did not finish in 180s ($seed_state)" >&2
-        compose logs --no-color seed >&2
-        exit 1
-    fi
-    sleep 1
-done
-
 wait_healthy api 120
 
 # --no-deps throughout: stripe-gw-app needs api, and a dependency on it would
-# start the finished seed again.
+# start the finished seed jobs again.
 if [ "$STRIPE_MODE" = real ]; then
     # Nothing reaches Stripe before this point. Written earlier, a failed
     # build would leave a marker whose sweep can't reach a database, and the
@@ -118,8 +98,8 @@ if [ "$STRIPE_MODE" = real ]; then
     done
 fi
 
-# --no-deps: without it compose would start the finished seed service again
-# (ntppool -> api -> seed) and the seed SQL would fail on duplicate keys.
+# --no-deps: without it compose would rerun the seed jobs and the seed SQL
+# would fail on duplicate keys.
 if ! compose up -d --no-deps ntppool; then
     echo "compose up ntppool failed; service logs follow" >&2
     compose logs --no-color >&2 || true

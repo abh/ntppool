@@ -47,7 +47,7 @@ services:
       - ./auth0-stub:/stub:ro
 
   postgres:
-    image: postgres:18
+    image: &postgres-image postgres:18
     environment:
       POSTGRES_USER: ntppool
       POSTGRES_PASSWORD: ntppool
@@ -55,7 +55,8 @@ services:
     tmpfs:
       - /var/lib/postgresql
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ntppool -d ntppool"]
+      # The temporary server used during initialization only listens on a Unix socket.
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "ntppool", "-d", "ntppool"]
       interval: 2s
       timeout: 3s
       retries: 30
@@ -64,12 +65,25 @@ services:
     <<: *api-service
     user: root
     entrypoint: ["/bin/sh", "/stack/seed"]
+    command: ["prepare"]
     volumes:
       - ./:/stack:ro
       - apibin:/apibin
     depends_on:
       postgres:
         condition: service_healthy
+    restart: "no"
+
+  seed-sql:
+    image: *postgres-image
+    environment:
+      <<: *db-env
+    entrypoint: ["/bin/sh", "/stack/seed", "sql"]
+    volumes:
+      - ./:/stack:ro
+    depends_on:
+      seed:
+        condition: service_completed_successfully
     restart: "no"
 
   api:
@@ -90,12 +104,21 @@ services:
     ports:
       - "127.0.0.1:4211:4211"
     healthcheck:
-      test: ["CMD", "wget", "-qO-", "http://localhost:4290/health/ready"]
+      # The pinned API image ships Bash but no HTTP client.
+      test:
+        - CMD
+        - /bin/bash
+        - -ec
+        - |
+          exec 3<>/dev/tcp/127.0.0.1/4290
+          printf 'GET /health/ready HTTP/1.0\r\n\r\n' >&3
+          read -r _ status _ <&3
+          test "$$status" = 200
       interval: 2s
       timeout: 3s
       retries: 30
     depends_on:
-      seed:
+      seed-sql:
         condition: service_completed_successfully
       proxy:
         condition: service_healthy
