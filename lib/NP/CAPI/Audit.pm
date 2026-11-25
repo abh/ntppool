@@ -23,8 +23,15 @@ NP::CAPI::Audit - ConnectRPC client for AuditService
     # GetAccountAuditLogs returns audit log entries for an account.
 Includes related entity information (account, user, server) via JOINs.
 Authentication: Required (sessions.GetUser and sessions.GetAccount from context)
-Authorization: Staff only (support_staff privilege required)
-`vendor-zone` entries are returned only to users with the vendor_admin privilege.
+Authorization: any staff role. Each role sees its own entries:
+support_staff: every type except `vendor-zone` and `monitor`
+vendor_admin:  `vendor-zone`
+monitor_admin: `monitor`
+A user with several roles sees the combined set. `hidden` counts the
+matching entries the caller's roles hide.
+A filter the roles can't see is PermissionDenied: vendor_zone_token
+without vendor_admin, monitor_tls_name without monitor_admin, and
+server_id without support_staff.
     my $result = get_account_audit_logs(
         $self->api_auth_params,      # Provides auth and context
         account => $account->{id_token},
@@ -105,8 +112,15 @@ OpenTelemetry trace ID for request tracing and debugging. Include this when repo
 GetAccountAuditLogs returns audit log entries for an account.
 Includes related entity information (account, user, server) via JOINs.
 Authentication: Required (sessions.GetUser and sessions.GetAccount from context)
-Authorization: Staff only (support_staff privilege required)
-`vendor-zone` entries are returned only to users with the vendor_admin privilege.
+Authorization: any staff role. Each role sees its own entries:
+support_staff: every type except `vendor-zone` and `monitor`
+vendor_admin:  `vendor-zone`
+monitor_admin: `monitor`
+A user with several roles sees the combined set. `hidden` counts the
+matching entries the caller's roles hide.
+A filter the roles can't see is PermissionDenied: vendor_zone_token
+without vendor_admin, monitor_tls_name without monitor_admin, and
+server_id without support_staff.
 
 B<Arguments:>
 
@@ -121,6 +135,17 @@ B<Arguments:>
  Supported values: "created_on", "type"
         sort_order => $value,       # string - sort_order determines the sort direction (default: "desc")
  Supported values: "asc", "desc"
+        server_id => $value,       # int - server_id optionally returns only the entries about this server.
+ The server must belong to the account now; otherwise NotFound.
+        vendor_zone_token => $value,       # string - vendor_zone_token optionally returns only the entries about the vendor
+ zone with this id_token. The zone must belong to the account; otherwise
+ NotFound.
+        monitor_tls_name => $value,       # string - monitor_tls_name optionally returns only the entries about the monitors
+ (IPv4 and IPv6) with this TLS name. At least one must belong to the
+ account; otherwise NotFound.
+        since => $value,       # string - since optionally returns only entries created at or after this time
+ (RFC 3339, for example "2026-11-20T10:00:00+01:00"). Other formats are
+ InvalidArgument.
     );
 
 B<Returns:>
@@ -142,6 +167,9 @@ Hashref with structure:
                 user => ...,  # hashref (RelatedUser) - user is the related user information (if user_id is set)
                 server => ...,  # hashref (RelatedServer) - server is the related server information (if server_id is set)
                 changes => ...,  # hashref (FieldChange) - changes is the list of field changes (parsed from JSON)
+                vendor_zone => ...,  # hashref (RelatedVendorZone) - vendor_zone is the related vendor zone (if vendor_zone_id is set)
+                monitor => ...,  # hashref (RelatedMonitor) - monitor is the related monitor (if monitor_id is set). When the monitor
+ no longer exists, only monitor_id is filled.
             },
             # ... more items
         ],  # arrayref[hashref (AuditLogEntry)] - logs is the list of audit log entries
@@ -150,7 +178,17 @@ Hashref with structure:
                 limit => ...,  # int - limit is the maximum number of logs returned
                 offset => ...,  # int - offset is the starting position in the result set
                 has_more => ...,  # bool - has_more indicates if there are more results beyond this page
-            },  # hashref (PaginationInfo) - pagination contains information about the result set
+            },  # hashref (PaginationInfo) - pagination contains information about the result set. It counts only
+ the entries visible to the caller.
+            hidden => [
+            {
+                type => ...,  # string - type is the log type. Entries with no type are counted as "".
+                count => ...,  # int - count is the number of hidden entries of this type.
+            },
+            # ... more items
+        ],  # arrayref[hashref (HiddenEntries)] - hidden counts, per log type, the entries that match the request but
+ that the caller's roles hide. Types with none are left out, so it is
+ empty for a caller with all three staff roles. Sorted by type.
         },
         error        => undef,       # Error message (if any)
         trace_id     => "...",       # OpenTelemetry trace ID
@@ -169,7 +207,15 @@ logs is the list of audit log entries
 
 =item * B<pagination> (hashref (PaginationInfo))
 
-pagination contains information about the result set
+pagination contains information about the result set. It counts only
+ the entries visible to the caller.
+
+
+=item * B<hidden> (arrayref[hashref (HiddenEntries)])
+
+hidden counts, per log type, the entries that match the request but
+ that the caller's roles hide. Types with none are left out, so it is
+ empty for a caller with all three staff roles. Sorted by type.
 
 
 =back
@@ -207,6 +253,10 @@ sub get_account_audit_logs {
     $request{'offset'} = delete $args{'offset'} if exists $args{'offset'};
     $request{'sort_by'} = delete $args{'sort_by'} if exists $args{'sort_by'};
     $request{'sort_order'} = delete $args{'sort_order'} if exists $args{'sort_order'};
+    $request{'server_id'} = delete $args{'server_id'} if exists $args{'server_id'};
+    $request{'vendor_zone_token'} = delete $args{'vendor_zone_token'} if exists $args{'vendor_zone_token'};
+    $request{'monitor_tls_name'} = delete $args{'monitor_tls_name'} if exists $args{'monitor_tls_name'};
+    $request{'since'} = delete $args{'since'} if exists $args{'since'};
 
     return connect_rpc(
         service     => 'ntppool.audit.v1.AuditService',

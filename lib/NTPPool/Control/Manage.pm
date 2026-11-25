@@ -961,6 +961,9 @@ Fetch audit logs via ConnectRPC AuditService API (eliminates N+1 query problem).
 Returns arrayref of log objects compatible with log_table.html template.
 Returns empty arrayref on error (with warning logged).
 
+Sets the C<logs_hidden> template parameter to the API's C<hidden> list
+(C<{type, count}> per log type) when the viewer's roles hide some entries.
+
 =cut
 
 sub account_logs {
@@ -991,6 +994,11 @@ sub account_logs {
     }
 
     my $logs = $result->{data}{logs} || [];
+
+    # Entries matching the request that the viewer's staff roles hide,
+    # as a list of {type, count}.
+    my $hidden = $result->{data}{hidden};
+    $self->tpl_param('logs_hidden', $hidden) if $hidden && @$hidden;
 
     # Transform API response to template format
     # API returns changes as array of {field_name, new_value, old_value}

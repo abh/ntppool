@@ -7,13 +7,30 @@
 
 [% IF !logs; RETURN; END; %]
 
+[% IF logs_hidden.size %]
+<p class="text-muted small">
+    [% FOR h IN logs_hidden %]
+        [% IF h.type == 'vendor-zone';
+             hidden_role = 'vendor_admin';
+           ELSIF h.type == 'monitor';
+             hidden_role = 'monitor_admin';
+           ELSE;
+             hidden_role = 'support_staff';
+           END %]
+        [% h.count | html %] [% h.type || '(no type)' | html %]
+        [% h.count == 1 ? 'entry is' : 'entries are' %] hidden ([% hidden_role %]).
+        [% UNLESS loop.last %]<br>[% END %]
+    [% END %]
+</p>
+[% END %]
+
 <div>
     <table id="logs" class="table table-borderless">
         <thead>
             <tr>
                 <th scope="col">When</th>
                 <th scope="col">User</th>
-                <th scope="col">Server</th>
+                <th scope="col">About</th>
                 <th scope="col">Type</th>
                 <th scope="col">Message</th>
             </tr>
@@ -22,17 +39,34 @@
         <tr class="log-border">
             <td>[% log.created_on %]</td>
             <td>[% log.user.email | html %]</td>
-            <td>[% log.server.ip | html %]</td>
+            <td>
+                [% IF log.server.ip %][% log.server.ip | html %][% END %]
+                [% IF log.vendor_zone.zone_name %]
+                    <a href="[% combust.manage_url('/manage/vendor/zone', { id => log.vendor_zone.vendor_zone_token }) | html %]">[% log.vendor_zone.zone_name | html %]</a>
+                [% END %]
+                [% IF log.monitor.tls_name %]
+                    <a href="[% combust.manage_url('/manage/monitors/monitor', { name => log.monitor.tls_name }) | html %]">[% log.monitor.tls_name | html %]</a>
+                    [% IF log.monitor.ip %]<br><small>[% log.monitor.ip | html %]</small>[% END %]
+                [% ELSIF log.monitor.monitor_id %]
+                    Monitor [% log.monitor.monitor_id | html %] (deleted)
+                [% END %]
+            </td>
             <td>[% log.type | html %]</td>
             <td>[% log.message | html %]</td>
         </tr>
             [% IF log.changes %]
                 [% FOR k IN log.changes.keys.sort %]
+                [% new_value = log.changes.$k.0; old_value = log.changes.$k.1 %]
                 <tr class="log-changes">
                     <td></td>
                     <td colspan="4" class="text-muted small">
-                        <strong>[% k | html %]:</strong> [% log.changes.$k.0 | html %]
-                        <i>(was: [% log.changes.$k.1 | html %])</i>
+                        <strong>[% k | html %]:</strong>
+                        [% IF new_value != '' %]
+                            [% new_value | html %]
+                            [% IF old_value != '' %]<i>(was: [% old_value | html %])</i>[% END %]
+                        [% ELSIF old_value != '' %]
+                            <i>(cleared; was: [% old_value | html %])</i>
+                        [% END %]
                     </td>
                 </tr>
                 [% END %]

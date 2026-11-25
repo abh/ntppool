@@ -1890,6 +1890,7 @@ B<Arguments:>
         include_vendor_zones => $value,       # bool
         include_monitors => $value,       # bool
         include_flags => $value,       # bool
+        include_counts => $value,       # bool - Counts of the account's servers, monitors and vendor zones by state.
     );
 
 B<Returns:>
@@ -2010,6 +2011,11 @@ Hashref with structure:
                 monitor_config => ...,  # hashref (MonitorConfig)
                 allow_unverified_servers => ...,  # bool
             },  # hashref (AccountFlags)
+            counts => {
+                servers => ...,  # arrayref[hashref (StateCount)] - active, deletion_scheduled or deleted
+                monitors => ...,  # arrayref[hashref (StateCount)] - The monitors.status values, for type = 'monitor' rows only
+                vendor_zones => ...,  # arrayref[hashref (StateCount)] - New, Pending, Approved or Rejected
+            },  # hashref (AccountCounts) - Set when include_counts is requested.
         },
         error        => undef,       # Error message (if any)
         trace_id     => "...",       # OpenTelemetry trace ID
@@ -2055,6 +2061,11 @@ Optional fields (based on mode or custom flags)
 =item * B<flags> (hashref (AccountFlags))
 
 
+=item * B<counts> (hashref (AccountCounts))
+
+Set when include_counts is requested.
+
+
 =back
 
 B<ConnectRPC Error Codes:>
@@ -2095,6 +2106,7 @@ sub get_account {
     $request{'include_vendor_zones'} = delete $args{'include_vendor_zones'} if exists $args{'include_vendor_zones'};
     $request{'include_monitors'} = delete $args{'include_monitors'} if exists $args{'include_monitors'};
     $request{'include_flags'} = delete $args{'include_flags'} if exists $args{'include_flags'};
+    $request{'include_counts'} = delete $args{'include_counts'} if exists $args{'include_counts'};
 
     return connect_rpc(
         service     => 'ntppool.account.v1.AccountService',
