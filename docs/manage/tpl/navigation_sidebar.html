@@ -3,7 +3,7 @@
 <ul id="manage-sidebar" class="manage-sidebar nav nav-pills flex-column">
 
 
-    [% IF combust.user_is_staff %]
+    [% IF combust.user_is_support_staff %]
     <li class="nav-item">
         <a class="nav-link [% page.is_admin ? " active" : "" %]" href="[% combust.manage_url('/manage/admin') %]">Admin
             search</a>
@@ -89,7 +89,7 @@
 
 
     [% # Only staff can approve connectors; former staff can still revoke at this URL. %]
-    [% IF combust.user_is_staff || page.is_connected_apps %]
+    [% IF combust.user_is_support_staff || page.is_connected_apps %]
     <li class="nav-item">
         <a class="nav-link [% page.is_connected_apps ? " active" : "" %]" href="/manage/oauth/apps">Connected apps</a>
     </li>

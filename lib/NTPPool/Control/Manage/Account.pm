@@ -218,7 +218,7 @@ sub manage_dispatch {
         }
     }
     elsif ($is_server_settings) {
-        return 403       unless $self->user_is_staff;
+        return 403       unless $self->user_is_support_staff;
         return NOT_FOUND unless $self->request->method eq 'post';
         return $self->render_server_settings_update($account);
     }
@@ -251,7 +251,7 @@ sub manage_dispatch {
         my $is_self      = 1;
         if (my $u_token = $self->req_param('u')) {
             if ($u_token ne $self_token) {
-                return 403 unless $self->user_is_staff;
+                return 403 unless $self->user_is_support_staff;
 
                 my $lookup = get_user($self->api_auth_params, id_token => $u_token,);
                 if (my $status = $self->capi_error_status($lookup, $lookup->{data}{user}))
@@ -275,7 +275,7 @@ sub manage_dispatch {
         my $member_cancel = $self->request->method eq 'post'
           && $self->req_param('cancel');
 
-        return 403 unless $self->user_is_staff || $member_cancel;
+        return 403 unless $self->user_is_support_staff || $member_cancel;
         return $self->render_account_dissolve($account);
     }
 
@@ -539,7 +539,7 @@ sub render_users {
     $self->tpl_param('users',         $users);
     $self->tpl_param('users_error',   1) unless defined $users;
 
-    if ($self->user_is_staff) {
+    if ($self->user_is_support_staff) {
 
       # Use new AuditService API (eliminates N+1 query problem: ~150 queries → ~5 queries)
         my $logs = $self->account_logs(types => ['invitation', 'account-users'],);
@@ -553,7 +553,7 @@ sub render_account_form {
     my ($self, $account) = @_;
     $self->tpl_param('account', $account);
 
-    if ($account && ($self->user_is_staff || $self->user_is_monitor_admin)) {
+    if ($account && ($self->user_is_support_staff || $self->user_is_monitor_admin)) {
         if (my $flags = $self->account_flags($account)) {
             $self->tpl_param('account_flags',  $flags);
             $self->tpl_param('monitor_config', $flags->{monitor_config});
@@ -561,7 +561,7 @@ sub render_account_form {
     }
 
     # todo: how do you end up here without an account?
-    if ($self->user_is_staff && $self->current_account) {
+    if ($self->user_is_support_staff && $self->current_account) {
 
       # Use new AuditService API (eliminates N+1 query problem: ~150 queries → ~5 queries)
         my $logs = $self->account_logs();

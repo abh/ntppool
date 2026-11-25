@@ -22,11 +22,11 @@ import {
 // Controller: lib/NTPPool/Control/Manage/Account.pm manage_dispatch:
 //   - /manage/account/team   render_users -> tpl/account/team.html. Staff see a
 //     per-user "Delete user" link to /manage/account/delete?u=<user.id_token>
-//     (team.html `[% IF combust.user_is_staff %]`); non-staff never see it.
+//     (team.html `[% IF combust.user_is_support_staff %]`); non-staff never see it.
 //   - /manage/account/delete?u=<token>  (manage_dispatch lines ~220-240):
 //       * u == self           -> act on self
 //       * u != self & staff   -> get_user(id_token=u), act on target user
-//       * u != self & !staff  -> `return 403 unless $self->user_is_staff`
+//       * u != self & !staff  -> `return 403 unless $self->user_is_support_staff`
 //     GET  renders tpl/user/delete_confirmation.html (form "Delete user account")
 //     POST schedules; targeting another user renders tpl/user/delete_scheduled.html
 //     showing the TARGET's email ("Deletion scheduled for user <email>").
@@ -104,7 +104,7 @@ async function targetUserTokenFromTeam(
     `${TEAM_PATH}?a=${encodeURIComponent(accountToken)}`,
   );
 
-  // The staff-only "Delete user" link (team.html `[% IF combust.user_is_staff %]`)
+  // The staff-only "Delete user" link (team.html `[% IF combust.user_is_support_staff %]`)
   // points at /manage/account/delete?...&u=<user.id_token>.
   const deleteLink = staffPage
     .locator(`a[href*="${DELETE_PATH}"]`, { hasText: "Delete user" })
@@ -276,7 +276,7 @@ test("non-staff user cannot target another user or account", async ({
   // negative on three surfaces:
   //   (a) the staff-only "Delete user" link is absent on the team page,
   //   (b) /manage/account/delete?u=<foreign token> returns 403 (manage_dispatch
-  //       `return 403 unless $self->user_is_staff`),
+  //       `return 403 unless $self->user_is_support_staff`),
   //   (c) /manage/account/dissolve?a=<foreign token> is denied — current_account
   //       can't resolve a foreign account for a non-staff user (api
   //       ValidateSession PermissionDenied), so the route does not show the
@@ -289,7 +289,7 @@ test("non-staff user cannot target another user or account", async ({
     const page = await nonStaffContext.newPage();
 
     // (a) Non-staff loads its OWN team page: no "Delete user" link at all
-    // (team.html gates it on combust.user_is_staff).
+    // (team.html gates it on combust.user_is_support_staff).
     await expectCleanPage(page, TEAM_PATH);
     await expect(
       page.locator(`a[href*="${DELETE_PATH}"]`, { hasText: "Delete user" }),
@@ -300,7 +300,7 @@ test("non-staff user cannot target another user or account", async ({
     // the `u=` token belongs to another user we cannot read it without staff;
     // it's enough to show that any non-self `u=` is rejected. Use the foreign
     // account token as a stand-in non-self `u=` value: the controller checks
-    // `$u_token ne $self_token` first, then `return 403 unless user_is_staff`,
+    // `$u_token ne $self_token` first, then `return 403 unless user_is_support_staff`,
     // so any value that isn't the caller's own id_token trips the 403 for a
     // non-staff user. (Marked uncertain: if the token coincidentally equals the
     // caller's own id_token the branch is skipped — astronomically unlikely for

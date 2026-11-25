@@ -40,7 +40,7 @@ import {
 //   - :250-261  any member may POST cancel=1; scheduling stays staff-only.
 //
 // Template facts that shape the assertions:
-//   - form.html:3   the red banner is inside [% UNLESS combust.user_is_staff %],
+//   - form.html:3   the red banner is inside [% UNLESS combust.user_is_support_staff %],
 //                   so STAFF NEVER SEE IT. Only the owner asserts the banner.
 //   - form.html:5   the banner is .alert-danger, and so is the edit-error alert
 //                   (tpl/common/error_alert.html). Both would match a bare

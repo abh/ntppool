@@ -122,7 +122,7 @@ sub init {
         }
 
         if (my $user = $self->user) {
-            $span->set_attribute("user.is_staff", $self->user_is_staff ? 1 : 0);
+            $span->set_attribute("user.is_staff", $self->user_is_support_staff ? 1 : 0);
             $span->set_attribute("user.email",    $user->{email});
             $span->set_attribute("user.username", $user->{username});
             $span->set_attribute("user.id",       $user->{user_id});
@@ -244,7 +244,7 @@ sub requested_account {
     return shift->req_param('a');
 }
 
-sub user_is_staff {
+sub user_is_support_staff {
     my $self = shift;
     $self->current_account();    # Ensure session data is loaded
     return $self->{_user_privileges}{support_staff} || 0;
@@ -466,7 +466,7 @@ sub manage_dispatch {
 
     # .../servers and .../account have their own handlers
 
-    if ($self->user_is_staff) {
+    if ($self->user_is_support_staff) {
         if (    $self->request->method eq 'post'
             and $self->request->uri =~ m{^/manage/admin(/|$)})
         {
@@ -509,7 +509,7 @@ sub staff_search {
     $self->set_span_name("manage.admin.search");
 
     # Check staff access
-    unless ($self->user && $self->user_is_staff) {
+    unless ($self->user && $self->user_is_support_staff) {
         return 403, "Access denied";
     }
 
@@ -645,7 +645,7 @@ sub staff_zone_edit {
     $self->cache_control('private, no-cache');
 
     # Check staff access
-    unless ($self->user && $self->user_is_staff) {
+    unless ($self->user && $self->user_is_support_staff) {
         return 403, "Access denied";
     }
 
@@ -753,7 +753,7 @@ sub staff_hostname_edit {
     $self->cache_control('private, no-cache');
 
     # Check staff access
-    unless ($self->user && $self->user_is_staff) {
+    unless ($self->user && $self->user_is_support_staff) {
         return 403, "Access denied";
     }
 

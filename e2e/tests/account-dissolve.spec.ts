@@ -14,8 +14,8 @@ import {
 //
 // Scheduling is staff-only; cancelling is not. The dissolve route
 // (lib/NTPPool/Control/Manage/Account.pm manage_dispatch:
-// `return 403 unless $self->user_is_staff || $member_cancel`) and the UI link
-// (docs/manage/tpl/account/form.html `[% IF combust.user_is_staff %]`) are
+// `return 403 unless $self->user_is_support_staff || $member_cancel`) and the UI link
+// (docs/manage/tpl/account/form.html `[% IF combust.user_is_support_staff %]`) are
 // gated on support_staff, so a non-staff user 403s on a bare GET — correct.
 // But $member_cancel lets any member POST cancel=1, and form.html:3-23 renders
 // a "Cancel scheduled deletion" banner for exactly that.
@@ -60,7 +60,7 @@ test("staff sees the destructive Delete account link on /manage/account", async 
   await expectCleanPage(page, "/manage/account");
 
   // The red, destructive "Delete account" link renders for staff at the bottom
-  // of the account form (form.html: `[% IF combust.user_is_staff %]`).
+  // of the account form (form.html: `[% IF combust.user_is_support_staff %]`).
   await expect(deleteAccountLink(page)).toBeVisible();
   await expect(deleteAccountLink(page)).toHaveAttribute(
     "href",

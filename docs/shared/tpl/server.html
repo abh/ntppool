@@ -22,11 +22,11 @@ IP <input type="text" name="ip">
 
 [% page.title = "Stats for %1" | l(server_data.ip) %]
 
-[% IF manage_site AND combust.user_is_staff %]
+[% IF manage_site AND combust.user_is_support_staff %]
 <input type="hidden" name="auth_token" value="[% combust.auth_token %]">
 [% END %]
 
-[% IF manage_site AND combust.user_is_staff %]
+[% IF manage_site AND combust.user_is_support_staff %]
 [% PROCESS "tpl/admin/hostname_view.html" server = server_data FILTER collapse %]
 [% ELSE %]
 <h3>[% server_data.ip %]
@@ -47,7 +47,7 @@ Account: <a href="[% server_data.account.public_url | html %]"
 [% END %]
 <span id="zones">
 [% "Zones:" | l %]
-[% IF manage_site AND combust.user_is_staff %]
+[% IF manage_site AND combust.user_is_support_staff %]
     [% zone_names = [];
        FOR zone = server_data.zones;
            zone_names.push(zone.name);

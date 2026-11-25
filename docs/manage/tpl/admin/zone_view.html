@@ -7,7 +7,7 @@
 [% IF server.server_verification.verified_on OR server.verification.verified %]
 &nbsp;&check;
 [% END %]
-[% IF manage_site AND combust.user_is_staff %]
+[% IF manage_site AND combust.user_is_support_staff %]
    <button id="server_edit_zones"
            hx-get="[% combust.manage_url('/manage/admin/zones/edit', { server => server.ip, a => server.account.id_token }) %]"
            hx-target="#zone_list"

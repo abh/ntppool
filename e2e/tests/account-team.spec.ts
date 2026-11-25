@@ -272,7 +272,7 @@ test("staff clicking Remove on their own row is refused with the self-removal me
   browser,
 }) => {
   // team.html renders "Remove from team" on a staff user's OWN row too
-  // (`combust.user_is_staff OR combust.user.user_id != user.user_id`), unlike
+  // (`combust.user_is_support_staff OR combust.user.user_id != user.user_id`), unlike
   // the non-staff case above. The Go API refuses self-removal with no staff
   // exemption (RemoveUserFromAccount: "you cannot remove yourself from an
   // account"), and _remove_user_from_account shows that message rather than

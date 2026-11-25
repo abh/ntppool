@@ -335,7 +335,7 @@ test("a non-staff user cannot reach staff search", async ({
   ).toHaveCount(0);
 
   // (b) A direct GET is refused by the outer dispatcher. manage_dispatch only
-  // routes into staff_search when user_is_staff, so a non-staff request falls
+  // routes into staff_search when user_is_support_staff, so a non-staff request falls
   // through to `return 404`. That is the expected web-route denial; the inner
   // handler's 403 is unreachable here.
   const getResponse = await page.goto(
