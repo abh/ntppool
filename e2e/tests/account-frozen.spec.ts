@@ -20,7 +20,6 @@ import {
   renameAccount,
   resolveDefaultAccountToken,
   scheduleAccountDeletion,
-  submitAccountNameEdit,
   uniqueAccountName,
 } from "../lib/accounts";
 
@@ -48,8 +47,10 @@ import {
 //                   exact message text — the two strings differ:
 //                     banner: "...scheduled for permanent deletion on"
 //                     error:  "...scheduled for deletion and cannot be changed"
-//   - form.html has no can_edit gate on the form itself, so the Update button
-//     still renders while frozen. That is what makes the refusal testable.
+//   - form.html disables the settings fieldset and leaves out the Update
+//     button without can_edit, which a frozen account never has. The refusal
+//     tests assert that, then enable the fieldset through CDP and submit, so
+//     the controller's own refusal of the POST is still tested.
 
 const FROZEN_EDIT_ERROR =
   "This account is scheduled for deletion and cannot be changed. " +
@@ -85,8 +86,13 @@ function accountNameField(page: Page) {
 }
 
 /**
- * Attempt a rename through the real form and assert it was refused with the
- * specific message, and that nothing was written.
+ * Assert the frozen account's form is disabled, then attempt a rename through
+ * it anyway and assert it was refused with the specific message, and that
+ * nothing was written.
+ *
+ * The fieldset is enabled through CDP (locator.evaluate, so the page CSP
+ * doesn't apply) and the form submitted directly, since form.html leaves out
+ * the Update button. That is the POST a page loaded before the freeze sends.
  *
  * Filter on the exact message: the deletion banner is also .alert-danger and
  * must not be able to satisfy this assertion. The banner's text is
@@ -99,11 +105,26 @@ async function expectFrozenEditRefused(
   attemptPrefix: string,
   why: string,
 ): Promise<void> {
-  await submitAccountNameEdit(
-    page,
-    accountToken,
-    uniqueAccountName(attemptPrefix),
-  );
+  await expectCleanPage(page, bust(accountFormUrl(accountToken)));
+  const form = page.locator("#account-form");
+  await expect(
+    accountNameField(page),
+    "a frozen account's settings form is disabled",
+  ).toBeDisabled();
+  await expect(
+    form.locator('input[type="submit"]'),
+    "a frozen account's settings form has no submit button",
+  ).toHaveCount(0);
+
+  await form
+    .locator("fieldset")
+    .evaluate((el) => el.removeAttribute("disabled"));
+  await accountNameField(page).fill(uniqueAccountName(attemptPrefix));
+  await Promise.all([
+    page.waitForNavigation({ waitUntil: "load" }),
+    form.evaluate((f) => (f as HTMLFormElement).submit()),
+  ]);
+  await expectNoErrorBleed(page, page.url());
 
   await expect(errorAlerts(page).filter({ hasText: FROZEN_EDIT_ERROR }), why)
     .toBeVisible();
@@ -278,8 +299,8 @@ test("a frozen account refuses a name edit from its non-staff owner", async ({
 }) => {
   await scheduleAccountDeletion(f.staffPage, f.accountToken);
 
-  // The form still renders while frozen (form.html has no can_edit gate),
-  // which is exactly why the POST needs its own refusal.
+  // The form renders disabled while frozen; the POST still needs its own
+  // refusal for a page loaded before the freeze.
   await expectFrozenEditRefused(
     f.ownerPage,
     f.accountToken,
