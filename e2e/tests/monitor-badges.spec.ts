@@ -45,8 +45,9 @@ import {
 // <h5 class="card-subtitle"> holding its IP. With equal statuses
 // (combined_status) one "Status <status>" pill renders in an extra list item
 // and none in the address items; otherwise each address item has its own. The
-// "Connection" pill isn't asserted: for a monitor that never connected it
-// renders with empty text.
+// "Connection" pill isn't asserted. For a monitor that never connected, the
+// API sends "Never connected" with the warning class; API versions before
+// that fix sent an empty status, and the pill rendered with empty text.
 
 type ListView = "account" | "admin";
 const VIEWS: ListView[] = ["account", "admin"];
