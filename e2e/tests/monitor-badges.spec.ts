@@ -44,10 +44,11 @@ import {
 // name minus the monitor domain. Each address gets a list item with an
 // <h5 class="card-subtitle"> holding its IP. With equal statuses
 // (combined_status) one "Status <status>" pill renders in an extra list item
-// and none in the address items; otherwise each address item has its own. The
-// "Connection" pill isn't asserted. For a monitor that never connected, the
-// API sends "Never connected" with the warning class; API versions before
-// that fix sent an empty status, and the pill rendered with empty text.
+// and none in the address items; otherwise each address item has its own.
+// Fixture monitors have no last_seen, so the API sends the "Never connected"
+// connection status with the warning class; info_details.html hides the
+// "Connection" pill for a pending address. With both addresses paused it is
+// combined into one pill like the status.
 
 type ListView = "account" | "admin";
 const VIEWS: ListView[] = ["account", "admin"];
@@ -216,6 +217,10 @@ function statusPills(scope: Locator): Locator {
   return scope.locator(".badge").filter({ hasText: /^\s*Status\s/ });
 }
 
+function connectionPills(scope: Locator): Locator {
+  return scope.locator(".badge").filter({ hasText: /^\s*Connection\b/ });
+}
+
 /** The card's list item for one address. */
 function addressItem(page: Page, card: Locator, ip: string): Locator {
   return card
@@ -247,4 +252,9 @@ test("dual-stack monitor cards show per-family or combined status", async ({ pag
   await expect(statusPills(combinedCard)).toHaveText(/Status paused/);
   await expect(statusPills(addressItem(page, combinedCard, combinedV4.ip))).toHaveCount(0);
   await expect(statusPills(addressItem(page, combinedCard, combinedV6.ip))).toHaveCount(0);
+
+  const connection = connectionPills(combinedCard);
+  await expect(connection, "one combined connection pill").toHaveCount(1);
+  await expect(connection).toHaveText(/^\s*Connection Never connected\s*$/);
+  await expect(connection).toHaveClass(/\btext-bg-warning\b/);
 });
