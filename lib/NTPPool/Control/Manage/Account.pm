@@ -115,11 +115,18 @@ sub manage_dispatch {
     if (($self->req_param('a') || '') eq 'new') {
         return 403 unless $self->check_auth_token;
 
-        $account = $self->_create_account();
+        $account = $self->_create_account($self->req_param('name'));
         unless ($account) {
             $self->tpl_param('error', 'Failed to create account. Please try again.');
             return $self->redirect("/manage/");
         }
+
+        # Show the new account on its own page load. This request validated
+        # the session for the previous account, so its sidebar, account list
+        # and links are that account's, and the CreateAccount response has no
+        # permissions for the form to check.
+        return $self->redirect(
+            $self->manage_url('/manage/account', {a => $account->{id_token}}));
     }
 
     $account = $self->current_account unless $account;
@@ -587,15 +594,8 @@ sub render_account_edit {
 
     my $id_token = $self->req_param('a');
 
-    # Handle creating a new account
-    if ($id_token eq 'new') {
-        my $account = $self->_create_account($self->req_param('name'));
-        unless ($account) {
-            $self->tpl_param('error', 'Failed to create account. Please try again.');
-            return $self->render_account_form(undef);
-        }
-        return $self->render_account_form($account);
-    }
+    # manage_dispatch creates the account for a=new and redirects, so this
+    # only edits existing accounts.
 
     # During PostgreSQL migration, we can't decode tokens or fetch from MySQL
     # Instead, we'll get the account from the API after updates
