@@ -12,8 +12,11 @@ import { getAccountAuditLogs, getServer } from "../lib/servers";
 // #server_header_section and tpl/admin/zone_{view,edit}.html swap #zone_list,
 // both outerHTML.
 //
-// Fixture servers use documentation addresses, so no real hostname can pass
-// the API's DNS check; saving an empty hostname is the one save that succeeds.
+// Fixture servers use documentation addresses, so no DNS name can pass the
+// API's check that the hostname resolves to the server. The server's own IP
+// address passes (an IP literal resolves to itself), and so does an empty
+// hostname. UpdateServer writes no audit row for a save that changes nothing,
+// so each save below changes the hostname.
 // Fixtures have no zones unless the seed asks for one, and these tests don't:
 // an unknown zone name reaches the API and fails there without touching zone
 // membership.
@@ -58,16 +61,28 @@ test("staff hostname save through the form reaches the API", async ({ page, cont
   const staffSession = await openScoresAsStaff(page, context, fixture);
   const auditBefore = await serverAuditLogCount(staffSession, fixture);
 
+  const ip = fixture.servers[0].ip;
   const header = "#server_header_section";
-  await swapFragment(page, header, HOSTNAME_EDIT_PATH, "GET", () => page.locator(`${header} button[hx-get]`).click());
-  const form = page.locator(`${header} form.hostname-edit-form`);
-  await form.locator('input[name="hostname"]').fill("");
-  await swapFragment(page, header, HOSTNAME_SAVE_PATH, "POST", () => form.getByRole("button", { name: "Save" }).click());
+  const saveHostname = async (hostname: string) => {
+    await swapFragment(page, header, HOSTNAME_EDIT_PATH, "GET", () => page.locator(`${header} button[hx-get]`).click());
+    const form = page.locator(`${header} form.hostname-edit-form`);
+    await form.locator('input[name="hostname"]').fill(hostname);
+    await swapFragment(page, header, HOSTNAME_SAVE_PATH, "POST", () => form.getByRole("button", { name: "Save" }).click());
+    await expect(page.locator(`${header} .error`)).toHaveCount(0);
+  };
 
-  await expect(page.locator(`${header} button[hx-get]`)).toHaveText("Set hostname");
-  await expect(page.locator(`${header} .error`)).toHaveCount(0);
+  await saveHostname(ip);
+  await expect(page.locator(`${header} h3`)).toContainText(`${ip} / ${ip}`);
+  await expect(page.locator(`${header} button[hx-get]`)).toHaveText("Edit");
+  expect((await getServer(fixture.sessionToken, fixture.accountToken, ip)).hostname).toBe(ip);
   // The audit row is what the no-token test below relies on to detect a save.
-  expect(await serverAuditLogCount(staffSession, fixture)).toBeGreaterThan(auditBefore);
+  const auditAfterSet = await serverAuditLogCount(staffSession, fixture);
+  expect(auditAfterSet).toBeGreaterThan(auditBefore);
+
+  await saveHostname("");
+  await expect(page.locator(`${header} button[hx-get]`)).toHaveText("Set hostname");
+  expect((await getServer(fixture.sessionToken, fixture.accountToken, ip)).hostname).toBe("");
+  expect(await serverAuditLogCount(staffSession, fixture)).toBeGreaterThan(auditAfterSet);
 });
 
 test("staff hostname and zone saves without a CSRF token are refused without mutation", async ({
@@ -79,10 +94,11 @@ test("staff hostname and zone saves without a CSRF token are refused without mut
   const staffSession = await openScoresAsStaff(page, context, fixture);
   const auditBefore = await serverAuditLogCount(staffSession, fixture);
 
-  // Without the CSRF check both bodies reach UpdateServer: the empty hostname
-  // is saved and audited, and the unknown zone comes back as an API error.
+  // Without the CSRF check both bodies reach UpdateServer: the server's IP is
+  // saved as its hostname and audited, and the unknown zone comes back as an
+  // API error.
   const posts: Array<[string, Record<string, string>]> = [
-    [HOSTNAME_SAVE_PATH, { hostname: "" }],
+    [HOSTNAME_SAVE_PATH, { hostname: fixture.servers[0].ip }],
     [ZONES_SAVE_PATH, { zones: `e2e-csrf-zone-${Date.now()}` }],
   ];
   for (const [path, form] of posts) {
