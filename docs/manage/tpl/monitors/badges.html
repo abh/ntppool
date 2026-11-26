@@ -1,0 +1,17 @@
+[%#
+  Status and connection badges for the monitor templates (list_card.html,
+  admin_row.html, detail_card.html). The data comes from NP::MonitorDisplay
+  as mon.display: badges that agree for every address sit in the header,
+  and a badge that differs sits next to each address instead.
+
+  status_badges  uses s: mon.display for the header, or one entry of
+                 mon.display.addresses
+%]
+[% BLOCK badge %]
+  [% IF b %]<span class="badge rounded-pill text-bg-[% b.class | html %]">[% b.text | html %]</span>[% END %]
+[% END %]
+
+[% BLOCK status_badges %]
+  [% PROCESS badge b = s.status %]
+  [% PROCESS badge b = s.connection %]
+[% END %]

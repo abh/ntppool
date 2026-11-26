@@ -8,6 +8,7 @@ import {
   listMonitors,
   MONITOR_LIST_PATH,
   monitorListUrl,
+  monitorUrl,
   openMonitorConfigEditor,
   saveMonitorConfig,
   updateAccountMonitorConfig,
@@ -39,16 +40,23 @@ import {
 // ordinary member. The lists can show a metrics warning when devel Prometheus
 // is unavailable; these tests don't assert on it.
 //
-// Dual-stack cards, tpl/monitors/info_card.html and info_details.html: an IPv4
-// and an IPv6 row sharing a TLS name make one card whose header shows the TLS
-// name minus the monitor domain. Each address gets a list item with an
-// <h5 class="card-subtitle"> holding its IP. With equal statuses
-// (combined_status) one "Status <status>" pill renders in an extra list item
-// and none in the address items; otherwise each address item has its own.
+// Monitor cards, tpl/monitors/list_card.html with badges.html: an IPv4 and an
+// IPv6 row sharing a TLS name make one .monitor-card whose .monitor-card-name
+// link shows the TLS name minus the monitor domain. Each address is a
+// .monitor-address holding its IP in a .monitor-ip. Badges that agree for
+// both addresses (combined_status, combined_last_seen) sit in the
+// .monitor-card-head; a badge that differs sits in each .monitor-address
+// instead. A single-address monitor puts its badges in the header too.
 // Fixture monitors have no last_seen, so the API sends the "Never connected"
-// connection status with the warning class; info_details.html hides the
+// connection status with the warning class; NP::MonitorDisplay hides the
 // "Connection" pill for a pending address. With both addresses paused it is
 // combined into one pill like the status.
+//
+// The admin list (/manage/monitors/admin) renders one table.monitor-table per
+// account with one row per monitor (admin_row.html); the detail page
+// (detail_card.html in show.html) has a .monitor-detail card with a <dl> and,
+// for monitor admins, a .monitor-admin box with the status and log level
+// forms.
 
 type ListView = "account" | "admin";
 const VIEWS: ListView[] = ["account", "admin"];
@@ -178,7 +186,7 @@ test("non-monitor-admin sees no badges, gets no flags, and can't open the admin 
   await expect(heading.locator(".badge")).toHaveCount(0);
   await expect(heading.locator("small")).toHaveCount(0);
   await expect(
-    page.locator(".card-header", { hasText: `fixture-${fixture.attemptId}` }),
+    page.locator(".monitor-card-name", { hasText: `fixture-${fixture.attemptId}` }),
     "the owner still sees the monitor itself",
   ).toBeVisible();
 
@@ -207,8 +215,8 @@ async function openMonitorCard(page: Page, fixture: Fixture): Promise<Locator> {
     "the account monitor list redirected (the account needs a testing, active or paused monitor)",
   ).toBe(MONITOR_LIST_PATH);
   const card = page
-    .locator(".card")
-    .filter({ has: page.locator(".card-header", { hasText: `fixture-${fixture.attemptId}` }) });
+    .locator(".monitor-card")
+    .filter({ has: page.locator(".monitor-card-name", { hasText: `fixture-${fixture.attemptId}` }) });
   await expect(card, "one card for the fixture monitor").toHaveCount(1);
   return card;
 }
@@ -221,11 +229,11 @@ function connectionPills(scope: Locator): Locator {
   return scope.locator(".badge").filter({ hasText: /^\s*Connection\b/ });
 }
 
-/** The card's list item for one address. */
+/** The card's line for one address. */
 function addressItem(page: Page, card: Locator, ip: string): Locator {
   return card
-    .locator(".list-group-item")
-    .filter({ has: page.locator(".card-subtitle").filter({ hasText: exactText(ip) }) });
+    .locator(".monitor-address")
+    .filter({ has: page.locator(".monitor-ip").filter({ hasText: exactText(ip) }) });
 }
 
 test("dual-stack monitor cards show per-family or combined status", async ({ page, context, fixtures }) => {
@@ -241,6 +249,7 @@ test("dual-stack monitor cards show per-family or combined status", async ({ pag
   await expect(statusPills(splitCard), "one status pill per address").toHaveCount(2);
   await expect(statusPills(addressItem(page, splitCard, splitV4.ip))).toHaveText(/Status pending/);
   await expect(statusPills(addressItem(page, splitCard, splitV6.ip))).toHaveText(/Status paused/);
+  await expect(splitCard.getByText("See details")).toHaveCount(0);
 
   await installSession(context, combined.sessionToken);
   const combinedCard = await openMonitorCard(page, combined);
@@ -250,6 +259,7 @@ test("dual-stack monitor cards show per-family or combined status", async ({ pag
   await expect(addressItem(page, combinedCard, combinedV6.ip)).toHaveCount(1);
   await expect(statusPills(combinedCard), "one combined status pill").toHaveCount(1);
   await expect(statusPills(combinedCard)).toHaveText(/Status paused/);
+  await expect(combinedCard.locator(".monitor-card-head .badge"), "combined badges sit in the header").toHaveCount(2);
   await expect(statusPills(addressItem(page, combinedCard, combinedV4.ip))).toHaveCount(0);
   await expect(statusPills(addressItem(page, combinedCard, combinedV6.ip))).toHaveCount(0);
 
@@ -257,4 +267,50 @@ test("dual-stack monitor cards show per-family or combined status", async ({ pag
   await expect(connection, "one combined connection pill").toHaveCount(1);
   await expect(connection).toHaveText(/^\s*Connection Never connected\s*$/);
   await expect(connection).toHaveClass(/\btext-bg-warning\b/);
+});
+
+test("single-address monitor card shows its status in the header", async ({ page, context, fixtures }) => {
+  const fixture = await fixtures.create({ monitors: [{ ipv6: { status: "paused" } }] });
+  await installSession(context, fixture.sessionToken);
+  const card = await openMonitorCard(page, fixture);
+  const v6 = monitorFamily(fixture.monitors[0], "ipv6");
+
+  await expect(card.locator(".monitor-address"), "one address line").toHaveCount(1);
+  await expect(card.locator(".monitor-card-head .badge").filter({ hasText: /Status paused/ })).toHaveCount(1);
+  await expect(statusPills(addressItem(page, card, v6.ip)), "no status pill next to the address").toHaveCount(0);
+});
+
+test("admin list shows one row per monitor", async ({ page, context, fixtures }) => {
+  const fixture = await fixtures.create({ monitors: [{ ipv4: { status: "paused" }, ipv6: { status: "paused" } }] });
+  await loginAs(context, uniqueTestEmail("monitor-admin-rows"), { grantMonitorAdmin: true });
+  await expectCleanPage(page, bust(ADMIN_MONITOR_LIST_PATH));
+
+  const row = page.locator("table.monitor-table tbody tr").filter({ hasText: `fixture-${fixture.attemptId}` });
+  await expect(row, "one row for the fixture monitor").toHaveCount(1);
+  await expect(row.locator(".monitor-ip"), "both addresses in the row").toHaveCount(2);
+  await expect(row.locator(".badge").filter({ hasText: /Status paused/ })).toHaveCount(1);
+  // Fixture monitors have no metrics; a metrics outage renders the same dash.
+  await expect(row.locator("td.monitor-tpm")).toHaveText(/—/);
+  await expect(row.locator("a").first()).toHaveAttribute("href", /\/manage\/monitors\/monitor/);
+});
+
+test("monitor detail page", async ({ page, context, fixtures }) => {
+  const fixture = await fixtures.create({ monitors: [{ ipv4: { status: "paused" }, ipv6: { status: "paused" } }] });
+  await installSession(context, fixture.sessionToken);
+  await expectCleanPage(page, bust(monitorUrl(fixture.accountToken, fixture.monitors[0].tlsName)));
+
+  await expect(page.locator("h3", { hasText: /^Monitor / }), "no page heading above the card").toHaveCount(0);
+  const labels = page.locator(".monitor-detail dt");
+  await expect(labels.filter({ hasText: "Addresses" })).toHaveCount(1);
+  await expect(labels.filter({ hasText: "Client" })).toHaveCount(1);
+  await expect(page.locator(".monitor-detail .monitor-address")).toHaveCount(2);
+  await expect(page.getByText("Monitor Actions")).toHaveCount(0);
+  await expect(page.locator(".monitor-admin"), "no admin box for the owner").toHaveCount(0);
+
+  const single = await fixtures.create({ monitors: [{ ipv4: { status: "paused" } }] });
+  await loginAs(context, uniqueTestEmail("monitor-detail-admin"), { grantMonitorAdmin: true });
+  await expectCleanPage(page, bust(monitorUrl(single.accountToken, single.monitors[0].tlsName)));
+  await expect(page.locator(".monitor-admin")).toBeVisible();
+  await expect(page.locator(".monitor-admin .monitor-ip"), "no IP next to a single address's status").toHaveCount(0);
+  await expect(page.getByLabel("OTLP log level")).toBeVisible();
 });

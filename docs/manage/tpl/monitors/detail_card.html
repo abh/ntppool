@@ -1,0 +1,55 @@
+[%#
+  The monitor on its detail page: name, hostname and badges in the header,
+  then label/value rows. Uses mon and mon.display (NP::MonitorDisplay); the
+  including page processes metrics.html and badges.html.
+%]
+[% BLOCK client_detail %]
+  [% IF c.version %]
+    [% c.version | html %] &middot; commit <code>[% c.commit | html %]</code>
+    <div class="text-muted small">[% IF c.built %]built [% c.built | html %] &middot; [% END %][% c.go | html %]</div>
+  [% ELSE %]
+    [% c.raw | html %]
+  [% END %]
+[% END %]
+[% d = mon.display %]
+<div class="card monitor-detail">
+  <div class="monitor-card-head">
+    <div>
+      <h2 class="monitor-detail-name">[% mon.display_name || mon.tls_name | html %]</h2>
+      [% IF mon.hostname %]
+      <div class="monitor-hostname">[% mon.hostname | html %]</div>
+      [% END %]
+    </div>
+    <span class="d-inline-flex flex-wrap gap-1">[% PROCESS status_badges s = d %]</span>
+  </div>
+  <dl>
+    <dt>Addresses</dt>
+    <dd>
+      [% FOR a = d.addresses %]
+      <div class="monitor-address">
+        <span class="monitor-family">[% a.family %]</span>
+        <span class="monitor-ip">[% a.ip | html %]</span>
+        [% PROCESS status_badges s = a %]
+        <span class="monitor-ids">#[% a.id | html %] &middot; [% a.id_token | html %]</span>
+      </div>
+      [% END %]
+    </dd>
+
+    <dt>Client</dt>
+    <dd>
+      [% IF d.clients.size %]
+        [% FOR e = d.clients %]
+        <div>
+          [% IF e.family %]<span class="monitor-family">[% e.family %]</span>[% END %]
+          [% PROCESS client_detail c = e.client %]
+        </div>
+        [% END %]
+      [% ELSE %]
+        <span class="text-muted">Not reported</span>
+      [% END %]
+    </dd>
+
+    <dt>Tests/min</dt>
+    <dd>[% PROCESS monitor_tpm_detail %]</dd>
+  </dl>
+</div>

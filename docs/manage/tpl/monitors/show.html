@@ -1,112 +1,104 @@
 [% PROCESS tpl/monitors/metrics.html %]
+[% PROCESS tpl/monitors/badges.html %]
 [% BLOCK status_form %]
-          <form class="monitor-form" action="/manage/monitors/monitor/status?a=[% account.id_token %]&name=[% monitor.tls_name | html %]" method="post" accept-charset="utf-8">
+          <form class="monitor-form monitor-admin-row" action="/manage/monitors/monitor/status?a=[% account.id_token %]&name=[% monitor.tls_name | html %]" method="post" accept-charset="utf-8">
           <input type="hidden" name="auth_token" value="[% combust.auth_token %]">
           <input type="hidden" name="id" value="[% mon.id_token | html %]">
           <input type="hidden" name="name" value="[% mon.tls_name | html %]">
 
-          <select name="status" class="form-select form-control" aria-label="Update monitor status">
+          <label for="[% status_id | html %]">[% status_label | html %]</label>
+          [% IF status_ip %]<span class="monitor-ip">[% status_ip | html %]</span>[% END %]
+          <select id="[% status_id | html %]" name="status" class="form-select form-select-sm">
             [% FOR status = status_options %]
                 <option [% IF status == mon.status; "selected"; END %] value="[% status | html %]">[% status | ucfirst | html %]</option>
             [% END %]
           </select>
-          <input type="submit" class="btn btn-primary" value="Update"></p>
+          <input type="submit" class="btn btn-primary btn-sm" value="Update">
           </form>
 [% END %]
 <div class="row">
     <div class="col-md-8">
 
-    <h3>Monitor [% mon.name | html %]</h3>
-
-        [% PROCESS tpl/monitors/info_card.html
-        show_details => 1,
-        %]
+        [% PROCESS tpl/monitors/detail_card.html %]
 
         [% PROCESS metrics_error %]
 
-        <p>
         [% UNLESS mon.status == "testing" OR mon.status == "active" %]
+        <p>
           Email <a href="mailto:[% "support" | email %]?subject=Monitor [% mon.id_token | html %] setup">[% "support" | email %]</a> to continue the setup.
-        [% END %]
         </p>
-
-        <!-- Delete Monitor Section -->
-        <h3>Monitor Actions</h3>
-        [% IF mon.can_delete %]
-        <div class="mb-3">
-            <button hx-get="/manage/monitors/monitor/confirm-delete?name=[% mon.tls_name | uri %]&id=[% mon.id_token | uri %]"
-                    hx-target="#modal-container"
-                    hx-swap="innerHTML"
-                    hx-indicator="#delete-loading"
-                    class="btn btn-outline-danger btn-sm">
-                Delete Monitor
-                <div id="delete-loading" class="htmx-indicator spinner-border spinner-border-sm ms-2" role="status">
-                    <span class="visually-hidden">Loading...</span>
-                </div>
-            </button>
-        </div>
         [% END %]
-
-        <!-- Modal Container for HTMX-loaded content -->
-        <div id="modal-container"></div>
 
         [% PROCESS tpl/common/error_alert.html %]
 
-        [% IF mon.can_set_status %]
-        <h3>Admin actions</h3>
+        [% IF mon.can_set_status OR level_form %]
+        <div class="monitor-admin">
+          <div class="monitor-admin-title">Admin</div>
 
-        <p>
+          [% IF mon.can_set_status %]
+            [% IF mon.combined_status %]
+            <div class="monitor-status">
+            [% INCLUDE status_form, mon = mon, status_id = 'monitor-status', status_label = 'Status' %]
+            </div>
+            [% END %]
 
-          [% IF mon.combined_status %]
-          <div class="monitor-status">
-          [% INCLUDE status_form, mon = mon %]
-          </div>
-          [% END %]
-
-          [% FOR v = [ "ipv4", "ipv6" ] %]
-            [% IF mon.$v AND mon.$v.ip %]
+            [% addr_count = mon.display.addresses.size %]
+            [% FOR a = mon.display.addresses %]
+              [% v = a.key %]
               <div class="monitor-status [% mon.combined_status ? 'hidden' : '' %]">
               [% mon.$v.tls_name = mon.tls_name %]
-              <h4>[% mon.$v.ip | html %]</h4>
-              [% INCLUDE status_form, mon => mon.$v %]
+              [% INCLUDE status_form, mon => mon.$v, status_id => "monitor-status-$v",
+                 status_label => (addr_count > 1 ? "$a.family status" : 'Status'),
+                 status_ip => (addr_count > 1 ? a.ip : '') %]
               </div>
+            [% END %]
+
+            [% IF mon.combined_status %]
+            <button type="button" class="btn btn-link btn-sm"
+              data-toggle-class="hidden" data-toggle-target=".monitor-status">Set IPv4 and IPv6 separately</button>
             [% END %]
           [% END %]
 
-          [% IF mon.combined_status %]
-          <button type="button" class="btn btn-secondary btn-sm"
-            data-toggle-class="hidden" data-toggle-target=".monitor-status">
-          Change status for both or individually</button>
+          [% IF level_form %]
+          <form id="monitor-level-form" class="monitor-level-form" action="[% combust.manage_url('/manage/monitors/monitor/config', { name => mon.tls_name }) | html %]" method="post" accept-charset="utf-8">
+            <input type="hidden" name="auth_token" value="[% combust.auth_token | html %]">
+            <input type="hidden" name="name" value="[% mon.tls_name | html %]">
+
+            [% INCLUDE tpl/monitors/form_status.html
+               fs_form    = level_form,
+               fs_id      = 'monitor-level-error',
+               reload_url = combust.manage_url('/manage/monitors/monitor', { name => mon.tls_name }),
+            %]
+
+            [% INCLUDE tpl/monitors/log_level_fields.html
+               lf          = level_form,
+               lf_id       = 'monitor-level',
+               unset_label = 'use default',
+            %]
+            <input type="submit" class="btn btn-primary btn-sm" value="Save log level">
+          </form>
           [% END %]
-
-          <div class="error">
-            [% error | html %] <code>[% traceid | html %]</code>
-          </div>
-        </p>
-
-        [% IF level_form %]
-        <form id="monitor-level-form" class="mb-3" action="[% combust.manage_url('/manage/monitors/monitor/config', { name => mon.tls_name }) | html %]" method="post" accept-charset="utf-8">
-          <input type="hidden" name="auth_token" value="[% combust.auth_token | html %]">
-          <input type="hidden" name="name" value="[% mon.tls_name | html %]">
-
-          [% INCLUDE tpl/monitors/form_status.html
-             fs_form    = level_form,
-             fs_id      = 'monitor-level-error',
-             reload_url = combust.manage_url('/manage/monitors/monitor', { name => mon.tls_name }),
-          %]
-
-          [% INCLUDE tpl/monitors/log_level_fields.html
-             lf          = level_form,
-             lf_id       = 'monitor-level',
-             unset_label = 'use default',
-          %]
-          <input type="submit" class="btn btn-primary" value="Save log level">
-        </form>
-        [% END %]
+        </div>
         [% END %]
 
-        <a href="[% combust.manage_url('/manage/monitors/') %]">Back to list</a>
+        <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+          <a href="[% combust.manage_url('/manage/monitors/') %]">Back to list</a>
+          [% IF mon.can_delete %]
+          <button hx-get="/manage/monitors/monitor/confirm-delete?name=[% mon.tls_name | uri %]&id=[% mon.id_token | uri %]"
+                  hx-target="#modal-container"
+                  hx-swap="innerHTML"
+                  hx-indicator="#delete-loading"
+                  class="btn btn-outline-danger btn-sm">
+              Delete Monitor
+              <div id="delete-loading" class="htmx-indicator spinner-border spinner-border-sm ms-2" role="status">
+                  <span class="visually-hidden">Loading...</span>
+              </div>
+          </button>
+          [% END %]
+        </div>
 
+        <!-- Modal Container for HTMX-loaded content -->
+        <div id="modal-container"></div>
 
     </div>
 </div>

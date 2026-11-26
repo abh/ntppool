@@ -1,4 +1,5 @@
 [% PROCESS tpl/monitors/metrics.html %]
+[% PROCESS tpl/monitors/badges.html %]
 [% page.js.push("ntppool.js"); %]
 
 <div class="block">
@@ -22,11 +23,14 @@
     <span class="error">[% error | html %] ([% code | html%])</span>
     [% END %]
 
+    [%# Closes one account's table (admin list) or card grid. %]
+    [% BLOCK close_group %][% IF admin_list %]</tbody></table></div>[% ELSE %]</div>[% END %][% END %]
+
     [% last_account = 0 %]
     [% FOR mon = monitors %]
     [% IF last_account != mon.account.id %]
       [% IF last_account != 0 %]
-      </div>
+        [% PROCESS close_group %]
       [% END %]
       <h2>
         [% IF admin_list %]
@@ -41,15 +45,36 @@
 
       [% PROCESS account_totals %]
 
-<div class="row row-cols-1 row-cols-md-2 g-4">
+      [% IF admin_list %]
+      <div class="table-responsive">
+      <table class="table table-sm monitor-table">
+        <thead>
+          <tr>
+            <th scope="col">Monitor</th>
+            <th scope="col">Addresses</th>
+            <th scope="col">Client</th>
+            <th scope="col">Status</th>
+            <th scope="col" class="monitor-tpm">Tests/min <span class="monitor-tpm-periods">1h &middot; 24h</span></th>
+          </tr>
+        </thead>
+        <tbody>
+      [% ELSE %]
+      <div class="row row-cols-1 row-cols-md-2 g-3">
+      [% END %]
       [% last_account = mon.account.id %]
     [% END %]
 
-    [% INCLUDE tpl/monitors/info_card.html %]
+    [% IF admin_list %]
+      [% INCLUDE tpl/monitors/admin_row.html %]
+    [% ELSE %]
+      [% INCLUDE tpl/monitors/list_card.html %]
+    [% END %]
 
     [% END # monitor %]
 
-</div>
+    [% IF last_account != 0 %]
+      [% PROCESS close_group %]
+    [% END %]
 
     [% UNLESS admin_list %]
         [% eligibility = combust.monitor_eligibility %]

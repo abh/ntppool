@@ -1868,3 +1868,209 @@ div.product-group .btn {
 .hostname-edit-form {
     display: inline-block;
 }
+
+// Monitor cards: account list (list_card.html), admin list (admin_row.html)
+// and detail page (detail_card.html, show.html).
+.monitor-card {
+    padding: 10px 12px;
+
+    .monitor-tpm {
+        font-size: 0.8rem;
+    }
+}
+
+.monitor-card .badge,
+.monitor-table .badge {
+    font-size: 0.7rem;
+}
+
+.monitor-card-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0.25rem 0.5rem;
+}
+
+// One line; a name wider than the card is cut off instead of overflowing it.
+.monitor-card-name {
+    min-width: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.monitor-hostname,
+.monitor-client,
+.monitor-ids {
+    font-size: 0.8rem;
+    color: var(--bs-secondary-color);
+}
+
+.monitor-ip {
+    font-family: var(--bs-font-monospace);
+    font-size: 0.875rem;
+    overflow-wrap: anywhere;
+}
+
+.monitor-client {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+// Admin list
+.monitor-table {
+    font-size: 0.875rem;
+
+    td,
+    th {
+        vertical-align: top;
+    }
+
+    .monitor-tpm {
+        text-align: right;
+        white-space: nowrap;
+    }
+
+    .monitor-tpm-periods {
+        font-weight: normal;
+        color: var(--bs-secondary-color);
+    }
+
+    .build-differs {
+        background-color: var(--bs-warning-bg-subtle);
+    }
+}
+
+.monitor-build-flag {
+    border: 1px solid var(--bs-warning-border-subtle);
+    color: var(--bs-warning-text-emphasis);
+    font-weight: normal;
+}
+
+// Detail page
+.monitor-detail {
+    margin-bottom: 1rem;
+
+    .monitor-card-head {
+        padding: 16px 20px;
+        border-bottom: 1px solid var(--bs-border-color);
+    }
+
+    .monitor-detail-name {
+        margin: 0;
+        font-size: 1.5rem;
+    }
+
+    dl {
+        display: grid;
+        grid-template-columns: 1fr;
+        margin: 0;
+        padding: 0 20px;
+    }
+
+    // margin: the global dt margin-top would push the label below its value
+    dt {
+        margin: 0;
+        padding-top: 0.75rem;
+    }
+
+    dd {
+        margin: 0;
+        padding: 0.25rem 0 0.75rem;
+        border-bottom: 1px solid var(--bs-border-color-translucent);
+        overflow-wrap: anywhere;
+
+        &:last-of-type {
+            border-bottom: 0;
+        }
+    }
+
+    @media (min-width: $breakpoint-desktop-min) {
+        dl {
+            grid-template-columns: 120px 1fr;
+        }
+
+        dt,
+        dd {
+            padding: 0.75rem 0;
+        }
+
+        dt {
+            border-bottom: 1px solid var(--bs-border-color-translucent);
+
+            &:last-of-type {
+                border-bottom: 0;
+            }
+        }
+    }
+}
+
+// Small uppercase labels: the detail rows and the admin box title.
+.monitor-detail dt,
+.monitor-admin-title {
+    font-size: 0.75rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    color: var(--bs-secondary-color);
+}
+
+.monitor-admin-title {
+    margin-bottom: 0.5rem;
+}
+
+.monitor-family {
+    display: inline-block;
+    min-width: 2.5rem;
+    font-size: 0.75rem;
+    color: var(--bs-secondary-color);
+}
+
+.monitor-admin {
+    margin-bottom: 1rem;
+    padding: 12px 16px;
+    border: 1px solid var(--bs-border-color);
+    border-radius: var(--bs-border-radius);
+    background-color: var(--bs-tertiary-bg);
+
+    .form-select {
+        width: auto;
+    }
+
+    label {
+        min-width: 6rem;
+    }
+}
+
+// The status forms and the log level form each on one row. The log level
+// hint and the saved/error box (form_status.html) wrap to rows of their own.
+.monitor-admin-row,
+.monitor-level-form {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+.monitor-admin-row {
+    margin-bottom: 0.5rem;
+}
+
+.monitor-level-form {
+    margin-top: 0.5rem;
+
+    .form-group {
+        display: contents;
+    }
+
+    .alert {
+        flex-basis: 100%;
+        margin-bottom: 0;
+    }
+
+    .form-text {
+        flex-basis: 100%;
+        order: 1;
+    }
+}

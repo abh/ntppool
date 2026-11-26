@@ -1,0 +1,37 @@
+[%#
+  One monitor on the admin list, as a table row. Uses mon and mon.display
+  (NP::MonitorDisplay, with build flags from flag_build_mismatches); the
+  including page processes metrics.html and badges.html.
+%]
+[% BLOCK client_version %]
+  [% IF c %]
+    [% c.version || c.raw | html %]
+    [% IF c.build_differs %]
+      <span class="badge monitor-build-flag" title="Most common [% c.version | html %] build: [% c.common_commit | html %]">build [% c.commit | html %]</span>
+    [% END %]
+  [% END %]
+[% END %]
+[% d = mon.display %]
+<tr>
+  <td>
+    <a href="[% combust.manage_url('/manage/monitors/monitor', a => mon.account.id_token, name => mon.tls_name) | html %]">[% mon.display_name || mon.tls_name | html %]</a>
+    [% IF mon.hostname %]
+    <div class="monitor-hostname">[% mon.hostname | html %]</div>
+    [% END %]
+  </td>
+  <td>
+    [% FOR a = d.addresses %]
+    <div class="monitor-address">
+      <span class="monitor-ip">[% a.ip | html %]</span>
+      [% PROCESS status_badges s = a %]
+    </div>
+    [% END %]
+  </td>
+  <td[% IF d.build_differs %] class="build-differs"[% END %]>
+    [% FOR e = d.clients %]
+    <div>[% e.family %] [% PROCESS client_version c = e.client %]</div>
+    [% END %]
+  </td>
+  <td>[% PROCESS status_badges s = d %]</td>
+  [% PROCESS monitor_tpm_cell %]
+</tr>

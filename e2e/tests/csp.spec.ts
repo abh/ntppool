@@ -74,7 +74,7 @@ test("monitor admin toggles combined and per-address status forms", async ({ pag
   await expect(forms.nth(1)).toBeHidden();
   await expect(forms.nth(2)).toBeHidden();
 
-  await page.getByRole("button", { name: "Change status for both or individually" }).click();
+  await page.getByRole("button", { name: "Set IPv4 and IPv6 separately" }).click();
   await expect(forms.nth(0)).toBeHidden();
   await expect(forms.nth(1)).toBeVisible();
   await expect(forms.nth(2)).toBeVisible();

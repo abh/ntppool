@@ -11,6 +11,7 @@ use NP::CAPI::Monitor qw(
     get_monitor_defaults update_monitor_defaults update_monitor_config
 );
 use NP::CAPI::MonitorRegistration qw(get_registration_data accept_registration);
+use NP::MonitorDisplay            qw(monitor_display flag_build_mismatches);
 use OpenTelemetry::Trace;
 use OpenTelemetry -all;
 use OpenTelemetry::Constants qw( SPAN_KIND_SERVER SPAN_STATUS_ERROR SPAN_STATUS_OK );
@@ -146,6 +147,7 @@ sub render_monitor {
     my ($mon, $error_code) = $self->_fetch_monitor_details($name);
     return $error_code if $error_code;
 
+    $mon->{display} = monitor_display($mon);
     $self->tpl_param('mon', $mon);
 
     # The admin status form (show.html) posts to render_admin_status, which
@@ -279,7 +281,9 @@ sub render_monitors {
         return $self->_handle_capi_error($result);
     }
 
-    $self->tpl_param('monitors', $result->{data}->{monitors} || []);
+    my $monitors = $result->{data}->{monitors} || [];
+    $_->{display} = monitor_display($_) for @$monitors;
+    $self->tpl_param('monitors', $monitors);
 
     # Fetch metrics for all monitors in this account
     my $metrics = $self->monitor_metrics(id_token => $self->current_account->{id_token});
@@ -304,7 +308,10 @@ sub render_admin_list {
         return $self->_handle_capi_error($result);
     }
 
-    $self->tpl_param('monitors',   $result->{data}->{monitors} || []);
+    my $monitors = $result->{data}->{monitors} || [];
+    $_->{display} = monitor_display($_) for @$monitors;
+    flag_build_mismatches([map { $_->{display} } @$monitors]);
+    $self->tpl_param('monitors',   $monitors);
     $self->tpl_param('admin_list', 1);
 
     # Fetch metrics for all accounts (admin view)

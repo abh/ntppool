@@ -31,65 +31,61 @@
            metrics_24h = totals.tests_per_minute_24h
            breakdown_1h = totals.breakdown_1h
            breakdown_24h = totals.breakdown_24h
-           detailed = 1
         %]
       </small>
     </div>
   [% END %]
 [% END %]
 
-[%# Display monitor metrics as list item %]
-[% BLOCK monitor_metrics %]
+[%# Sets mon_metrics to this monitor's metrics, or 0 when there are none
+    (no data, no tests in the last 24 hours, or a metrics outage). %]
+[% BLOCK find_monitor_metrics %]
+  [% mon_metrics = 0 %]
   [% IF metrics && metrics.success && metrics.data.monitors %]
     [% mon_key = mon.tls_name %]
-    [% mon_metrics = metrics.data.monitors.$mon_key %]
-    [% IF mon_metrics && (mon_metrics.tests_per_minute_1h.total || mon_metrics.tests_per_minute_1h) > 0 %]
-      [% IF show_details %]
-        <li class="list-group-item">
-          <small><strong>Metrics</strong></small><br>
-          <small>
-            [% PROCESS metrics_breakdown
-               metrics_1h = mon_metrics.tests_per_minute_1h
-               metrics_24h = mon_metrics.tests_per_minute_24h
-               breakdown_1h = mon_metrics.breakdown_1h
-               breakdown_24h = mon_metrics.breakdown_24h
-               detailed = 1
-            %]
-          </small>
-        </li>
-      [% ELSE %]
-        <li class="list-group-item">
-          <small>
-            <strong>Tests/min:</strong>
-            [% PROCESS metrics_breakdown
-               metrics_1h = mon_metrics.tests_per_minute_1h
-               metrics_24h = mon_metrics.tests_per_minute_24h
-               breakdown_1h = mon_metrics.breakdown_1h
-               breakdown_24h = mon_metrics.breakdown_24h
-               detailed = 0
-            %]
-          </small>
-        </li>
-      [% END %]
+    [% found = metrics.data.monitors.$mon_key %]
+    [% IF found && (found.tests_per_minute_1h.total || found.tests_per_minute_24h.total) %]
+      [% mon_metrics = found %]
     [% END %]
   [% END %]
 [% END %]
 
-[%# Display metrics breakdown - now uses Perl-formatted breakdown strings %]
-[% BLOCK metrics_breakdown %]
-  [% IF detailed %]
-    [% IF metrics_1h.total %]
-      [%# Detailed breakdown format using pre-formatted breakdowns %]
-      <strong>1 hour:</strong> [% (metrics_1h.total || 0) | format('%.1f') %] tests/min [% breakdown_1h %]<br>
-      <strong>24 hours:</strong> [% (metrics_24h.total || 0) | format('%.1f') %] tests/min [% breakdown_24h %]
-    [% ELSE %]
-      [%# Simple numeric format %]
-      <strong>1 hour:</strong> [% (metrics_1h || 0) | format('%.1f') %] tests/min<br>
-      <strong>24 hours:</strong> [% (metrics_24h || 0) | format('%.1f') %] tests/min
-    [% END %]
-  [% ELSE %]
-    [% (metrics_1h.total || 0) | format('%.1f') %] (1h), [% (metrics_24h.total || 0) | format('%.1f') %] (24h)
+[%# mon_metrics' tests/min as "1h · 24h", with "(1h)"/"(24h)" when labels is set %]
+[% BLOCK tpm_pair %][% (mon_metrics.tests_per_minute_1h.total || 0) | format('%.1f') %][% IF labels %] (1h)[% END %] &middot; [% (mon_metrics.tests_per_minute_24h.total || 0) | format('%.1f') %][% IF labels %] (24h)[% END %][% END %]
+
+[%# Compact tests/min line for the account list card %]
+[% BLOCK monitor_tpm_line %]
+  [% PROCESS find_monitor_metrics %]
+  [% IF mon_metrics %]
+    <div class="monitor-tpm">Tests/min [% PROCESS tpm_pair labels = 1 %]</div>
   [% END %]
+[% END %]
+
+[%# Tests/min cell for the admin list: "1h · 24h", or a dash %]
+[% BLOCK monitor_tpm_cell %]
+  [% PROCESS find_monitor_metrics %]
+  <td class="monitor-tpm">[% IF mon_metrics %][% PROCESS tpm_pair labels = 0 %][% ELSE %]&mdash;[% END %]</td>
+[% END %]
+
+[%# Detailed tests/min breakdown for the detail page %]
+[% BLOCK monitor_tpm_detail %]
+  [% PROCESS find_monitor_metrics %]
+  [% IF mon_metrics %]
+    [% PROCESS metrics_breakdown
+       metrics_1h = mon_metrics.tests_per_minute_1h
+       metrics_24h = mon_metrics.tests_per_minute_24h
+       breakdown_1h = mon_metrics.breakdown_1h
+       breakdown_24h = mon_metrics.breakdown_24h
+    %]
+  [% ELSE %]
+    <span class="text-muted">&mdash;</span>
+  [% END %]
+[% END %]
+
+[%# Tests/min with the Perl-formatted breakdown strings, for 1h and 24h. %]
+[% BLOCK metrics_breakdown %]
+  <strong>1 hour:</strong> [% (metrics_1h.total || 0) | format('%.1f') %] tests/min [% breakdown_1h %]<br>
+  <strong>24 hours:</strong> [% (metrics_24h.total || 0) | format('%.1f') %] tests/min [% breakdown_24h %]
 [% END %]
 
 [%# Display metrics error message %]
