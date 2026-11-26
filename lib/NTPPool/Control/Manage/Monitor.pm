@@ -415,15 +415,15 @@ sub _set_level_fields {
     $form->{extra}    = $extra;
 }
 
-# Reads a submitted form's level fields into $form: the original
-# expectations and selection from the hidden fields, the new selection from
-# the dropdown. With $require_both, both address rows must be present,
-# otherwise at least one. Returns false for a request the form could not
-# have produced.
+# Reads a submitted form's level fields into $form: the expectations from
+# the hidden fields, the original selection rebuilt from them as
+# _set_level_fields built it, and the new selection from the dropdown. With
+# $require_both, both address rows must be present, otherwise at least one.
+# Returns false for a request the form could not have produced.
 sub _level_fields_from_post {
     my ($self, $form, $require_both) = @_;
 
-    my $rows = 0;
+    my @rows;
     for my $short (qw(v4 v6)) {
         my $id    = $self->req_param("exp_${short}_id");
         my $level = $self->req_param("exp_${short}_level");
@@ -431,19 +431,15 @@ sub _level_fields_from_post {
         next if !$require_both && !(defined $id && $id ne '');
         return 0 unless defined $id && $id =~ /\A[0-9]+\z/ && defined $level;
 
-        $form->{"exp_${short}_id"}    = $id;
-        $form->{"exp_${short}_level"} = $level;
-        $rows++;
+        push @rows, [$short, $id, $level];
     }
-    return 0 unless $rows;
+    return 0 unless @rows;
 
     my $selected = $self->req_param('level');
-    my $orig     = $self->req_param('level_orig');
-    return 0 unless defined $selected && defined $orig;
+    return 0 unless defined $selected;
 
+    _set_level_fields($form, @rows);
     $form->{selected} = $selected;
-    $form->{orig}     = $orig;
-    $form->{extra}    = _extra_level_option($orig);
     return 1;
 }
 
@@ -467,17 +463,6 @@ sub _monitor_level_form {
 
     my %form;
     _set_level_fields(\%form, @rows);
-    return \%form;
-}
-
-# The monitor level form as submitted: the original expectations and
-# selection from the hidden fields, the new selection from the dropdown.
-# Returns undef for a request the form could not have produced.
-sub _monitor_level_form_from_post {
-    my $self = shift;
-
-    my %form;
-    return undef unless $self->_level_fields_from_post(\%form, 0);
     return \%form;
 }
 
@@ -518,8 +503,8 @@ sub render_monitor_config_update {
     my $name = $self->req_param('name');
     return 400 unless defined $name && $name ne '';
 
-    my $form = $self->_monitor_level_form_from_post;
-    return 400 unless $form;
+    my $form = {};
+    return 400 unless $self->_level_fields_from_post($form, 0);
 
     # Nothing was changed: the answer is a successful save of nothing, and
     # the API is not called.
@@ -591,13 +576,13 @@ sub _defaults_form_from_post {
 
     for my $short (qw(v4 v6)) {
         my $text     = $self->req_param("checks_$short");
-        my $orig     = $self->req_param("checks_${short}_orig");
         my $expected = $self->req_param("checks_${short}_expected");
-        return undef unless defined $text && defined $orig && defined $expected;
+        return undef unless defined $text && defined $expected;
 
+        # The text the page rendered is rebuilt from the stored value.
         $form{$short} = {
             text     => _normalize_newlines($text),
-            orig     => _normalize_newlines($orig),
+            orig     => _pretty_checks($expected),
             expected => $expected,
             samples  => $self->req_param("samples_$short"),
         };

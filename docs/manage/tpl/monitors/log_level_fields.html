@@ -28,7 +28,6 @@
     <option value="[% level | html %]" [% IF lf.selected == level %]selected[% END %]>[% level | html %]</option>
     [% END %]
   </select>
-  <input type="hidden" name="level_orig" value="[% lf.orig | html %]">
   [% IF lf.exp_v4_id %]
   <input type="hidden" name="exp_v4_id" value="[% lf.exp_v4_id | html %]">
   <input type="hidden" name="exp_v4_level" value="[% lf.exp_v4_level | html %]">

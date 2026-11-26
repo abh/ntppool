@@ -187,16 +187,16 @@ export interface MonitorDefaultsWanted {
 }
 
 /**
- * UpdateMonitorDefaults as a monitor admin, sending only the fields that
- * differ from what GetMonitorDefaults returns now. A level edit carries the
- * expectation of both rows, as the API requires.
+ * UpdateMonitorDefaults as a monitor admin, sending each wanted field with
+ * the expectation GetMonitorDefaults returns now. A level edit carries the
+ * expectation of both rows, as the API requires. A value that is already
+ * stored is not changed or logged by the API.
  */
-export async function setMonitorDefaults(sessionToken: string, wanted: MonitorDefaultsWanted): Promise<MonitorDefaults> {
+export async function setMonitorDefaults(sessionToken: string, wanted: MonitorDefaultsWanted): Promise<void> {
   const current = await getMonitorDefaults(sessionToken);
   const body: Record<string, unknown> = {};
   const expected = (family: FamilyDefaults) => ({ row_id: family.rowId, level: family.level });
-  if (wanted.level !== undefined
-    && (current.ipv4.level !== wanted.level || current.ipv6.level !== wanted.level)) {
+  if (wanted.level !== undefined) {
     body.otlp_log_level = {
       expected_v4: expected(current.ipv4),
       expected_v6: expected(current.ipv6),
@@ -208,9 +208,7 @@ export async function setMonitorDefaults(sessionToken: string, wanted: MonitorDe
     ["base_checks_v6_json", current.ipv6, wanted.ipv6Checks],
   ] as const) {
     if (list === undefined) continue;
-    const value = JSON.stringify(list);
-    if (family.checksJson === value) continue;
-    body[key] = { expected_json: family.checksJson, value };
+    body[key] = { expected_json: family.checksJson, value: JSON.stringify(list) };
   }
   if (Object.keys(body).length > 0) {
     record(await connectRpc<unknown>(
@@ -220,7 +218,6 @@ export async function setMonitorDefaults(sessionToken: string, wanted: MonitorDe
       body,
     ), "UpdateMonitorDefaults response");
   }
-  return getMonitorDefaults(sessionToken);
 }
 
 export interface StoredLevels {

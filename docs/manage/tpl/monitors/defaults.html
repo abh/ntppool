@@ -41,7 +41,6 @@
       <div class="form-group">
         <label for="defaults-checks-[% short %]">[% family.name %] base checks</label>
         <textarea class="form-control" id="defaults-checks-[% short %]" name="checks_[% short %]" rows="6" spellcheck="false">[% "\n" %][% checks.text | html %]</textarea>
-        <input type="hidden" name="checks_[% short %]_orig" value="[% checks.orig | html %]">
         <input type="hidden" name="checks_[% short %]_expected" value="[% checks.expected | html %]">
         <input type="hidden" name="samples_[% short %]" value="[% checks.samples | html %]">
         <small id="defaults-samples-[% short %]" class="form-text text-muted">Samples (read-only): [% checks.samples | html %]</small>

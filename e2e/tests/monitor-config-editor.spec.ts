@@ -289,7 +289,7 @@ test.describe("monitor defaults", () => {
 
     expect((await page.request.get(MONITOR_DEFAULTS_PATH, { maxRedirects: 0 })).status()).toBe(403);
     const post = await page.request.post(MONITOR_DEFAULTS_PATH, {
-      form: { auth_token: authToken, level: "debug", level_orig: "" },
+      form: { auth_token: authToken, level: "debug" },
       maxRedirects: 0,
     });
     expect(post.status()).toBe(403);
@@ -435,7 +435,6 @@ test.describe("monitor log level", () => {
         auth_token: authToken,
         name: tlsName,
         level: "debug",
-        level_orig: "",
         exp_v4_id: monitorFamily(fixture.monitors[0], "ipv4").monitorId,
         exp_v4_level: "",
       },
