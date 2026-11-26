@@ -1,5 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
-import { loginAs, uniqueTestEmail } from "../lib/auth";
+import { resolveDefaultAccountToken } from "../lib/accounts";
+import { loginAs, RpcError, uniqueTestEmail } from "../lib/auth";
 import {
   bust,
   errorAlerts,
@@ -21,6 +22,7 @@ import {
   type NewZoneData,
   OPEN_SOURCE_JUSTIFICATION,
   rejectZone,
+  submitVendorZoneApi,
   zonePath,
   zoneUrlParams,
 } from "../lib/vendor";
@@ -556,12 +558,28 @@ test.describe.serial("vendor admin & editability", () => {
       await expect(page.locator("div.text-danger").filter({ hasText: MISSING_PLAN })).toBeVisible();
       await expectZoneListedAsNew(page, idToken);
 
-      // Go gate, as the owner and as a vendor admin with their own account.
+      // Go gate, as the owner and as a vendor admin. SubmitVendorZone needs
+      // the zone's account selected, which the admin zone page opens in
+      // (Vendor.pm render_zone); with their own account the admin is refused
+      // before coverage is read.
       await expectSubmitRefused(ownerSession, accountToken, idToken, "the owner");
       await adminOpenZone(admin.page, idToken);
-      const adminAccount = await admin.page.locator('form[action="/manage/vendor/admin"] input[name="a"]').inputValue();
+      await expect(
+        admin.page.locator('form[action="/manage/vendor/admin"] input[name="a"]'),
+        "the admin zone page opens in the zone's account",
+      ).toHaveValue(accountToken);
+      await expectSubmitRefused(admin.sessionToken, accountToken, idToken, "a vendor admin");
+
+      const adminAccount = await resolveDefaultAccountToken(admin.page);
       expect(adminAccount, "the vendor admin's own account").not.toBe(accountToken);
-      await expectSubmitRefused(admin.sessionToken, adminAccount, idToken, "a vendor admin");
+      const ownAccountError = await submitVendorZoneApi(admin.sessionToken, adminAccount, idToken).then(
+        () => null,
+        (err: unknown) => err,
+      );
+      expect(ownAccountError, "SubmitVendorZone in the admin's own account should fail").toBeInstanceOf(RpcError);
+      expect((ownAccountError as RpcError).code, "SubmitVendorZone in the admin's own account").toBe(
+        "permission_denied",
+      );
 
       expect((await getVendorZone(ownerSession, idToken)).status).toBe("New");
     } finally {

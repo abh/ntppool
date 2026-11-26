@@ -1,6 +1,7 @@
 import type { Page } from "@playwright/test";
 import { installSession, uniqueTestEmail } from "../lib/auth";
 import { expect, test, type Fixture } from "../lib/fixtures";
+import { resolveDefaultAccountToken } from "../lib/accounts";
 import { bust, errorAlerts, expectCleanPage, expectNoErrorBleed } from "../lib/helpers";
 import {
   adminOpenZone,
@@ -156,9 +157,9 @@ test("a covered vendor over the device limit is refused by the site and by the A
 // The fixture's e2e_ subscription doesn't exist in Stripe, so stripe-gw can't
 // open a portal session for it and the page falls back to the email text. The
 // real portal is stripe-checkout.spec.ts. The offer is for the zone's own
-// account: a vendor admin on their own account gets the email text and a 403
-// from the upgrade route, and gets the button after switching into the
-// zone's account with a=.
+// account. A vendor admin's GET of the zone opens it there (Vendor.pm
+// render_zone), with the button; a POST in the admin's own account gets a 403
+// from the upgrade route.
 test("a covered vendor on a tiered plan over the device limit is offered an upgrade", async ({
   page,
   context,
@@ -180,26 +181,38 @@ test("a covered vendor on a tiered plan over the device limit is offered an upgr
   try {
     expect(await isVendorAdmin(admin.page), VENDOR_ADMIN_REQUIRED).toBe(true);
 
-    // The admin route renders the zone with the admin's own account current.
-    await adminOpenZone(admin.page, idToken);
-    await expect(admin.page.getByText(UPGRADE_MESSAGE), "another account's zone gets the email text").toBeVisible();
-    await expect(admin.page.getByRole("button", { name: UPGRADE_BUTTON })).toHaveCount(0);
+    const adminAccount = await resolveDefaultAccountToken(admin.page);
+    expect(adminAccount, "the vendor admin's own account").not.toBe(fixture.accountToken);
 
-    // show.html's admin form carries the admin's own a= and auth_token.
+    // A GET of the zone page in another account redirects into the zone's
+    // account, so the admin never sees the zone with their own account current.
+    await admin.page.goto(bust(`${zonePath(idToken)}&a=${encodeURIComponent(adminAccount)}`));
+    await expectNoErrorBleed(admin.page, admin.page.url());
+    expect(new URL(admin.page.url()).searchParams.get("a"), "the zone page opens in the zone's account").toBe(
+      fixture.accountToken,
+    );
+
+    // The admin route does the same. show.html's admin form carries the
+    // page's a= and the session's auth_token. Staff in the zone's account may
+    // upgrade like a member.
+    await adminOpenZone(admin.page, idToken);
     const adminForm = admin.page.locator('form[action="/manage/vendor/admin"]');
+    await expect(adminForm.locator('input[name="a"]'), "the admin zone page opens in the zone's account").toHaveValue(
+      fixture.accountToken,
+    );
+    await expect(admin.page.getByRole("button", { name: upgradeButtonName(10000) })).toBeVisible();
+
+    // A POST is not redirected, so the upgrade route itself must refuse the
+    // zone when the admin's own account is selected.
     const refused = await admin.page.request.post("/manage/vendor/plan/upgrade", {
       form: {
         id: idToken,
-        a: await adminForm.locator('input[name="a"]').inputValue(),
+        a: adminAccount,
         auth_token: await adminForm.locator('input[name="auth_token"]').inputValue(),
       },
       maxRedirects: 0,
     });
     expect(refused.status(), "the upgrade route refuses a zone of another account").toBe(403);
-
-    // Staff who switch into the zone's account may upgrade like a member.
-    await expectCleanPage(admin.page, bust(`${zonePath(idToken)}&a=${encodeURIComponent(fixture.accountToken)}`));
-    await expect(admin.page.getByRole("button", { name: upgradeButtonName(10000) })).toBeVisible();
   } finally {
     await admin.context.close();
   }
@@ -263,12 +276,18 @@ test("a vendor admin submits for a covered account, and the owner resubmits afte
   try {
     expect(await isVendorAdmin(admin.page), VENDOR_ADMIN_REQUIRED).toBe(true);
 
-    // The admin's own account has no subscription, and this form posts it as
-    // a (show.html:96). The submit only works if both layers read coverage
-    // from the zone's account.
+    const adminAccount = await resolveDefaultAccountToken(admin.page);
+    expect(adminAccount, "the vendor admin's own account").not.toBe(fixture.accountToken);
+
+    // The admin's own account has no subscription. The zone page opens in the
+    // zone's account (Vendor.pm render_zone), so the submit form posts that
+    // account as a (show.html:100), which SubmitVendorZone requires, and the
+    // zone's subscription covers the submit.
     await expectCleanPage(admin.page, bust(zonePath(idToken)));
-    const adminAccount = await admin.page.locator('form[action="/manage/vendor/submit"] input[name="a"]').inputValue();
-    expect(adminAccount, "the admin submits with their own account").not.toBe(fixture.accountToken);
+    await expect(
+      admin.page.locator('form[action="/manage/vendor/submit"] input[name="a"]'),
+      "the submit form posts the zone's account",
+    ).toHaveValue(fixture.accountToken);
     await plainSubmit(admin.page, data.zoneName, /^Submit for production/);
 
     const zone = await getVendorZone(fixture.sessionToken, idToken);
