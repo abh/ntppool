@@ -236,7 +236,9 @@ test.describe("Stripe checkout", () => {
     const secondToken = await createAndSubmitPendingZone(page, second, accountToken);
     const pendingToken = await createAndSubmitPendingZone(page, pending, accountToken);
     // Both flat prices are available for a new 500-device zone before approval.
-    await createNewZone(page, { ...freshZoneData("sed"), deviceCount: "500" }, accountToken);
+    const { idToken: newToken } = zoneUrlParams(
+      await createNewZone(page, { ...freshZoneData("sed"), deviceCount: "500" }, accountToken),
+    );
     const productForms = (label: RegExp) => page.locator("div.col")
       .filter({ has: page.locator("b", { hasText: label }) })
       .locator('form[action*="create_session"]');
@@ -316,6 +318,13 @@ test.describe("Stripe checkout", () => {
       for (const [token, status] of [[firstToken, "Approved"], [secondToken, "Approved"], [pendingToken, "Pending"]]) {
         expect((await getVendorZone(sessionToken, token)).status).toBe(status);
       }
+      const replay = await page.request.get("/manage/vendor/plan", {
+        params: { a: accountToken, session_id: checkoutSession, id: newToken },
+        maxRedirects: 0,
+      });
+      expect((await getVendorZone(sessionToken, newToken)).status).toBe("New");
+      expect(replay.status()).toBe(302);
+      expect(returned(new URL(replay.headers().location))).toBe(true);
       await expect(page.getByRole("link", { name: "Start a subscription" })).toHaveCount(0);
       const nowLive = await postCheckout(checkout);
       expect(nowLive.status()).toBe(200);

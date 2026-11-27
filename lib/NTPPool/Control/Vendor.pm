@@ -5,6 +5,7 @@ use Combust::Constant qw(OK NOT_FOUND FORBIDDEN);
 use Sys::Hostname     qw(hostname);
 use JSON              ();
 use NP::Stripe;
+use URI                  ();
 use List::Util           qw(uniq);
 use Data::Dump           qw(pp);
 use NP::CAPI::VendorZone qw(
@@ -592,9 +593,9 @@ sub render_settings {
 }
 
 sub render_submit {
-    my $self = shift;
+    my ($self, $checkout_zone_id) = @_;
 
-    my $id = $self->_get_id;
+    my $id = $checkout_zone_id // $self->_get_id;
 
     # Fetch zone via API
     my $result = get_vendor_zone(
@@ -641,7 +642,9 @@ sub render_submit {
     my $errors;
     my $opensource_info = '';
 
-    if ($self->req_param('opensource_request')) {
+    my $opensource_request =
+      !defined $checkout_zone_id && $self->req_param('opensource_request');
+    if ($opensource_request) {
         if (my $osinfo = $self->req_param('opensource_info')) {
 
             # todo: sanity check the data?
@@ -670,9 +673,8 @@ sub render_submit {
     }
 
     # Submit zone via API
-    my $opensource_requested =
-      $self->req_param('opensource_request') ? JSON::XS::true : JSON::XS::false;
-    my $submit_result = submit_vendor_zone(
+    my $opensource_requested = $opensource_request ? JSON::XS::true : JSON::XS::false;
+    my $submit_result        = submit_vendor_zone(
         $self->api_auth_params,
         account  => $self->current_account->{id_token},
         id_token => $id,
@@ -805,8 +807,28 @@ sub _edit_zone {
     return $result->{data}{zone};
 }
 
+sub _checkout_matches_zone {
+    my ($session_id, $account_token, $zone_id) = @_;
+    my $result = NP::Stripe::checkout_session_data($session_id);
+    if ($result->{error}) {
+        warn "Failed to verify checkout return URL: $result->{error}";
+        return 0;
+    }
+
+    # Stripe stores this URL when the server creates the Checkout session.
+    my $success_url = $result->{debug}{success_url} or return 0;
+    my $url         = URI->new($success_url);
+    return 0
+      unless ($url->scheme // '') =~ /\Ahttps?\z/ && $url->path eq '/manage/vendor/plan';
+    my %params = $url->query_form;
+    return
+         !exists $params{existing_zones}
+      && ($params{a}  // '') eq $account_token
+      && ($params{id} // '') eq $zone_id;
+}
+
 sub _update_subscription {
-    my ($self, $account, $session_id, $existing_zones) = @_;
+    my ($self, $account, $session_id, $zone_id) = @_;
 
     my $result = NP::Stripe::complete_checkout($session_id);
 
@@ -823,9 +845,9 @@ sub _update_subscription {
         # Require that account before redirecting or continuing zone submission.
         my $token = $result->{account_token} // '';
         if ($token && $token eq ($account->{id_token} // '')) {
-            return $self->redirect($self->manage_url('/manage/vendor', {a => $token}))
-              if $existing_zones;
-            return $self->render_submit();
+            return $self->render_submit($zone_id)
+              if $zone_id && _checkout_matches_zone($session_id, $token, $zone_id);
+            return $self->redirect($self->manage_url('/manage/vendor', {a => $token}));
         }
         warn
           "checkout session $session_id belongs to account $token, not $account->{id_token}";
@@ -893,7 +915,7 @@ sub render_subscription {
           unless $self->request->uri eq '/manage/vendor/plan'
           && $self->request->method eq 'get'
           && ($existing_zones || $id);
-        return $self->_update_subscription($account, $session_id, $existing_zones);
+        return $self->_update_subscription($account, $session_id, $id);
     }
 
     my $zone;

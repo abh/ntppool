@@ -75,6 +75,11 @@ sub complete_checkout {
     return $r;
 }
 
+sub checkout_session_data {
+    my ($session_id) = @_;
+    return _gw_get_api('checkout/session_data', {session_id => $session_id});
+}
+
 sub upgrade_session {
     my %args = @_;
     my $r    = _gw_post_api('subscription/upgrade_session', \%args);
