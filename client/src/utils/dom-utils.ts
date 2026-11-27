@@ -71,12 +71,14 @@ export const MONITOR_STATUS: Record<string, MonitorStatusConfig> = {
   active: { order: 0, class: 'table-success', label: 'Active' },
   testing: { order: 1, class: 'table-info', label: 'Testing' },
   candidate: { order: 2, class: 'table-secondary', label: 'Candidate' },
-  pending: { order: 3, class: 'table-secondary', label: 'Pending' },
-  paused: { order: 4, class: 'table-danger', label: 'Paused' },
-  deleted: { order: 5, class: 'table-danger', label: 'Deleted' },
+  // Not currently a candidate for the server; gets no work
+  reserve: { order: 3, class: 'table-secondary', label: 'Reserve' },
+  pending: { order: 4, class: 'table-secondary', label: 'Pending' },
+  paused: { order: 5, class: 'table-danger', label: 'Paused' },
+  deleted: { order: 6, class: 'table-danger', label: 'Deleted' },
   // Legend group for monitors with a null status from the API (no assignment
   // for the server); the API never sends this value itself.
-  unassigned: { order: 6, class: 'table-secondary', label: 'No longer assigned' }
+  unassigned: { order: 7, class: 'table-secondary', label: 'No longer assigned' }
 };
 
 /**
