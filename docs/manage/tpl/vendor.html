@@ -38,6 +38,9 @@
 </div>
 
 <div class="col-[% add_col %] col-md-[% add_col + 1 %]">
+  [% IF start_subscription %]
+    <p><a class="btn btn-primary" href="[% combust.manage_url('/manage/vendor/plan/existing') | html %]">Start a subscription</a></p>
+  [% END %]
   [% IF subscriptions && subscriptions.size > 0 %]
     [% PROCESS tpl/vendor/billing.html %]
   [% END %]
@@ -49,17 +52,5 @@
 </div>
 
 
-
-    <!--
-            todo: if zone is setup, but no "plan" exists, link to
-            "setup a plan" workflow.
-
-            status:
-                new      = not submitted, show [ pay | open source ] form
-                pending  = waiting for admin to approve open source plan
-                approved = active
-                rejected = new + message? Just send it back to new and add to the log?
-
-    -->
 
 </div>

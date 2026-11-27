@@ -1,11 +1,12 @@
 import type { Page } from "@playwright/test";
-import { installSession, uniqueTestEmail } from "../lib/auth";
+import { installSession, loginAs, uniqueTestEmail } from "../lib/auth";
 import { expect, test, type Fixture } from "../lib/fixtures";
 import { resolveDefaultAccountToken } from "../lib/accounts";
 import { bust, errorAlerts, expectCleanPage, expectNoErrorBleed } from "../lib/helpers";
 import {
   adminOpenZone,
   approveZone,
+  createAndSubmitPendingZone,
   createNewZone,
   currentPlanCard,
   expectSubmitRefused,
@@ -55,6 +56,71 @@ const VENDOR_ADMIN_REQUIRED =
   "the api-dev binary must honor the grant_vendor_admin flag of `api e2e session`";
 
 const SUBMIT_CONTROL = /Submit for production|Resubmit for production/;
+const START_SUBSCRIPTION = "Start a subscription";
+
+test("the account picker covers approved commercial and open-source zones", async ({ page, context, browser }) => {
+  const { sessionToken } = await loginAs(context, uniqueTestEmail("vendor-existing"));
+  const accountToken = await resolveDefaultAccountToken(page);
+  const overview = `/manage/vendor?a=${accountToken}`;
+  const first = freshZoneData("ea");
+  const second = { ...freshZoneData("eb"), deviceCount: "10000" };
+  const pending = freshZoneData("ec");
+  const firstToken = await createAndSubmitPendingZone(page, first);
+  const secondToken = await createAndSubmitPendingZone(page, second);
+  await createAndSubmitPendingZone(page, pending);
+
+  await expectCleanPage(page, bust(overview));
+  const start = page.getByRole("link", { name: START_SUBSCRIPTION });
+  await expect(start).toHaveCount(0);
+
+  const admin = await loginAsVendorAdmin(browser, uniqueTestEmail("vendor-existing-admin"));
+  try {
+    await approveZone(admin.page, firstToken, first.zoneName, { grant: true });
+    await approveZone(admin.page, secondToken, second.zoneName, { grant: false });
+  } finally {
+    await admin.context.close();
+  }
+  expect((await getVendorZone(sessionToken, firstToken)).opensourceApproved).toBe(true);
+  expect((await getVendorZone(sessionToken, secondToken)).opensourceApproved).toBe(false);
+
+  await expectCleanPage(page, bust(overview));
+  await expect(start).toBeVisible();
+  await start.click();
+  await expect(page).toHaveURL((url) =>
+    url.pathname === "/manage/vendor/plan/existing" && url.searchParams.get("a") === accountToken);
+  await expect(page.getByRole("row").filter({ hasText: first.zoneName })).toContainText("5,000");
+  await expect(page.getByRole("row").filter({ hasText: second.zoneName })).toContainText("10,000");
+  await expect(page.getByText(pending.zoneName, { exact: true })).toHaveCount(0);
+  await expect(page.getByText(/This subscription covers 15,000 devices across your approved DNS zones/)).toBeVisible();
+  await expect(page.getByRole("link", { name: "email us" })).toHaveAttribute("href", "mailto:vendors@ntppool.test");
+  await expect(page.getByRole("button", { name: /\$[\d,.]+ per year/ }).first()).toBeVisible();
+  await expect(page.locator('textarea[name="opensource_info"]')).toHaveCount(0);
+
+  const support = await browser.newContext();
+  try {
+    await loginAs(support, uniqueTestEmail("vendor-existing-support"), { grantStaff: true });
+    const supportPage = await support.newPage();
+    await expectCleanPage(supportPage, bust(overview));
+    await expect(supportPage.getByRole("heading", { name: first.zoneName })).toBeVisible();
+    await expect(supportPage.getByRole("link", { name: START_SUBSCRIPTION })).toHaveCount(0);
+    const purchase = page.locator('form[action*="create_session"]').first();
+    const post = await supportPage.request.post("/manage/vendor/plan/create_session", {
+      form: {
+        a: accountToken,
+        existing_zones: "1",
+        auth_token: await supportPage.locator('input[name="auth_token"]').first().inputValue(),
+        product_id: await purchase.locator('input[name="product_id"]').inputValue(),
+        price_id: await purchase.locator('input[name="price_id"]').inputValue(),
+      },
+      maxRedirects: 0,
+    });
+    expect(post.status()).toBe(403);
+    const picker = await supportPage.goto(page.url());
+    expect(picker?.status()).toBe(403);
+  } finally {
+    await support.close();
+  }
+});
 
 /**
  * Submit with the covered vendor's plain button on the zone's show page,
@@ -254,6 +320,8 @@ test("a covered vendor at the zone limit is refused by the site and by the API",
     await admin.context.close();
   }
   expect((await getVendorZone(fixture.sessionToken, firstToken)).status).toBe("Approved");
+  await expectCleanPage(page, bust("/manage/vendor"));
+  await expect(page.getByRole("link", { name: START_SUBSCRIPTION })).toHaveCount(0);
 
   const second = freshZoneData("zlb");
   const { idToken: secondToken } = zoneUrlParams(await createNewZone(page, second));

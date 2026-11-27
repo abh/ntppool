@@ -81,8 +81,9 @@ export function zoneUrlParams(url: string): { idToken: string; accountToken: str
 
 // Fill the new-zone request form (/manage/vendor/new) and submit it. Returns
 // the show-page URL the create redirects to (carries id= and a= params).
-export async function createNewZone(page: Page, data: NewZoneData): Promise<string> {
-  await expectCleanPage(page, "/manage/vendor/new");
+export async function createNewZone(page: Page, data: NewZoneData, accountToken?: string): Promise<string> {
+  const path = "/manage/vendor/new";
+  await expectCleanPage(page, accountToken ? `${path}?a=${encodeURIComponent(accountToken)}` : path);
 
   // form.html renders the DNS root origin next to the zone-name field as
   // "([name].<origin>)". On this new-zone path it comes straight from
@@ -163,8 +164,8 @@ export async function currentPlanCard(page: Page): Promise<Locator> {
 
 // Create + submit a zone as the owner so it lands in the Pending state, ready for
 // admin action. Returns the zone's id_token (parsed from the show-page URL).
-export async function createAndSubmitPendingZone(page: Page, data: NewZoneData): Promise<string> {
-  const showUrl = await createNewZone(page, data);
+export async function createAndSubmitPendingZone(page: Page, data: NewZoneData, accountToken?: string): Promise<string> {
+  const showUrl = await createNewZone(page, data, accountToken);
   const idToken = new URL(showUrl).searchParams.get("id");
   expect(idToken, "create redirect should carry an id= token").toBeTruthy();
 

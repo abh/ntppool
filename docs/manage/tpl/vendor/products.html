@@ -1,6 +1,10 @@
-[% IF can_bill_zone %]
+[% IF can_bill_zone || existing_zone_plan %]
 [% page.js.push("ntppool.js"); USE Number.Format; %]
+[% checkout_url = existing_zone_plan
+    ? combust.manage_url('/manage/vendor/plan/create_session')
+    : combust.manage_url('/manage/vendor/plan/create_session', id => vz.id_token) %]
 
+[% UNLESS existing_zone_plan %]
 <div class="row product-header">
   <div class="col-sm">
     <h3>Commercial companies / revenue products</h3>
@@ -23,6 +27,7 @@
   </div>
 </div>
 
+[% END %]
 
 [% FOR product_group = product_group_list %]
 
@@ -100,9 +105,12 @@
 
           [% IF plan.Available %]
 
-          <form method="post" class="form-inline btn-inline" action="[% combust.manage_url('/manage/vendor/plan/create_session', id => vz.id_token ) %]">
+          <form method="post" class="form-inline btn-inline" action="[% checkout_url | html %]">
           <input type="hidden" name="auth_token" value="[% combust.auth_token %]" />
           <input type="hidden" name="a" value="[% combust.current_account.id_token %]">
+          [% IF existing_zone_plan %]
+          <input type="hidden" name="existing_zones" value="1">
+          [% END %]
           <input type="hidden" name="product_id" value="[% pr.ID %]">
           <input type="hidden" name="price_id" value="[% plan.ID %]">
           <input type="submit" class="btn btn-primary"
@@ -113,8 +121,7 @@
         [% END %]
 
         [% IF product_group == "enterprise" %]
-         <a class="btn btn-primary" href="mailto:[% "vendors" | email %]?subject=Enterprise NTP Pool zone [% vz.zone_name |
-            html %]">Email for custom plan &rarr;</a>
+         <a class="btn btn-primary" href="mailto:[% "vendors" | email %][% UNLESS existing_zone_plan %]?subject=Enterprise NTP Pool zone [% vz.zone_name | html %][% END %]">Email for custom plan &rarr;</a>
         [% END %]
         </li>
 
@@ -123,7 +130,11 @@
       [% UNLESS pr.Available %]
       <li>
         <small class="text-muted">
-          Only for zones with less than [% pr.MaxClients | format_number %] devices.
+          [% IF existing_zone_plan %]
+            This plan cannot cover your approved zones and device count.
+          [% ELSE %]
+            Only for zones with less than [% pr.MaxClients | format_number %] devices.
+          [% END %]
         </small>
       </li>
       [% END %]
@@ -134,7 +145,8 @@
 
 </div>
 [% END # for product_groups %]
-[% END # can_bill_zone %]
+[% END # can_bill_zone || existing_zone_plan %]
 
-
-[% PROCESS tpl/vendor/_opensource.html %]
+[% UNLESS existing_zone_plan %]
+  [% PROCESS tpl/vendor/_opensource.html %]
+[% END %]

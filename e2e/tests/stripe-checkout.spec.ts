@@ -1,11 +1,16 @@
 import { expect, test, type Frame, type Locator, type Page } from "@playwright/test";
 import { loginAs, uniqueTestEmail } from "../lib/auth";
-import { bust, expectCleanPage } from "../lib/helpers";
+import { bust, createAccount, expectCleanPage } from "../lib/helpers";
+import { record } from "../lib/json";
 import {
+  approveZone,
+  createAndSubmitPendingZone,
   createNewZone,
   currentPlanCard,
   expectSubmitted,
   freshZoneData,
+  getVendorZone,
+  loginAsVendorAdmin,
   upgradeButtonName,
   upgradeOfferText,
   zonePath,
@@ -89,9 +94,9 @@ async function checkoutFields(page: Page): Promise<CheckoutFields> {
 
 /**
  * Pay on Stripe's hosted Checkout page with the always-approved test card
- * and wait to land back on /manage/vendor/plan.
+ * and wait to land back on the appropriate vendor page.
  */
-async function payWithTestCard(page: Page): Promise<void> {
+async function payWithTestCard(page: Page, returned = (url: URL) => url.pathname === "/manage/vendor/plan"): Promise<string> {
   const f = await checkoutFields(page);
   await f.cardNumber.fill("4242424242424242");
   await f.cardExpiry.fill("12/34");
@@ -101,10 +106,38 @@ async function payWithTestCard(page: Page): Promise<void> {
   if (await f.postalCode.isVisible()) {
     await f.postalCode.fill("94107");
   }
-  await Promise.all([
-    page.waitForURL(/\/manage\/vendor\/plan/, { timeout: 60_000 }),
+  const [callback] = await Promise.all([
+    page.waitForRequest((request) => {
+      const url = new URL(request.url());
+      return request.isNavigationRequest() && url.pathname === "/manage/vendor/plan" && url.searchParams.has("session_id");
+    }, { timeout: 60_000 }),
+    page.waitForURL(returned, { timeout: 60_000 }),
     f.submit.click(),
   ]);
+  return new URL(callback.url()).searchParams.get("session_id")!;
+}
+
+// The account API exposes the saved subscription and its limits. The sandbox
+// gateway exposes the exact Stripe item that produced that subscription.
+async function checkoutItem(page: Page, sessionId: string, subscriptionId: string) {
+  const url = new URL("/api/v1/checkout/session_data", process.env.stripe_gw_service);
+  url.searchParams.set("session_id", sessionId);
+  const response = await page.request.get(url.href);
+  expect(response.status(), "Stripe session details").toBe(200);
+  const data = record(await response.json(), "Stripe session details");
+  const session = record(data.debug, "Stripe session");
+  const subscription = record(session.subscription, "Stripe subscription");
+  expect(subscription.id).toBe(subscriptionId);
+  const items = record(subscription.items, "Stripe subscription items");
+  expect(items.data).toHaveLength(1);
+  return record((items.data as unknown[])[0], "Stripe subscription item");
+}
+
+async function priceFields(form: Locator) {
+  return {
+    product_id: await form.locator('input[name="product_id"]').inputValue(),
+    price_id: await form.locator('input[name="price_id"]').inputValue(),
+  };
 }
 
 test.describe("Stripe checkout", () => {
@@ -113,7 +146,7 @@ test.describe("Stripe checkout", () => {
     "NTP_SKIP_STRIPE_CHECKOUT is set",
   );
 
-  test("a vendor buys a plan and the webhook reports its cancellation", async ({ page, context }) => {
+  test("a vendor buys a plan and the webhook reports its cancellation", async ({ page, context, browser }) => {
     // Must exceed the waits this test grants itself — 60s back from Stripe, 15s
     // for the cancel CLI, 60s for the webhook — or the outer timeout fires first
     // and waitForSubscriptionStatus's "check stripe-gw's logs" hint never prints.
@@ -138,7 +171,8 @@ test.describe("Stripe checkout", () => {
     await Promise.all([page.waitForURL(/checkout\.stripe\.com/), buy.click()]);
 
     // 2. Stripe's own hosted page.
-    await payWithTestCard(page);
+    const checkoutSession = await payWithTestCard(page);
+    await expectSubmitted(page, zone.zoneName);
 
     // 3. The browser path wrote the subscription: /manage/vendor's billing block
     // shows what the API stored.
@@ -154,6 +188,7 @@ test.describe("Stripe checkout", () => {
     expect(sub.live).toBe(true);
     expect(sub.name).toContain("Prototyping & Development");
     expect(sub.maxDevices, "the plan covers the zone's 5,000 devices").toBeGreaterThanOrEqual(5000);
+    expect((await checkoutItem(page, checkoutSession, sub.stripeSubscriptionId)).quantity).toBe(1);
 
     // The page and the API report the same limits — billing.html reads what the
     // API stored, so this is the one assertion that can catch them disagreeing.
@@ -162,6 +197,15 @@ test.describe("Stripe checkout", () => {
     await expect(limits.nth(1)).toHaveText(
       `Up to ${sub.maxDevices.toLocaleString("en-US")} client devices`,
     );
+
+    const admin = await loginAsVendorAdmin(browser, uniqueTestEmail("stripe-flat-admin"));
+    try {
+      await approveZone(admin.page, idToken, zone.zoneName, { grant: false });
+    } finally {
+      await admin.context.close();
+    }
+    await expectCleanPage(page, bust(`/manage/vendor?a=${accountToken}`));
+    await expect(page.getByRole("link", { name: "Start a subscription" })).toHaveCount(0);
 
     // 4. The webhook path: only stripe-gw's webhook can write this.
     const status = await cancelSubscription(sub.stripeSubscriptionId);
@@ -175,6 +219,110 @@ test.describe("Stripe checkout", () => {
     );
     expect(canceled.endedOn, "the webhook set ended_on").toBeTruthy();
     expect(canceled.live).toBe(false);
+    await expectCleanPage(page, bust(`/manage/vendor?a=${accountToken}`));
+    await expect(page.getByRole("link", { name: "Start a subscription" })).toBeVisible();
+  });
+
+  test("an existing vendor buys coverage and returns to the selected account", async ({ page, context, browser }) => {
+    test.setTimeout(240_000);
+
+    const { sessionToken } = await loginAs(context, uniqueTestEmail("stripe-existing"));
+    const accountToken = await createAccount(page);
+    const overview = `/manage/vendor?a=${accountToken}`;
+    const first = { ...freshZoneData("sea"), deviceCount: "2500" };
+    const second = { ...freshZoneData("seb"), deviceCount: "500" };
+    const pending = freshZoneData("sec");
+    const firstToken = await createAndSubmitPendingZone(page, first, accountToken);
+    const secondToken = await createAndSubmitPendingZone(page, second, accountToken);
+    const pendingToken = await createAndSubmitPendingZone(page, pending, accountToken);
+    // Both flat prices are available for a new 500-device zone before approval.
+    await createNewZone(page, { ...freshZoneData("sed"), deviceCount: "500" }, accountToken);
+    const productForms = (label: RegExp) => page.locator("div.col")
+      .filter({ has: page.locator("b", { hasText: label }) })
+      .locator('form[action*="create_session"]');
+    const personal = await priceFields(productForms(/Personal.*DNS Zone/).first());
+    const prototype = await priceFields(productForms(/Prototyping & Development/).first());
+    const form = productForms(/^\s*Production\s*$/).filter({
+      has: page.getByRole("button", { name: /per year/ }),
+    });
+    const openPicker = async () => {
+      await expectCleanPage(page, bust(overview));
+      await page.getByRole("link", { name: "Start a subscription" }).click();
+    };
+    const postCheckout = (fields: Record<string, string>) =>
+      page.request.post("/manage/vendor/plan/create_session", { form: fields, maxRedirects: 0 });
+    const purchaseFields = async () => ({
+      a: accountToken,
+      existing_zones: "1",
+      auth_token: await form.locator('input[name="auth_token"]').inputValue(),
+      ...await priceFields(form),
+    });
+    const expectUnavailable = async (fields: Record<string, string>) => {
+      const response = await postCheckout(fields);
+      expect(response.status()).toBe(200);
+      expect(await response.text()).toContain("That plan is unavailable.");
+    };
+
+    const admin = await loginAsVendorAdmin(browser, uniqueTestEmail("stripe-existing-admin"));
+    try {
+      await approveZone(admin.page, firstToken, first.zoneName, { grant: true });
+      await openPicker();
+      // Personal covers one zone but only 500 devices.
+      await expectUnavailable({ ...await purchaseFields(), ...personal });
+      await approveZone(admin.page, secondToken, second.zoneName, { grant: false });
+    } finally {
+      await admin.context.close();
+    }
+
+    await openPicker();
+    await expect(page.getByText(/This subscription covers 3,000 devices/)).toBeVisible();
+    const checkout = await purchaseFields();
+    // Prototyping covers 5,000 devices but only one zone.
+    await expectUnavailable({ ...checkout, ...prototype });
+
+    const conflict = await postCheckout({ ...checkout, id: pendingToken });
+    expect(conflict.status()).toBe(400);
+    expect((await postCheckout({ ...checkout, auth_token: "" })).status()).toBe(403);
+    const get = await page.request.get("/manage/vendor/plan/create_session", {
+      params: { a: accountToken, existing_zones: "1" },
+      maxRedirects: 0,
+    });
+    expect(get.status()).toBe(302);
+    const getRedirect = new URL(get.headers().location);
+    expect(getRedirect.pathname).toBe("/manage/vendor");
+    expect(getRedirect.searchParams.get("a")).toBe(accountToken);
+
+    const { existing_zones: _existing, ...zoneCheckout } = checkout;
+    for (const fields of [zoneCheckout, { ...zoneCheckout, id: "invalid" }, { ...zoneCheckout, id: "999999999" }]) {
+      expect((await postCheckout(fields)).status()).toBe(400);
+    }
+
+    await Promise.all([
+      page.waitForURL(/checkout\.stripe\.com/),
+      form.getByRole("button", { name: /per year/ }).click(),
+    ]);
+    const returned = (url: URL) => url.pathname === "/manage/vendor" && url.searchParams.get("a") === accountToken;
+    const checkoutSession = await payWithTestCard(page, returned);
+    await expect(page).toHaveURL(returned);
+    const plan = await currentPlanCard(page);
+    await expect(plan.locator("b")).toContainText("Production");
+
+    const subscriptions = await getAccountSubscriptions(sessionToken, accountToken);
+    expect(subscriptions).toHaveLength(1);
+    const [subscription] = subscriptions;
+    try {
+      expect(subscription.live).toBe(true);
+      expect((await checkoutItem(page, checkoutSession, subscription.stripeSubscriptionId)).quantity).toBe(3000);
+      for (const [token, status] of [[firstToken, "Approved"], [secondToken, "Approved"], [pendingToken, "Pending"]]) {
+        expect((await getVendorZone(sessionToken, token)).status).toBe(status);
+      }
+      await expect(page.getByRole("link", { name: "Start a subscription" })).toHaveCount(0);
+      const nowLive = await postCheckout(checkout);
+      expect(nowLive.status()).toBe(200);
+      expect(await nowLive.text()).toContain("This account already has a live subscription.");
+    } finally {
+      expect(await cancelSubscription(subscription.stripeSubscriptionId)).toBe("canceled");
+    }
   });
 
   test("a vendor upgrades a tiered plan through the billing portal", async ({ page, context }) => {

@@ -11,8 +11,6 @@ my $json = JSON::XS->new->utf8;
 sub _gw_api {
     my ($method, $function, $data) = @_;
 
-    my %r;
-
     my $stripe_gw = $ENV{stripe_gw_service} || 'http://stripe-gw';
     $stripe_gw =~ s{/$}{};
 
@@ -39,10 +37,11 @@ sub _gw_api {
     }
 
     my $request_id = $res->header("X-Request-Id") || "";
+    my $response   = eval { $json->decode($res->decoded_content) };
 
-    if ($res->code != 200) {
+    if ($res->code != 200 || ref($response) ne 'HASH') {
         warn "stripe-gw response code $function call: ", $res->status_line;
-        %r = %{$json->decode($res->decoded_content) || {}};
+        my %r       = ref($response) eq 'HASH' ? %$response : ();
         my $message = $r{message} || "error";
         $r{error} = "Stripe gateway: $message";
         if ($request_id) {
@@ -53,11 +52,7 @@ sub _gw_api {
 
     #warn "JSON: ", $res->decoded_content();
 
-    %r = %{$json->decode($res->decoded_content) || {}};
-
-    #warn "Data: ", Data::Dump::pp(\%r);
-
-    return \%r;
+    return $response;
 }
 
 sub _gw_get_api {

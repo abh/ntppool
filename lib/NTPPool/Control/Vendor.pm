@@ -64,6 +64,9 @@ sub manage_dispatch {
     return $self->render_plan_upgraded
       if $self->request->uri eq '/manage/vendor/plan/upgraded';
 
+    return $self->render_existing_plans
+      if $self->request->uri eq '/manage/vendor/plan/existing';
+
     return $self->redirect($self->manage_url('/manage/vendor'))
       if $self->request->uri eq '/manage/vendor/plan/create_session'
       && $self->request->method ne 'post';
@@ -206,7 +209,8 @@ sub render_form {
 }
 
 sub render_zones {
-    my $self = shift;
+    my $self    = shift;
+    my $account = $self->current_account;
 
     my $accounts = $self->user_accounts();
     $self->tpl_param('accounts' => $accounts);
@@ -224,15 +228,12 @@ sub render_zones {
     }
     $self->tpl_param('vendor_zones', $zones_result->{data}{zones} || []);
 
-    # have_subscription was combust.current_account.have_live_subscription (an
-    # ORM method); fetch it from the subscription status API instead. Used only
-    # to label a Pending zone as "Processing", so degrade gracefully: on a
-    # transient API error, default to false and still render the zone list.
-    my $status_result = get_account_subscription_status($self->api_auth_params,
-        account => $self->current_account->{id_token},);
-    my $status_data =
-      ($status_result->{data} && !$status_result->{error}) ? $status_result->{data} : {};
-    $self->tpl_param('have_subscription', $status_data->{has_live_subscription} ? 1 : 0);
+    my $status_data = $self->_purchase_status($account, 0);
+    $self->tpl_param('have_subscription',
+        $status_data && $status_data->{has_live_subscription} ? 1 : 0);
+    $self->tpl_param('start_subscription', 1)
+      if $account->{permissions}{can_manage_billing}
+      && !_existing_plan_error($status_data);
 
     # Live subscriptions drive the optional billing block; also decorative, so
     # degrade gracefully rather than failing the whole page on error.
@@ -245,6 +246,68 @@ sub render_zones {
     }
 
     return OK, $self->evaluate_template('tpl/vendor.html');
+}
+
+sub _purchase_status {
+    my ($self, $account, $device_count) = @_;
+    my $result = get_account_subscription_status(
+        $self->api_auth_params,
+        account      => $account->{id_token},
+        device_count => $device_count,
+    );
+    return $result->{data} if $result->{data} && !$result->{error};
+
+    warn "Could not get subscription status: "
+      . ($result->{error} || 'no data returned')
+      . " (trace: "
+      . ($result->{trace_id} || 'none') . ")";
+    return undef;
+}
+
+sub _existing_plan_error {
+    my ($status) = @_;
+    return "Checkout is temporarily unavailable."
+      unless $status && defined $status->{has_live_subscription};
+    return "This account already has a live subscription."
+      if $status->{has_live_subscription};
+    return "This account has no approved DNS zones."
+      unless ($status->{existing_zones} // 0) > 0;
+    return undef;
+}
+
+sub render_existing_plans {
+    my $self    = shift;
+    my $account = $self->current_account;
+    return FORBIDDEN unless $account->{permissions}{can_manage_billing};
+
+    my $status   = $self->_purchase_status($account, 0);
+    my $back_url = $self->manage_url('/manage/vendor');
+    if (my $error = _existing_plan_error($status)) {
+        return $self->_render_checkout_error($error, $back_url);
+    }
+
+    my $zones =
+      list_vendor_zones($self->api_auth_params, account => $account->{id_token});
+    if (my $error_status = $self->capi_error_status($zones, $zones->{data})) {
+        return $error_status;
+    }
+    my @approved = grep { $_->{status} eq 'Approved' } @{$zones->{data}{zones}};
+    $self->tpl_param('approved_zones', \@approved);
+
+    my $devices = $status->{required_devices};
+    if ($devices && $devices > 0) {
+        my ($products, $groups, $group_list) =
+          NP::Stripe::product_groups($status->{existing_zones}, $devices);
+        if ($products->{error}) {
+            return $self->_render_checkout_error("Checkout is temporarily unavailable.",
+                $back_url);
+        }
+        $self->tpl_param('required_devices',   $devices);
+        $self->tpl_param('products_by_group',  $groups);
+        $self->tpl_param('product_group_list', $group_list);
+    }
+
+    return OK, $self->evaluate_template('tpl/vendor/account_plans.html');
 }
 
 # _load_zone_page fetches the zone for a zone page and redirects the page to
@@ -743,7 +806,7 @@ sub _edit_zone {
 }
 
 sub _update_subscription {
-    my ($self, $account, $session_id) = @_;
+    my ($self, $account, $session_id, $existing_zones) = @_;
 
     my $result = NP::Stripe::complete_checkout($session_id);
 
@@ -756,14 +819,14 @@ sub _update_subscription {
 
     if ($subscription && $subscription->{live_subscription}) {
 
-        # Display guard, not enforcement: stripe-gw has already saved the
-        # subscription to the account Stripe named, so a session_id belonging
-        # to someone else cannot land on this account's rows. This only decides
-        # whether to render this account's zone as submitted, and fails closed
-        # so a missing account_token never compares equal.
+        # The gateway saved the subscription to the account Stripe named.
+        # Require that account before redirecting or continuing zone submission.
         my $token = $result->{account_token} // '';
-        return $self->render_submit()
-          if $token && $token eq ($account->{id_token} // '');
+        if ($token && $token eq ($account->{id_token} // '')) {
+            return $self->redirect($self->manage_url('/manage/vendor', {a => $token}))
+              if $existing_zones;
+            return $self->render_submit();
+        }
         warn
           "checkout session $session_id belongs to account $token, not $account->{id_token}";
     }
@@ -819,14 +882,20 @@ sub render_subscription {
 
     $self->tpl_param('account' => $account);
 
-    if (my $session_id = $self->req_param('session_id')) {
-
-        # we are returning from the checkout session; render_submit fetches the
-        # zone itself, so don't pay for it here.
-        return $self->_update_subscription($account, $session_id);
+    my $existing_zones = $self->req_param('existing_zones');
+    if (defined $existing_zones) {
+        return 400 if $existing_zones ne '1' || defined $self->req_param('id');
     }
 
     my $id = $self->_get_id;
+    if (my $session_id = $self->req_param('session_id')) {
+        return 400
+          unless $self->request->uri eq '/manage/vendor/plan'
+          && $self->request->method eq 'get'
+          && ($existing_zones || $id);
+        return $self->_update_subscription($account, $session_id, $existing_zones);
+    }
+
     my $zone;
 
     # Fetch zone via API if ID provided
@@ -842,26 +911,22 @@ sub render_subscription {
               . $result->{error}
               . " (trace: "
               . ($result->{trace_id} || 'none') . ")";
-
-            # Continue without zone - subscription page can still work
         }
         else {
             $zone = $result->{data}{zone};
         }
     }
 
-    my $return_url = $self->manage_url(
-        '/manage/vendor/plan',
-        {   ($zone ? (id => $zone->{id_token}) : ()),
-            a => $self->current_account->{id_token}
-        }
-    );
-
     my $product_id     = $self->req_param('product_id') || '';
     my $price_id       = $self->req_param('price_id')   || '';
     my $create_session = $self->request->uri eq '/manage/vendor/plan/create_session';
+    return 400 if $create_session && !$existing_zones && !$zone;
+
     my $checkout_back_url;
-    if ($zone) {
+    if ($existing_zones) {
+        $checkout_back_url = $self->manage_url('/manage/vendor/plan/existing');
+    }
+    elsif ($zone) {
         $checkout_back_url =
           $self->manage_url('/manage/vendor/zone', {id => $zone->{id_token}});
     }
@@ -880,17 +945,25 @@ sub render_subscription {
             $checkout_back_url);
     }
 
-    warn "product_id: $product_id";
-    warn "price_id:   $price_id";
-
     # choosing a product
     if ($product_id) {
-
-        # Checkout buys what the account needs: its approved devices plus
-        # this zone, as the API computes them. Without a zone there is no
-        # such number, and only a flat price can be bought (below).
+        my $zone_count       = 1;
         my $required_devices = 0;
-        if ($zone) {
+        if ($existing_zones) {
+            my $status = $self->_purchase_status($account, 0);
+            if (my $error = _existing_plan_error($status)) {
+                return $self->_render_checkout_error($error, $checkout_back_url);
+            }
+            $zone_count       = $status->{existing_zones};
+            $required_devices = $status->{required_devices};
+            unless ($required_devices && $required_devices > 0) {
+                return $self->_render_checkout_error(
+                    "Please confirm your device count before starting a subscription.",
+                    $checkout_back_url
+                );
+            }
+        }
+        elsif ($zone) {
 
             # The session charges the current account's Stripe customer, so
             # the zone it is priced for has to be that account's. A zone URL
@@ -907,20 +980,8 @@ sub render_subscription {
                 return FORBIDDEN;
             }
 
-            my $status = get_account_subscription_status(
-                $self->api_auth_params,
-                account      => $zone->{account_token},
-                device_count => $zone->{device_count},
-            );
-            if ($status->{error}) {
-                warn "API error getting subscription status for checkout: "
-                  . $status->{error}
-                  . " (trace: "
-                  . ($status->{trace_id} || 'none') . ")";
-                return $self->_render_checkout_error($checkout_unavailable,
-                    $checkout_back_url);
-            }
-            $required_devices = $status->{data}{required_devices};
+            my $status = $self->_purchase_status($account, $zone->{device_count});
+            $required_devices = $status && $status->{required_devices};
 
             # An answer without the number is not one to price a tiered
             # checkout from: 0 + undef would quietly buy a quantity of 0.
@@ -934,12 +995,9 @@ sub render_subscription {
             }
         }
 
-        my ($products, $groups, $group_list) =
-          NP::Stripe::product_groups(1, $required_devices);
+        my ($products) = NP::Stripe::product_groups($zone_count, $required_devices);
 
-        warn "STRIPE: ", Data::Dump::pp($products);
         if ($products->{error}) {
-            warn "stripe gw error: ", $products->{error};
             return $self->_render_checkout_error($checkout_unavailable,
                 $checkout_back_url, 500)
               if $create_session;
@@ -953,30 +1011,13 @@ sub render_subscription {
         if ($create_session) {
             my ($plan) =
               grep { $_->{ID} eq $price_id } @{$product ? $product->{Plans} : []};
-            unless ($plan) {
-                warn "price $price_id is not a plan of product $product_id";
+            unless ($product && $product->{Available} && $plan && $plan->{Available}) {
                 return $self->_render_checkout_error("That plan is unavailable.",
                     $checkout_back_url);
             }
 
-            # TODO:
-            #  - take parameters to create session for the right price
-            #  - set the right urls for cancel, etc
-            #  - set the right customer ID if one exists
-
-            # A flat price is bought once. A tiered price is bought for the
-            # devices the account needs, which takes a zone; the plan
-            # picker's forms always send one.
-            my $quantity = 1;
-            if ($plan->{TiersMode} ne "") {
-                unless ($zone) {
-                    warn "refusing tiered checkout for price $price_id without a zone";
-                    return $self->_render_checkout_error(
-                        "Choose a plan from the zone's page.",
-                        $checkout_back_url);
-                }
-                $quantity = 0 + $required_devices;
-            }
+            # Tiered prices use the device total from the API. Flat prices use one item.
+            my $quantity = $plan->{tiered} ? 0 + $required_devices : 1;
 
             unless ($account->{stripe_customer_id}) {
                 my ($email, $email_error) = $self->_stripe_customer_email($account);
@@ -1024,6 +1065,11 @@ sub render_subscription {
                 # Update local copy for immediate use
                 $account->{stripe_customer_id} = $customer->{id};
             }
+
+            my $return_url =
+              $self->manage_url('/manage/vendor/plan',
+                  $existing_zones ? {existing_zones => 1} : {id => $zone->{id_token}},
+              );
 
             my %args = (
                 price_id => $price_id,
