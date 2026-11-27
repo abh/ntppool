@@ -18,6 +18,12 @@ export function stringField(value: unknown, label: string, allowEmpty = false): 
   return value;
 }
 
+/** A string field the API or Stripe sends as null, or omits, while unset, as "". */
+export function textOrEmpty(value: unknown, label: string): string {
+  if (value === null || value === undefined) return "";
+  return stringField(value, label, true);
+}
+
 export function idField(value: unknown, label: string): string {
   if (typeof value !== "string" || !/^\d+$/.test(value)) {
     throw new Error(`${label} is missing or malformed`);

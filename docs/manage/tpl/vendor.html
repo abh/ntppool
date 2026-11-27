@@ -1,5 +1,14 @@
 [% page.js.push("ntppool.js"); USE Number.Format; %]
 
+[% IF invoice_msg == 'sent' %]
+<div class="alert alert-success" role="status">The invoice was sent. Stripe emails it to the billing contact for payment.</div>
+[% ELSIF invoice_msg == 'draft' %]
+<div class="alert alert-success" role="status">
+  The invoice is a draft in Stripe. Review and send it from the Stripe Dashboard.
+  [% IF invoice_draft_link %]<a href="[% invoice_draft_link | html %]">Open the draft invoice</a>[% END %]
+</div>
+[% END %]
+
 <div class="row">
 
     [% add_col = 8 %]
@@ -41,9 +50,10 @@
   [% IF start_subscription %]
     <p><a class="btn btn-primary" href="[% combust.manage_url('/manage/vendor/plan/existing') | html %]">Start a subscription</a></p>
   [% END %]
-  [% IF subscriptions && subscriptions.size > 0 %]
-    [% PROCESS tpl/vendor/billing.html %]
+  [% IF can_invoice %]
+    <p><a class="btn btn-secondary" href="[% combust.manage_url('/manage/vendor/invoice') | html %]">Invoice a subscription</a></p>
   [% END %]
+  [% PROCESS tpl/vendor/billing.html %]
 
   [% IF vendor_zones.size > 0 %]
   <hr>

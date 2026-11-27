@@ -36,9 +36,14 @@ fifo=$(mktemp -u)
 mkfifo "$fifo"
 awk '{ gsub(/whsec_[A-Za-z0-9]+/, "whsec_[redacted]"); print; fflush() }' <"$fifo" &
 
-# The event types stripe-gw reads (webhook.go).
+# The event types stripe-gw reads (webhook.go, invoice_sync.go,
+# customer_sync.go).
+events=checkout.session.completed
+events=$events,customer.subscription.created,customer.subscription.updated,customer.subscription.deleted
+events=$events,invoice.finalized,invoice.paid,invoice.voided,invoice.marked_uncollectible,invoice.updated,invoice.deleted
+events=$events,customer.created,customer.updated,customer.deleted
 stripe listen --forward-to "$STRIPE_GW_URL/webhook" \
-    --events checkout.session.completed,customer.subscription.created,customer.subscription.updated,customer.subscription.deleted \
+    --events "$events" \
     >"$fifo" 2>&1 &
 pid=$!
 trap 'kill "$pid" 2>/dev/null' TERM INT

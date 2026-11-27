@@ -31,6 +31,18 @@ fi
 E2E_STRIPE=$stack_stripe
 export E2E_STRIPE
 
+# The real-Stripe specs call the Stripe sandbox themselves (promotion codes,
+# paying an invoice, a customer edit), so the Playwright container gets the
+# e2e key and the stack id that tags what the specs create. A stub stack gets
+# neither, whatever the caller's environment holds.
+if [ -n "$stack_stripe" ]; then
+    stripe_secrets
+    E2E_STACK_ID=$(cat "$STATE_DIR/stack-id")
+    export E2E_STACK_ID
+else
+    unset STRIPE_SECRET_KEY E2E_STACK_ID
+fi
+
 # --no-deps: the dependency chain reaches the finished seed service, and
 # compose would run it again.
 compose_existing run --rm --no-deps playwright "$@"

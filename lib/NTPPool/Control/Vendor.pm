@@ -24,11 +24,31 @@ use NP::CAPI::Subscription qw(
     get_account_subscription_status
     get_stripe_customer_email
     update_account_stripe_customer
+    refresh_stripe_billing_email
+    preview_invoiced_subscription
+    create_invoiced_subscription
+    add_agreement_zone
 );
 use JSON::XS ();
 use DateTime;
 
 my $json = JSON::XS->new->pretty->utf8->convert_blessed;
+
+# The preview page carries what it shows in a hidden field, so a refused
+# create can show the same page again. It is only for display: the API
+# checks the confirm against Stripe's price.
+my $preview_json = JSON::XS->new->canonical;
+
+my $LIVE_SUBSCRIPTION_ERROR = "This account already has a live subscription.";
+
+# What staff can choose for days_until_due; 0 is due on receipt. The API
+# refuses any other value.
+my @DAYS_UNTIL_DUE = (0, 7, 14, 30, 45, 60);
+
+my %AGREEMENT_TERMS = (
+    standard   => 'AGREEMENT_TERMS_STANDARD',
+    negotiated => 'AGREEMENT_TERMS_NEGOTIATED',
+);
 
 sub manage_dispatch {
     my $self = shift;
@@ -42,6 +62,18 @@ sub manage_dispatch {
     }
 
     return $self->render_form if $self->request->uri =~ m!^/manage/vendor/new$!;
+
+    return $self->render_invoice_form
+      if $self->request->uri eq '/manage/vendor/invoice'
+      && $self->request->method eq 'get';
+
+    return $self->render_invoice_preview
+      if $self->request->uri eq '/manage/vendor/invoice/preview'
+      && $self->request->method eq 'post';
+
+    return $self->render_invoice_create
+      if $self->request->uri eq '/manage/vendor/invoice/create'
+      && $self->request->method eq 'post';
 
     if ($self->request->uri eq '/manage/vendor/zone/settings') {
         return $self->render_settings;
@@ -235,6 +267,14 @@ sub render_zones {
     $self->tpl_param('start_subscription', 1)
       if $account->{permissions}{can_manage_billing}
       && !_existing_plan_error($status_data);
+    $self->tpl_param('can_invoice', $self->_can_invoice($status_data));
+
+    # invoice_sent is where render_invoice_create redirects to. A draft shows
+    # the Stripe Dashboard link from the create response, so it renders this
+    # page itself (invoice_msg and invoice_draft_link set).
+    $self->tpl_param('invoice_msg', 'sent')
+      if !$self->tpl_param('invoice_msg')
+      && ($self->req_param('msg') // '') eq 'invoice_sent';
 
     # Live subscriptions drive the optional billing block; also decorative, so
     # degrade gracefully rather than failing the whole page on error.
@@ -246,7 +286,35 @@ sub render_zones {
         $self->tpl_param('subscriptions', \@live);
     }
 
+    # The billing portal sends the vendor back with billing_return=1, after
+    # they may have changed the contact email in Stripe.
+    $self->_refresh_billing_email($account)
+      if ($self->req_param('billing_return') // '') eq '1';
+
     return OK, $self->evaluate_template('tpl/vendor.html');
+}
+
+# _refresh_billing_email asks the API to read the account's billing email from
+# Stripe, once, and shows its answer in the billing block (which reads
+# combust.current_account, this same hashref). Decorative, so a failure is
+# logged with its trace ID and the page shows the saved copy. Anyone who
+# can't manage billing sees no email, and the API would refuse them.
+sub _refresh_billing_email {
+    my ($self, $account) = @_;
+    return
+      unless $account->{permissions}{can_manage_billing}
+      && $account->{stripe_customer_id};
+
+    my $result = refresh_stripe_billing_email($self->api_auth_params,
+        account => $account->{id_token},);
+    if ($result->{error}) {
+        _capi_failure("Failed to refresh the Stripe billing email", $result);
+        return;
+    }
+
+    # Unset when the Stripe customer has no email.
+    $account->{stripe_billing_email} = $result->{data}{stripe_billing_email};
+    return;
 }
 
 sub _purchase_status {
@@ -267,12 +335,23 @@ sub _purchase_status {
 
 sub _existing_plan_error {
     my ($status) = @_;
-    return "Checkout is temporarily unavailable."
-      unless $status && defined $status->{has_live_subscription};
-    return "This account already has a live subscription."
-      if $status->{has_live_subscription};
+    if (my $error =
+        _live_subscription_error($status, "Checkout is temporarily unavailable."))
+    {
+        return $error;
+    }
     return "This account has no approved DNS zones."
       unless ($status->{existing_zones} // 0) > 0;
+    return undef;
+}
+
+# _live_subscription_error says why an account's status rules out a new
+# subscription: $unavailable when the status lookup gave no answer, or the
+# account already has a live subscription. undef when neither applies.
+sub _live_subscription_error {
+    my ($status, $unavailable) = @_;
+    return $unavailable unless $status && defined $status->{has_live_subscription};
+    return $LIVE_SUBSCRIPTION_ERROR if $status->{has_live_subscription};
     return undef;
 }
 
@@ -374,7 +453,9 @@ sub _load_zone_page {
         return (undef, [$self->redirect($self->manage_url($uri, \%args))]);
     }
 
-    return ($zone);
+    # approval_billing is set only for vendor admins, for a zone of an account
+    # with an invoiced subscription.
+    return ($zone, undef, $result->{data}{approval_billing});
 }
 
 sub render_zone {
@@ -382,10 +463,11 @@ sub render_zone {
 
     $mode ||= $self->req_param('mode') || '';
 
-    my ($zone, $response) = $self->_load_zone_page($id, $mode);
+    my ($zone, $response, $approval_billing) = $self->_load_zone_page($id, $mode);
     return @$response unless $zone;
 
-    $self->tpl_param('vz', $zone);
+    $self->tpl_param('vz',               $zone);
+    $self->tpl_param('approval_billing', $approval_billing);
 
     # The zone's history, for vendor admins. _load_zone_page has put the
     # page in the zone's own account.
@@ -426,8 +508,10 @@ sub render_zone {
         ($account_token && $sub_data->{has_live_subscription}) ? 1 : 0);
 
     my $can_bill_zone = $self->can_bill_zone($zone);
-    $self->tpl_param('can_edit_zone',   $self->can_edit_zone($zone));
-    $self->tpl_param('can_bill_zone',   $can_bill_zone);
+    $self->tpl_param('can_edit_zone', $self->can_edit_zone($zone));
+    $self->tpl_param('can_bill_zone', $can_bill_zone);
+    $self->tpl_param('can_invoice_zone',
+        $can_bill_zone && $self->_can_invoice($sub_data) ? 1 : 0);
     $self->tpl_param('is_vendor_admin', $self->user_is_vendor_admin ? 1 : 0);
 
     # For edit mode, render the form when editable (API enforces the details)
@@ -1069,10 +1153,19 @@ sub render_subscription {
                         $checkout_back_url);
                 }
 
+                # The API saves the customer's email for the billing block.
+                # An empty billing_email is InvalidArgument, an unset one
+                # leaves the saved copy alone, so send it only when stripe-gw
+                # answered one.
+                my %billing_email =
+                    (defined $customer->{email} && length $customer->{email})
+                  ? (billing_email => $customer->{email})
+                  : ();
                 my $update_result = update_account_stripe_customer(
                     $self->api_auth_params,
                     account            => $account->{id_token},
                     stripe_customer_id => $customer->{id},
+                    %billing_email,
                 );
                 if ($update_result->{error}) {
                     warn "Failed to update stripe_customer_id: "
@@ -1248,13 +1341,314 @@ sub render_plan_upgraded {
     return $self->redirect($self->manage_url('/manage/vendor/zone', {id => $id}));
 }
 
+# _may_invoice reports whether the user may invoice for $account: a vendor
+# admin who may manage billing there. The API checks the same again.
+sub _may_invoice {
+    my ($self, $account) = @_;
+    return
+         $account
+      && $self->user_is_vendor_admin
+      && $account->{permissions}{can_manage_billing};
+}
+
+# _can_invoice reports whether to offer the invoice action: the user may
+# invoice for the selected account, which has no live subscription. Given no
+# answer from the status lookup it offers nothing; the API refuses the rest.
+sub _can_invoice {
+    my ($self, $status) = @_;
+    return 0 unless $self->_may_invoice($self->current_account);
+    return _live_subscription_error($status, 1) ? 0 : 1;
+}
+
+# _invoice_account returns the selected account when the user may invoice
+# for it.
+sub _invoice_account {
+    my $self    = shift;
+    my $account = $self->current_account;
+    return undef unless $self->_may_invoice($account);
+    $self->tpl_params->{page}->{is_vendor} = 1;
+    return $account;
+}
+
+# _capi_failure logs a failed API call with its trace ID and returns the
+# errors hashref the vendor templates show.
+sub _capi_failure {
+    my ($what, $result) = @_;
+    warn "$what: "
+      . $result->{error}
+      . " (trace: "
+      . ($result->{trace_id} || 'none') . ")";
+    return {general => $result->{error}, trace_id => $result->{trace_id}};
+}
+
+# _invoice_input reads the invoice form. It returns ($form, $terms, $error):
+# $form holds the values as entered, to show the form or the preview again;
+# $terms is the InvoiceTerms for the API; $error is a message for a value
+# that isn't a number where it has to be one. Everything else is the API's to
+# check.
+#
+# The confirm step posts these same values back and not the terms the
+# preview resolved: the preview always has a quantity, and the API refuses
+# one on standard terms.
+sub _invoice_input {
+    my $self = shift;
+
+    my %form;
+    for my $field (qw(terms price_id billing_email promotion_code origin_zone quantity)) {
+        my $value = $self->req_param($field) // '';
+        $value =~ s/\A\s+|\s+\z//g;
+        $form{$field} = $value;
+    }
+    $form{days_until_due} = $self->req_param('days_until_due') // '';
+    $form{save_as_draft}  = $self->req_param('save_as_draft') ? 1 : 0;
+    $form{zones}          = [grep {length} $self->request->req_params->get_all('zone')];
+
+    return \%form, undef, "Choose the payment terms from the list."
+      unless $form{days_until_due} =~ m/\A\d+\z/;
+
+    my $negotiated = $form{terms} eq 'negotiated';
+    return \%form, undef, "The quantity must be a whole number of devices."
+      if $negotiated && length $form{quantity} && $form{quantity} !~ m/\A\d+\z/;
+
+    my %terms = (
+        terms          => $AGREEMENT_TERMS{$form{terms}} // 'AGREEMENT_TERMS_UNSPECIFIED',
+        price_id       => $form{price_id},
+        billing_email  => $form{billing_email},
+        days_until_due => 0 + $form{days_until_due},
+        save_as_draft  => $form{save_as_draft} ? JSON::XS::true : JSON::XS::false,
+    );
+    $terms{promotion_code} = $form{promotion_code}        if length $form{promotion_code};
+    $terms{origin_vendor_zone_token} = $form{origin_zone} if length $form{origin_zone};
+
+    if ($negotiated) {
+        $terms{vendor_zone_tokens} = $form{zones};
+        $terms{quantity}           = 0 + int($form{quantity}) if length $form{quantity};
+    }
+
+    return \%form, \%terms, undef;
+}
+
+# _invoice_form_zones lists the zones the negotiated terms can cover: the
+# account's approved zones and the zone the agreement is for. $checked lists
+# the zone tokens to check when the form is shown again; without it all are
+# checked.
+sub _invoice_form_zones {
+    my ($self, $account, $origin, $checked) = @_;
+
+    my $result = list_vendor_zones(
+        $self->api_auth_params,
+        account => $account->{id_token},
+        context => $self->_get_request_context(),
+    );
+    return undef, $result unless $result->{data} && !$result->{error};
+
+    my @rows = grep { $_->{status} eq 'Approved' } @{$result->{data}{zones} || []};
+    push @rows, $origin
+      if $origin
+      && $origin->{status} ne 'Approved'
+      && !grep { $_->{id_token} eq $origin->{id_token} } @rows;
+
+    my %checked = map { $_ => 1 } @{$checked || []};
+    my @zones   = map {
+        {   id_token     => $_->{id_token},
+            zone_name    => $_->{zone_name},
+            device_count => $_->{device_count},
+            checked      => $checked ? ($checked{$_->{id_token}} ? 1 : 0) : 1,
+        }
+    } @rows;
+    return \@zones;
+}
+
+# render_invoice_form shows the form for an invoiced subscription, or, given
+# the entered values and an error from the API or the page, shows it again.
+# With id= it is for that New or Pending zone, which negotiated terms cover
+# with the account's approved zones.
+sub render_invoice_form {
+    my ($self, $form, $errors) = @_;
+
+    my $account = $self->_invoice_account or return FORBIDDEN;
+
+    $form ||= {
+        terms          => 'standard',
+        days_until_due => 30,
+        save_as_draft  => 0,
+        origin_zone    => $self->_get_id // '',
+    };
+
+    my $origin;
+    if (length $form->{origin_zone}) {
+        my $result = get_vendor_zone(
+            $self->api_auth_params,
+            id_token => $form->{origin_zone},
+            context  => $self->_get_request_context(),
+        );
+        if ($result->{error}) {
+            if ($result->{code} == 404 || $result->{code} == 403) {
+                return $self->redirect($self->manage_url('/manage/vendor'));
+            }
+            _capi_failure("API error getting vendor zone for invoice", $result);
+            return $result->{code};
+        }
+        $origin = $result->{data}{zone};
+        return FORBIDDEN unless _zone_in_account($origin, $account);
+        $form->{origin_zone} = $origin->{id_token};
+        $self->tpl_param('origin', $origin);
+    }
+
+    $self->tpl_param('f',              $form);
+    $self->tpl_param('days_until_due', \@DAYS_UNTIL_DUE);
+    $self->tpl_param('account',        $account);
+
+    # Without the account's status there is nothing to say about it, and an
+    # account with a live subscription can't be invoiced.
+    my $status = $self->_purchase_status($account, $origin ? $origin->{device_count} : 0);
+    if (my $unavailable =
+        _live_subscription_error($status, "Invoicing is temporarily unavailable."))
+    {
+        $errors ||= {general => $unavailable};
+        $self->tpl_param('errors',           $errors);
+        $self->tpl_param('form_unavailable', 1);
+        return OK, $self->evaluate_template('tpl/vendor/invoice_form.html');
+    }
+
+    my ($zones, $zones_result) =
+      $self->_invoice_form_zones($account, $origin, $form->{zones});
+    unless ($zones) {
+        return $self->capi_error_status($zones_result, undef);
+    }
+    $self->tpl_param('zones', $zones);
+
+    # Every plan, whatever the zone and device counts: the API checks the
+    # plan against the account for standard terms.
+    my ($products, $groups, $group_list) =
+      NP::Stripe::product_groups($status->{existing_zones}, $status->{required_devices});
+    if ($products->{error}) {
+        $errors ||= {general => "The plans are temporarily unavailable."};
+        $self->tpl_param('form_unavailable', 1);
+    }
+    else {
+        $self->tpl_param('products_by_group',  $groups);
+        $self->tpl_param('product_group_list', $group_list);
+    }
+
+    $self->tpl_param('errors', $errors) if $errors;
+    return OK, $self->evaluate_template('tpl/vendor/invoice_form.html');
+}
+
+# render_invoice_preview asks the API what the first invoice would be and
+# shows it, with the confirm form.
+sub render_invoice_preview {
+    my $self = shift;
+
+    my $account = $self->_invoice_account or return FORBIDDEN;
+
+    my ($form, $terms, $error) = $self->_invoice_input;
+    return $self->render_invoice_form($form, {general => $error}) if $error;
+
+    my $result = preview_invoiced_subscription(
+        $self->api_auth_params,
+        account => $account->{id_token},
+        terms   => $terms,
+    );
+    if ($result->{error}) {
+        return $self->render_invoice_form($form,
+            _capi_failure("Failed to preview the invoice", $result));
+    }
+
+    return $self->_render_invoice_preview($form, $result->{data}{preview});
+}
+
+sub _render_invoice_preview {
+    my ($self, $form, $preview, $errors, $notice) = @_;
+
+    $self->tpl_param('f',            $form);
+    $self->tpl_param('preview',      $preview);
+    $self->tpl_param('preview_json', $preview_json->encode($preview));
+    $self->tpl_param('account',      $self->current_account);
+    $self->tpl_param('errors',       $errors) if $errors;
+    $self->tpl_param('notice',       $notice) if $notice;
+    return OK, $self->evaluate_template('tpl/vendor/invoice_preview.html');
+}
+
+# render_invoice_create confirms the preview. The API creates the
+# subscription and has Stripe issue the first invoice, unless the price has
+# changed since the preview.
+sub render_invoice_create {
+    my $self = shift;
+
+    my $account = $self->_invoice_account or return FORBIDDEN;
+
+    my ($form, $terms, $error) = $self->_invoice_input;
+    return 400 unless $terms;
+
+    my %reviewed;
+    for my $field (qw(reviewed_amount_due reviewed_recurring_amount)) {
+        my $value = $self->req_param($field) // '';
+        return 400 unless $value =~ m/\A\d+\z/;
+        $reviewed{$field} = 0 + int($value);
+    }
+    my $currency   = $self->req_param('reviewed_currency') // '';
+    my $request_id = $self->req_param('request_id')        // '';
+    return 400 unless length $currency && length $request_id;
+    my $preview = eval { $preview_json->decode($self->req_param('preview_json') // '') };
+    return 400 unless ref $preview eq 'HASH';
+
+    my $result = create_invoiced_subscription(
+        $self->api_auth_params,
+        account                      => $account->{id_token},
+        request_id                   => $request_id,
+        terms                        => $terms,
+        reviewed_amount_due          => $reviewed{reviewed_amount_due},
+        reviewed_recurring_amount    => $reviewed{reviewed_recurring_amount},
+        reviewed_currency            => $currency,
+        confirm_billing_email_change => $self->req_param('confirm_billing_email_change')
+        ? JSON::XS::true
+        : JSON::XS::false,
+    );
+    if ($result->{error}) {
+        return $self->_render_invoice_preview($form, $preview,
+            _capi_failure("Failed to create the invoiced subscription", $result));
+    }
+
+    my $data = $result->{data};
+    if ($data->{created}) {
+        my $subscription = $data->{subscription} || {};
+        if ($form->{save_as_draft}) {
+
+            # The link to the draft is for this page only: carried in a
+            # query string it would be a link anyone could write.
+            $self->tpl_param('invoice_msg', 'draft');
+            $self->tpl_param('invoice_draft_link',
+                $subscription->{first_invoice_dashboard_link});
+            return $self->render_zones;
+        }
+        return $self->redirect(
+            $self->manage_url(
+                '/manage/vendor', {a => $account->{id_token}, msg => 'invoice_sent'}
+            )
+        );
+    }
+
+    if (my $fresh = $data->{fresh_preview}) {
+        return $self->_render_invoice_preview($form, $fresh, undef,
+            "The price changed since you reviewed it. Check it again before sending.");
+    }
+
+    warn "CreateInvoicedSubscription answered neither created nor a fresh preview";
+    return $self->_render_invoice_preview($form, $preview,
+        {general => "The invoice was not created. Try again."});
+}
+
 sub render_billing {
     my $self = shift;
 
     my $account = $self->current_account;
     return FORBIDDEN unless $account && $account->{permissions}{can_manage_billing};
 
-    my $return_url = $self->manage_url('/manage/vendor', {a => $account->{id_token}});
+    # billing_return makes the overview read the email the vendor may have
+    # changed in the portal.
+    my $return_url = $self->manage_url('/manage/vendor',
+        {a => $account->{id_token}, billing_return => 1});
 
     return $self->redirect(
         NP::Stripe::billing_portal_url($account->{stripe_customer_id}, $return_url));
@@ -1289,6 +1683,31 @@ sub render_admin {
         my $zone = $result->{data}{zone};
 
         if ($self->req_param('show')) {
+            return $self->render_zone($id, 'show');
+        }
+
+        if ($self->req_param('add_agreement_zone')) {
+
+            # Cover the zone in the account's negotiated agreement, so it can
+            # be approved. The page shows the zone again either way.
+            my $add_result = add_agreement_zone(
+                $self->api_auth_params,
+                account           => $zone->{account_token},
+                vendor_zone_token => $id,
+            );
+
+            if ($add_result->{error}) {
+                $self->tpl_param(
+                    'errors',
+                    _capi_failure(
+                        "Failed to add the zone to the agreement", $add_result
+                    )
+                );
+            }
+            else {
+                $self->tpl_param(
+                    'agreement_msg' => $zone->{zone_name} . ' added to the agreement');
+            }
             return $self->render_zone($id, 'show');
         }
 
@@ -1332,6 +1751,13 @@ sub render_admin {
             elsif ( $zone->{status} =~ m/(Pending|Rejected)/
                 and $status_param =~ m/^Approve/)
             {
+                # Send undef (not '') for a blank reason, as for the
+                # rejection note. The API decides whether this approval needs
+                # one.
+                my $early_reason = $self->req_param('approve_before_payment_reason');
+                $early_reason = undef
+                  unless defined $early_reason && length $early_reason;
+
                 # Approve zone via API
                 my $update_result = update_vendor_zone_status(
                     auth                => $self->plain_cookie($self->user_cookie_name),
@@ -1341,6 +1767,7 @@ sub render_admin {
                     opensource_approved => $self->req_param('opensource_grant')
                     ? JSON::XS::true
                     : JSON::XS::false,
+                    approve_before_payment_reason => $early_reason,
                 );
 
                 if ($update_result->{error}) {
@@ -1354,6 +1781,10 @@ sub render_admin {
                             trace_id => $update_result->{trace_id}
                         }
                     );
+
+                    # Show the zone again, with the reason field, rather than
+                    # the pending list.
+                    return $self->render_zone($id, 'show');
                 }
                 else {
                     # The API queues the approval email to the account's users.

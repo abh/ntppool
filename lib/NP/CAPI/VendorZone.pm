@@ -343,6 +343,23 @@ Hashref with structure:
                 switch_back_until => ...,  # string - switch_back_until is the RFC3339 time until which a non-staff caller may
  still move this Approved legacy zone back to sntp. Unset otherwise.
             },  # hashref (VendorZone) - zone contains the complete vendor zone details
+            approval_billing => {
+                terms => ...,  # string - terms is "standard" or "negotiated".
+                first_invoice_status => ...,  # string - first_invoice_status is the Stripe status of the subscription's first
+ invoice: draft, open, paid, void or uncollectible.
+                first_invoice_paid => ...,  # bool - first_invoice_paid is true once that invoice is paid.
+                first_invoice_number => ...,  # string - first_invoice_number is unset for a draft, which has no number yet.
+                first_invoice_url => ...,  # string - first_invoice_url is Stripe's hosted invoice page.
+                first_invoice_due_on => ...,  # string - first_invoice_due_on is the due date, RFC3339.
+                first_invoice_dashboard_link => ...,  # string - first_invoice_dashboard_link is the staff link to the invoice in Stripe,
+ for reviewing a draft.
+                zone_in_agreement => ...,  # bool - zone_in_agreement is false only for a negotiated agreement that doesn't
+ list this zone; it is true for standard terms.
+                payment_required => ...,  # bool - payment_required is true while the first invoice is unpaid: approving
+ the zone then needs approve_before_payment_reason.
+            },  # hashref (ApprovalBilling) - approval_billing is the billing state the approver needs. It is set only
+ for vendor_admin callers, when the zone's account has a live invoiced
+ subscription.
         },
         error        => undef,       # Error message (if any)
         trace_id     => "...",       # OpenTelemetry trace ID
@@ -357,6 +374,13 @@ The C<data> field contains:
 =item * B<zone> (hashref (VendorZone))
 
 zone contains the complete vendor zone details
+
+
+=item * B<approval_billing> (hashref (ApprovalBilling))
+
+approval_billing is the billing state the approver needs. It is set only
+ for vendor_admin callers, when the zone's account has a live invoiced
+ subscription.
 
 
 =back
@@ -819,6 +843,11 @@ B<Arguments:>
         rt_ticket => $value,       # int - rt_ticket is optional admin tracking number
         opensource_approved => $value,       # bool - opensource_approved records whether the open-source exemption was granted.
         rejection_reason => $value,       # string - rejection_reason is a staff-only note. Only vendor admins can see it.
+        approve_before_payment_reason => $value,       # string - approve_before_payment_reason is why staff approve a zone before the
+ account's first invoice is paid. It is required for that approval, kept
+ in the zone's log, and only valid for an account with a live invoiced
+ subscription. It can't accompany an open-source approval. Blank
+ (whitespace only) counts as absent.
     );
 
 B<Returns:>
@@ -933,6 +962,7 @@ sub update_vendor_zone_status {
     $request{'rt_ticket'} = delete $args{'rt_ticket'} if exists $args{'rt_ticket'};
     $request{'opensource_approved'} = delete $args{'opensource_approved'} if exists $args{'opensource_approved'};
     $request{'rejection_reason'} = delete $args{'rejection_reason'} if exists $args{'rejection_reason'};
+    $request{'approve_before_payment_reason'} = delete $args{'approve_before_payment_reason'} if exists $args{'approve_before_payment_reason'};
 
     return connect_rpc(
         service     => 'ntppool.vendorzone.v1.VendorZoneService',

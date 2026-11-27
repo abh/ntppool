@@ -2,3 +2,11 @@ Responses from stripe-gw that the stub serves.
 GET /api/v1/products?quantity=0&zones=1 -> api/v1/products.json
 The stub ignores the query string. The Enterprise price (AnnualCost) varies
 with quantity in the real gateway; this file is the quantity=0 answer.
+POST /api/v1/invoice/preview -> api/v1/invoice/preview.json
+A fixed InvoicePreviewResponse whatever the request (the proxy reads the file
+when it loads its config; reload it after an edit); customer_email is
+ap@example.com. There is no stub for POST /api/v1/invoice/create (502).
+GET /api/v1/customer/cus_e2e_<id> -> {"id": <that ID>, "email": "refreshed@example.com"}
+Written in stripe-stub.caddy, not a file: the ID is the request's. The e2e
+fixture customers (seed stripeCustomer) use it. cus_e2e_down_<id> answers 500
+like a failing gateway.

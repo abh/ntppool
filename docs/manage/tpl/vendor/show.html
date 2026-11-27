@@ -3,6 +3,10 @@
 
 [% PROCESS tpl/vendor/_errors.html %]
 
+[% IF agreement_msg %]
+<div class="alert alert-success" role="status">[% agreement_msg | html %]</div>
+[% END %]
+
 <div class="row">
     <div class="col-md-12">
         For help or questions, email <a href="mailto:vendors@ntppool.org?subject=Vendor%20DNS%20Zone%20(account%20[% account.id_token %])">vendors@ntppool.org</a>.
@@ -108,6 +112,11 @@
 
     [% IF combust.user.privileges.vendor_admin %]
     <br /><br />
+    [% IF can_invoice_zone && (vz.status == 'New' || vz.status == 'Pending') %]
+    <p>
+      <a class="btn btn-secondary btn-sm" href="[% combust.manage_url('/manage/vendor/invoice', id=vz.id_token, a=vz.account_token) | html %]">Invoice a subscription for this zone</a>
+    </p>
+    [% END %]
     [% IF vz.status == 'Rejected' %]
     <h4>Rejection note <small class="text-muted">(staff only)</small></h4>
     [% IF vz.rejection_reason %]
@@ -116,16 +125,44 @@
     <p class="text-muted">No note was recorded when this zone was rejected.</p>
     [% END %]
     [% END %]
+    [% IF approval_billing %]
+    <h4>Invoiced subscription <small class="text-muted">(staff only)</small></h4>
+    <p>
+      This account is on [% approval_billing.terms | html %] terms.
+      First invoice[% IF approval_billing.first_invoice_number %] [% IF approval_billing.first_invoice_url %]<a href="[% approval_billing.first_invoice_url | html %]">[% approval_billing.first_invoice_number | html %]</a>[% ELSE %][% approval_billing.first_invoice_number | html %][% END %][% END %]:
+      [% approval_billing.first_invoice_status | html %].
+      [% IF approval_billing.first_invoice_due_on && !approval_billing.first_invoice_paid %]
+      Due [% approval_billing.first_invoice_due_on.substr(0, 10) | html %].
+      [% END %]
+      [% IF approval_billing.first_invoice_dashboard_link %]
+      <a href="[% approval_billing.first_invoice_dashboard_link | html %]">Review it in Stripe</a>.
+      [% END %]
+    </p>
+    [% END %]
     <form method="post" action="/manage/vendor/admin">
         <input type="hidden" name="id" value="[% vz.id_token %]" />
         <input type="hidden" name="auth_token" value="[% combust.auth_token %]" />
         <input type="hidden" name="a" value="[% combust.current_account.id_token %]">
-        [% IF vz.status == 'Pending' or vz.status == 'Rejected' %]
+        [% IF (vz.status == 'Pending' or vz.status == 'Rejected') && approval_billing && !approval_billing.zone_in_agreement %]
+        <p>This zone isn't in the negotiated agreement. Add it to the agreement before approving.</p>
+        <input class="btn btn-secondary" type="submit" name="add_agreement_zone" value="Add to agreement" />
+        [% ELSIF vz.status == 'Pending' or vz.status == 'Rejected' %]
         <div class="form-check mb-2">
           <input class="form-check-input" type="checkbox" name="opensource_grant" value="1"
                  id="opensource_grant"[% IF vz.opensource_requested %] checked[% END %]>
           <label class="form-check-label" for="opensource_grant">Grant open-source (non-revenue) plan</label>
         </div>
+        [% IF approval_billing && approval_billing.payment_required %]
+        <div class="mb-2">
+          <label class="form-label" for="approve_before_payment_reason">Approve before payment</label>
+          <textarea class="form-control" name="approve_before_payment_reason" id="approve_before_payment_reason" rows="2"
+                    aria-describedby="approve_before_payment_reason_help"></textarea>
+          <div class="form-text" id="approve_before_payment_reason_help">
+            Required to approve before the first invoice is paid. Recorded in
+            this zone's log. Stripe keeps collecting the invoice.
+          </div>
+        </div>
+        [% END %]
         <input class="btn btn-success" type="submit" name="status_change" value="Approve" />
         [% END %]
         [% IF vz.status == 'Pending' %]

@@ -283,6 +283,10 @@ services:
       stripe_gw_service: http://stripe-gw
       <<: *db-env
       E2E_STRIPE: ${E2E_STRIPE:-}
+      # Only for a real-Stripe stack (e2e/stack/test unsets them otherwise):
+      # the specs call the Stripe sandbox and tag what they create.
+      STRIPE_SECRET_KEY:
+      E2E_STACK_ID:
     # An entrypoint, so the arguments of `compose run` land in "$@".
     entrypoint: ["sh", "-c", 'npm ci && npx playwright test "$$@"', "--"]
 

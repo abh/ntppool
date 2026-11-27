@@ -54,15 +54,25 @@ It needs a restricted test-mode key that only e2e uses. In the Stripe
 dashboard (test mode, the shared sandbox), create a restricted key, valid
 for at least six months, with these permissions and nothing else:
 
-| Resource | Access |
-|---|---|
-| Products | Read |
-| Prices | Read |
-| Customers | Write |
-| Checkout Sessions | Write |
-| Subscriptions | Write |
-| Customer portal | Write |
-| Debugging tools (the Stripe CLI) | Write |
+| Resource | Access | Used by |
+|---|---|---|
+| Products | Read | stripe-gw's plan list |
+| Prices | Read | stripe-gw's plan list |
+| Customers | Write | stripe-gw (search, create, email update); the specs' customer edit |
+| Checkout Sessions | Write | stripe-gw (create, list, expire) |
+| Subscriptions | Write | stripe-gw (create, list, cancel); the specs' reads |
+| Invoices | Write | stripe-gw (preview, finalize, send, hold, list); the specs (finalize, pay, read) |
+| Promotion codes | Write | stripe-gw reads them; the specs create one |
+| Coupons | Write | stripe-gw reads them; the specs create one and `stripe-sweep` deletes it |
+| Customer portal | Write | stripe-gw's billing portal sessions |
+| Debugging tools (the Stripe CLI) | Write | `stripe listen` |
+
+A key made before the invoice specs lacks Invoices, Promotion codes and
+Coupons: edit its permissions in the dashboard (the key itself doesn't
+change, so `stripe-key` needn't run again). The specs pay an invoice with the
+test card through the API (they attach it to the customer first); if Stripe
+refuses that with a permissions error, the key also needs PaymentIntents
+(Write) or PaymentMethods (Write).
 
 Then run `e2e/stack/stripe-key`: it asks for the key, the billing portal
 configuration (the `bpc_` ID in Vault `kv/ntppool/devel/stripe`, field
@@ -73,19 +83,49 @@ them as the Woodpecker repo secrets. Elsewhere, set `STRIPE_SECRET_KEY`,
 environment of `up` and `down`. `up` fails once the key has expired and
 warns in its last two weeks.
 
+`stripe listen` forwards the events stripe-gw acts on: `checkout.session.completed`,
+`customer.subscription.*`, the `invoice.*` events that report an invoice
+(`finalized`, `paid`, `voided`, `marked_uncollectible`, `updated`, `deleted`)
+and `customer.created`, `updated` and `deleted`. Add an event to
+`e2e/stack/stripe-listen` when stripe-gw starts reading it.
+
 Everything stripe-gw creates carries the metadata `e2e_stack=<stack id>`
-(printed by `up`; it starts with the UTC time). `e2e/stack/down` cancels the
-stack's subscriptions before removing it (`e2e/stack/stripe-sweep`); a
-weekly CI run (cron `e2e-stripe-weekly`) cancels tagged subscriptions older
-than two days. Customers are not deleted: find leftovers in the dashboard by
-the `e2e_stack` metadata. To list the live tagged subscriptions without
-cancelling them:
+(printed by `up`; it starts with the UTC time), and so do the coupons and
+promotion codes the specs create. `e2e/stack/down` cancels the stack's
+subscriptions and deletes its coupons before removing the stack
+(`e2e/stack/stripe-sweep`); a weekly CI run (cron `e2e-stripe-weekly`) does
+the same for tagged subscriptions and coupons older than two days. Deleting a
+coupon ends its promotion codes; Stripe has no way to delete a promotion
+code, so the dashboard keeps the dead ones. Customers and invoices are not
+deleted: find leftovers in the dashboard by the `e2e_stack` metadata (a
+customer has it; an invoice shows its customer). To list the live tagged
+subscriptions and the coupons without removing them:
 
 ```sh
 STRIPE_SECRET_KEY=$(security find-generic-password -s ntppool-e2e-stripe -a secret_key -w) \
   docker run --rm -e STRIPE_SECRET_KEY -v "$PWD/e2e/stack:/stack:ro" alpine:3.22 \
   sh /stack/stripe-sweep --dry-run --older-than 0d
 ```
+
+### The real-Stripe specs
+
+`tests/stripe-checkout.spec.ts` buys plans through Stripe Checkout (including
+a promotion code). The "real Stripe" block of `tests/vendor-invoice.spec.ts`
+invoices a vendor account: an external recipient with a discount, a double
+confirm, a refused Checkout after an invoice, a negotiated quantity, paying
+the first invoice and then approving the zone, a zero balance after a 100%
+discount, a draft finalized in Stripe, and a Dashboard edit of the
+billing email. They skip unless the stack started with `E2E_STRIPE=1`, and the
+specs that read the stub's fixed answers skip when it did.
+
+`e2e/stack/test` gives the Playwright container the e2e key
+(`STRIPE_SECRET_KEY`, read from the keychain like `up` does) and the stack id
+(`E2E_STACK_ID`) of a real-Stripe stack, never of a stub stack. `lib/stripe.ts`
+calls the sandbox with `fetch`, not Playwright's request fixture, so the key
+can't reach a trace. The tests wait for webhooks (stripe-gw reports a paid
+invoice or an edited customer to the API) by reloading the zone page or the
+vendor overview for up to 90 seconds; a wait that runs out says the webhook may not have arrived.
+Each test cancels its subscription when it ends.
 
 In CI the Stripe steps run on a manual pipeline with `E2E_STRIPE=1`, on the
 weekly cron, and on pushes to `main` that touch Stripe-related paths.
@@ -111,6 +151,10 @@ The stack sets these; an explicitly set variable wins over the defaults in
   server `stack/seed.sql` creates). The isolated server-management specs
   allocate their own addresses and don't accept an existing server or
   caller-selected IP.
+- `E2E_STRIPE` — `1` on a stack started with `E2E_STRIPE=1` (real stripe-gw,
+  Stripe sandbox); empty otherwise. `stack/test` sets it from the stack's mode.
+  `STRIPE_SECRET_KEY` and `E2E_STACK_ID` come with it, for the real-Stripe
+  specs.
 - `NTP_SKIP_STRIPE_CHECKOUT` — set to any value to skip
   `tests/stripe-checkout.spec.ts`. That spec buys a real subscription in the
   Stripe sandbox, so it needs outbound access to `checkout.stripe.com` and the

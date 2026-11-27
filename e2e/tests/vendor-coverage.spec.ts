@@ -1,22 +1,27 @@
-import type { Page } from "@playwright/test";
+import type { BrowserContext, Page } from "@playwright/test";
 import { installSession, loginAs, uniqueTestEmail } from "../lib/auth";
-import { expect, test, type Fixture } from "../lib/fixtures";
+import { expect, test, type Fixture, type StripeCustomerSeed } from "../lib/fixtures";
 import { resolveDefaultAccountToken } from "../lib/accounts";
+import { realStripe } from "../lib/stripe";
 import { bust, errorAlerts, expectCleanPage, expectNoErrorBleed } from "../lib/helpers";
 import {
   adminOpenZone,
   approveZone,
+  billingEmailLine,
   createAndSubmitPendingZone,
   createNewZone,
   currentPlanCard,
   expectSubmitRefused,
   expectSubmitted,
+  FIXTURE_BILLING_EMAIL,
   freshZoneData,
   getVendorZone,
   isVendorAdmin,
   loginAsVendorAdmin,
   rejectZone,
+  STUB_REFRESHED_EMAIL,
   SUBSCRIPTION_REQUIRED,
+  UPDATE_BILLING_DETAILS,
   UPGRADE_BUTTON,
   UPGRADE_MESSAGE,
   upgradeButtonName,
@@ -373,4 +378,104 @@ test("a vendor admin submits for a covered account, and the owner resubmits afte
   await expectCleanPage(page, bust(zonePath(idToken)));
   await plainSubmit(page, data.zoneName, /^Resubmit for production/);
   expect((await getVendorZone(fixture.sessionToken, idToken)).status).toBe("Pending");
+});
+
+// The billing contact on the vendor overview (billing.html). A fixture
+// customer is cus_e2e_<attempt> with a saved copy of the Stripe email;
+// stripe-stub.caddy answers a lookup of it with refreshed@example.com, and a
+// cus_e2e_down_ customer with a gateway error. The API only seeds a customer
+// together with a subscription row, so an account with a customer and no
+// subscription rows (the template shows the block for it too) can't be seeded.
+test.describe("billing contact", () => {
+  const seed = (stripeCustomer?: StripeCustomerSeed) => ({
+    subscription: { maxZones: 1, maxDevices: 10000, stripeCustomer },
+  });
+  // /manage/vendor sends an account with no zones to the new-zone form, so
+  // every test creates one first.
+  const signIn = async (page: Page, context: BrowserContext, fixture: Fixture) => {
+    await installSession(context, fixture.sessionToken);
+    await createNewZone(page, freshZoneData("bc"));
+  };
+  const BILLING_BUTTON = (page: Page) => page.getByRole("button", { name: UPDATE_BILLING_DETAILS });
+
+  test("billing member sees the billing email", async ({ page, context, fixtures }) => {
+    const fixture = await fixtures.create(seed({ billingEmail: FIXTURE_BILLING_EMAIL }));
+    await signIn(page, context, fixture);
+
+    await expectCleanPage(page, bust("/manage/vendor"));
+    await expect(billingEmailLine(page)).toHaveText(`Billing email: ${FIXTURE_BILLING_EMAIL}`);
+    await expect(
+      page.locator('form[action="/manage/vendor/billing"]').getByRole("button", { name: UPDATE_BILLING_DETAILS }),
+      "the button posts to the billing route",
+    ).toBeVisible();
+  });
+
+  test("a customer without a saved email shows the button and no email", async ({ page, context, fixtures }) => {
+    const fixture = await fixtures.create(seed({}));
+    await signIn(page, context, fixture);
+
+    await expectCleanPage(page, bust("/manage/vendor"));
+    await expect(BILLING_BUTTON(page)).toBeVisible();
+    await expect(billingEmailLine(page)).toHaveCount(0);
+  });
+
+  test("account without a Stripe customer shows no billing email", async ({ page, context, fixtures }) => {
+    const fixture = await fixtures.create(seed());
+    await signIn(page, context, fixture);
+
+    await expectCleanPage(page, bust("/manage/vendor"));
+    await currentPlanCard(page);
+    await expect(billingEmailLine(page)).toHaveCount(0);
+    await expect(BILLING_BUTTON(page)).toHaveCount(0);
+    await expect(page.locator('form[action="/manage/vendor/billing"]')).toHaveCount(0);
+  });
+
+  test("member without billing permission sees no billing block", async ({ page, context, browser, fixtures }) => {
+    const fixture = await fixtures.create(seed({ billingEmail: FIXTURE_BILLING_EMAIL }));
+    await signIn(page, context, fixture);
+    await expectCleanPage(page, bust("/manage/vendor"));
+    await expect(billingEmailLine(page), "the owner sees it").toHaveCount(1);
+
+    // Staff may view the account without managing its billing, so the API
+    // doesn't send the email, and billing_return=1 doesn't make the page
+    // ask the gateway: the refresh needs billing permission.
+    const support = await browser.newContext();
+    try {
+      await loginAs(support, uniqueTestEmail("vendor-billing-support"), { grantStaff: true });
+      const supportPage = await support.newPage();
+      for (const query of ["", "&billing_return=1"]) {
+        await expectCleanPage(supportPage, bust(`/manage/vendor?a=${fixture.accountToken}${query}`));
+        await currentPlanCard(supportPage);
+        await expect(billingEmailLine(supportPage)).toHaveCount(0);
+        await expect(BILLING_BUTTON(supportPage)).toHaveCount(0);
+        await expect(supportPage.locator("body")).not.toContainText(FIXTURE_BILLING_EMAIL);
+        await expect(supportPage.locator("body")).not.toContainText(STUB_REFRESHED_EMAIL);
+      }
+    } finally {
+      await support.close();
+    }
+  });
+
+  test("returning from the portal shows and saves the email Stripe has now", async ({ page, context, fixtures }) => {
+    test.skip(realStripe, "the fixture customer exists only in the stripe-gw stub, which answers with refreshed@example.com");
+    const fixture = await fixtures.create(seed({ billingEmail: FIXTURE_BILLING_EMAIL }));
+    await signIn(page, context, fixture);
+
+    await expectCleanPage(page, bust(`/manage/vendor?a=${fixture.accountToken}&billing_return=1`));
+    await expect(billingEmailLine(page)).toHaveText(`Billing email: ${STUB_REFRESHED_EMAIL}`);
+
+    // The refresh saved it: the next plain page load reads the new copy.
+    await expectCleanPage(page, bust(`/manage/vendor?a=${fixture.accountToken}`));
+    await expect(billingEmailLine(page)).toHaveText(`Billing email: ${STUB_REFRESHED_EMAIL}`);
+  });
+
+  test("a failing gateway on return keeps the saved email and the page", async ({ page, context, fixtures }) => {
+    const fixture = await fixtures.create(seed({ billingEmail: FIXTURE_BILLING_EMAIL, gatewayDown: true }));
+    await signIn(page, context, fixture);
+
+    await expectCleanPage(page, bust(`/manage/vendor?a=${fixture.accountToken}&billing_return=1`));
+    await expect(errorAlerts(page)).toHaveCount(0);
+    await expect(billingEmailLine(page)).toHaveText(`Billing email: ${FIXTURE_BILLING_EMAIL}`);
+    await expect(BILLING_BUTTON(page)).toBeVisible();
+  });
 });

@@ -170,6 +170,10 @@ Hashref with structure:
                 stripe_customer_id => ...,  # string - stripe_customer_id is the account's Stripe customer. Unset until the
  account's first checkout. Callers bill this customer for the account's
  subscription; deriving one of their own mints a duplicate.
+                stripe_billing_email => ...,  # string - stripe_billing_email is the Stripe customer's primary email, the account's
+ billing contact, as last saved from Stripe. Set only when the caller has
+ permissions.can_manage_billing (ValidateSession). Unset when the account
+ has no customer yet or the customer has no email.
                 subscription_summary => ...,  # hashref (SubscriptionSummary) - Subscription summary (computed from account_subscriptions)
             },  # hashref (AccountContext) - account is the user's default account (or auto-created account).
  Omitted if user has no accounts (meaning they have pending invitations).

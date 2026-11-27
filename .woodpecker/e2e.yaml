@@ -30,7 +30,7 @@ variables:
   # sha-xxxxxxx (main) or x.y.z (a release). The api and api-dev images
   # have no `api e2e` commands. e2e/stack/api-image holds just the image
   # name on one line (no comments).
-  - &api_image ${API_IMAGE:-harbor.ntppool.org/ntporg/api-e2e:sha-b4b8e01b}
+  - &api_image ${API_IMAGE:-harbor.ntppool.org/ntporg/api-e2e:0.14.0}
 
   # The stripe-gw image for real-Stripe runs, pinned the same way: also in
   # e2e/stack/stripe-gw-image, and check-api-pin compares the two.
@@ -54,7 +54,9 @@ variables:
       - docs/manage/tpl/vendor/**
       - docs/manage/tpl/vendor.html
       - e2e/tests/stripe-checkout.spec.ts
+      - e2e/tests/vendor-invoice.spec.ts
       - e2e/lib/subscriptions.ts
+      - e2e/lib/stripe.ts
       - e2e/lib/target.ts
       - e2e/stack/Caddyfile
       - e2e/stack/stripe-*
@@ -341,8 +343,12 @@ steps:
       E2E_TARGET: stack
       # For `api e2e subscription cancel` and `api e2e run finish`.
       stripe_gw_service: http://proxy
+      # The real-Stripe specs call the sandbox themselves (e2e/lib/stripe.ts);
+      # they ignore the key unless E2E_STRIPE is set below.
+      STRIPE_SECRET_KEY:
+        from_secret: stripe_secret_key
     commands:
-      - if [ -f stripe-shared/enabled ]; then export E2E_STRIPE=1; fi
+      - if [ -f stripe-shared/enabled ]; then export E2E_STRIPE=1 E2E_STACK_ID="$(cat stripe-shared/stack-id)"; fi
       - export NTP_API_CLI="$PWD/apibin/api"
       - export NODE_EXTRA_CA_CERTS="$PWD/caddydata/caddy/pki/authorities/local/root.crt"
       - ip=$(getent hosts proxy | awk '{print $1}')

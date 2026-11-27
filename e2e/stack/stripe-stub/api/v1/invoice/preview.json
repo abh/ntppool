@@ -1,0 +1,15 @@
+{
+  "price_id": "price_1K2Yr92ZWuSKvxWM558s0yM4",
+  "plan_name": "Production",
+  "interval_display": "year",
+  "tiered": true,
+  "quantity": 15000,
+  "currency": "usd",
+  "amount_due": 123400,
+  "amount_due_display": "$1,234.00",
+  "recurring_amount": 150000,
+  "recurring_amount_display": "$1,500.00",
+  "promotion_code_id": "promo_e2e_stub",
+  "discount_description": "20% off for 3 months",
+  "customer_email": "ap@example.com"
+}

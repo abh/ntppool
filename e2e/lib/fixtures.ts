@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { test as base, expect } from "@playwright/test";
 import { runApiCli } from "./apicli";
 import { runId } from "./run";
-import { boolField, idField, intField, record, stringField } from "./json";
+import { boolField, idField, intField, record, stringField, textOrEmpty, type JsonRecord } from "./json";
 
 export { expect };
 
@@ -61,6 +61,44 @@ export interface SubscriptionSeed {
   maxDevices: number;
   quantity?: number;
   tiered?: boolean;
+  /**
+   * Makes the subscription an invoiced one: a created agreement whose first
+   * invoice is in the given state. A negotiated agreement starts with no
+   * covered zones; a test adds them through "Add to agreement".
+   */
+  agreement?: AgreementSeed;
+  /**
+   * Links the fixture account to a fake Stripe customer, cus_e2e_<attemptId>,
+   * with the given saved billing email. The API only takes a customer
+   * together with a subscription. The stack's stripe-gw stub answers a
+   * lookup of the customer with refreshed@example.com, or with an error when
+   * gatewayDown is set, so the customer's ID is cus_e2e_down_<attemptId>.
+   */
+  stripeCustomer?: StripeCustomerSeed;
+}
+
+export interface StripeCustomerSeed {
+  /** The saved copy of the customer's email; omitted leaves it unset. */
+  billingEmail?: string;
+  gatewayDown?: boolean;
+}
+
+const AGREEMENT_TERMS = ["standard", "negotiated"] as const;
+const INVOICE_STATUSES = ["draft", "open", "paid", "void", "uncollectible"] as const;
+
+export interface AgreementSeed {
+  terms: (typeof AGREEMENT_TERMS)[number];
+  firstInvoiceStatus: (typeof INVOICE_STATUSES)[number];
+}
+
+export interface FixtureAgreement {
+  agreementId: string;
+  terms: AgreementSeed["terms"];
+  /** e2e_in_<attemptId>. */
+  firstInvoiceId: string;
+  /** Empty for a draft, which has no number yet. */
+  firstInvoiceNumber: string;
+  firstInvoiceStatus: AgreementSeed["firstInvoiceStatus"];
 }
 
 export interface FixtureSeed {
@@ -93,6 +131,12 @@ export interface FixtureSubscription {
   quantity: number | null;
   /** null when the seed left it unset. */
   tiered: boolean | null;
+  /** null unless the seed had an agreement. */
+  agreement: FixtureAgreement | null;
+  /** null unless the seed had a stripeCustomer. */
+  stripeCustomerId: string | null;
+  /** null unless the seed had a stripeCustomer with a billingEmail. */
+  stripeBillingEmail: string | null;
 }
 
 export interface Fixture {
@@ -178,7 +222,31 @@ function normalizeSubscription(seed: SubscriptionSeed | undefined): Subscription
   if (seed.quantity !== undefined && (!Number.isInteger(seed.quantity) || seed.quantity < 1)) {
     throw new Error("subscription seed quantity must be an integer of at least 1");
   }
-  return { maxZones: seed.maxZones, maxDevices: seed.maxDevices, quantity: seed.quantity, tiered: seed.tiered };
+  const agreement = seed.agreement;
+  if (agreement !== undefined) {
+    if (!(AGREEMENT_TERMS as readonly string[]).includes(agreement.terms)) {
+      throw new Error("subscription seed agreement has unsupported terms");
+    }
+    if (!(INVOICE_STATUSES as readonly string[]).includes(agreement.firstInvoiceStatus)) {
+      throw new Error("subscription seed agreement has unsupported firstInvoiceStatus");
+    }
+  }
+  const customer = seed.stripeCustomer;
+  if (customer !== undefined && customer.billingEmail !== undefined && customer.billingEmail.trim() === "") {
+    throw new Error("subscription seed stripeCustomer billingEmail must not be blank");
+  }
+  return {
+    maxZones: seed.maxZones,
+    maxDevices: seed.maxDevices,
+    quantity: seed.quantity,
+    tiered: seed.tiered,
+    agreement,
+    stripeCustomer: customer,
+  };
+}
+
+function fixtureCustomerId(attemptId: string, customer: StripeCustomerSeed): string {
+  return `cus_e2e_${customer.gatewayDown ? "down_" : ""}${attemptId}`;
 }
 
 // An older api-dev image omits zones, which is only acceptable when the seed
@@ -276,6 +344,52 @@ function parseSubscription(value: unknown, attemptId: string, want: Subscription
     maxDevices,
     quantity,
     tiered,
+    agreement: parseAgreement(item.agreement, attemptId, want.agreement),
+    ...parseStripeCustomer(item, attemptId, want.stripeCustomer),
+  };
+}
+
+function parseStripeCustomer(
+  item: JsonRecord,
+  attemptId: string,
+  want: StripeCustomerSeed | undefined,
+): Pick<FixtureSubscription, "stripeCustomerId" | "stripeBillingEmail"> {
+  const label = "fixture subscription";
+  // The API sends an empty string for what the seed left unset.
+  const id = textOrEmpty(item.stripe_customer_id, `${label} stripe_customer_id`);
+  const email = textOrEmpty(item.stripe_billing_email, `${label} stripe_billing_email`);
+  if (!want) {
+    if (id !== "" || email !== "") throw new Error(`${label} customer was returned but not requested`);
+    return { stripeCustomerId: null, stripeBillingEmail: null };
+  }
+  if (id !== fixtureCustomerId(attemptId, want)) throw new Error(`${label} stripe_customer_id did not match the attempt`);
+  if (email !== (want.billingEmail?.trim() ?? "")) throw new Error(`${label} stripe_billing_email mismatched`);
+  return { stripeCustomerId: id, stripeBillingEmail: email === "" ? null : email };
+}
+
+function parseAgreement(value: unknown, attemptId: string, want: AgreementSeed | undefined): FixtureAgreement | null {
+  const label = "fixture agreement";
+  if (!want) {
+    if (value !== undefined && value !== null) throw new Error(`${label} was returned but not requested`);
+    return null;
+  }
+  const item = record(value, label);
+  if (item.terms !== want.terms) throw new Error(`${label} terms mismatched`);
+  if (item.first_invoice_status !== want.firstInvoiceStatus) {
+    throw new Error(`${label} first_invoice_status mismatched`);
+  }
+  const firstInvoiceId = stringField(item.first_invoice_id, `${label} first_invoice_id`);
+  if (firstInvoiceId !== `e2e_in_${attemptId}`) throw new Error(`${label} first_invoice_id did not match the attempt`);
+  const firstInvoiceNumber = textOrEmpty(item.first_invoice_number, `${label} first_invoice_number`);
+  if ((firstInvoiceNumber === "") !== (want.firstInvoiceStatus === "draft")) {
+    throw new Error(`${label} first_invoice_number is set only for an invoice that is not a draft`);
+  }
+  return {
+    agreementId: idField(item.agreement_id, `${label} agreement_id`),
+    terms: want.terms,
+    firstInvoiceId,
+    firstInvoiceNumber,
+    firstInvoiceStatus: want.firstInvoiceStatus,
   };
 }
 
@@ -315,6 +429,18 @@ async function createFixture(attemptId: string, seed: FixtureSeed): Promise<Fixt
     if (subscription.quantity !== undefined) {
       seeded.quantity = subscription.quantity;
       seeded.tiered = subscription.tiered;
+    }
+    if (subscription.agreement) {
+      seeded.agreement = {
+        terms: subscription.agreement.terms,
+        first_invoice_status: subscription.agreement.firstInvoiceStatus,
+      };
+    }
+    if (subscription.stripeCustomer) {
+      seeded.stripe_customer_id = fixtureCustomerId(attemptId, subscription.stripeCustomer);
+      if (subscription.stripeCustomer.billingEmail !== undefined) {
+        seeded.stripe_billing_email = subscription.stripeCustomer.billingEmail;
+      }
     }
     request.subscription = seeded;
   }

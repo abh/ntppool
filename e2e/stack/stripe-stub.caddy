@@ -16,6 +16,27 @@ handle /api/v1/subscription/upgrade_session {
 	header Content-Type application/json
 	respond `{"message":"error id e2e-stub"}` 500
 }
+# The invoice preview is one fixed answer whatever the terms. The API turns it
+# into the preview page's numbers, so the amounts, discount text and
+# customer_email (which makes a billing email other than ap@example.com
+# a change to confirm) are the stub's. Invoice creation has no stub: a
+# subscription ID can't be unique per run, so it answers 502 below.
+# file_server answers a POST with 405, so the file is read into a respond.
+handle /api/v1/invoice/preview {
+	header Content-Type application/json
+	respond `{file./stripe-stub/api/v1/invoice/preview.json}` 200
+}
+# The e2e fixture customers (cus_e2e_, seeded with a subscription) don't exist
+# in Stripe either. A customer lookup answers with the customer's own ID, as
+# the real gateway does (the API refuses another ID), and an email the fixture
+# didn't save. cus_e2e_down_ customers get the gateway's failure instead.
+handle /api/v1/customer/cus_e2e_down_* {
+	respond `{"message":"error id e2e-stub"}` 500
+}
+handle /api/v1/customer/cus_e2e_* {
+	header Content-Type application/json
+	respond `{"id":"{http.request.uri.path.file}","email":"refreshed@example.com"}` 200
+}
 handle {
 	respond "stripe-gw stub: no stub for {path}" 502
 }

@@ -1,0 +1,127 @@
+[% USE Number.Format %]
+
+[% PROCESS tpl/vendor/_errors.html %]
+
+<div class="row">
+  <div class="col-md-8">
+
+    <h2>Invoice a subscription</h2>
+
+    <p>
+      Stripe emails the invoice to the billing contact and renews the
+      subscription with a new invoice each period. Account:
+      <b>[% account.name | html %]</b>
+      [% IF origin %]
+        &mdash; for the zone <b>[% origin.zone_name | html %]</b>
+      [% END %]
+    </p>
+
+    [% IF form_unavailable %]
+
+      <p><a href="[% combust.manage_url('/manage/vendor') | html %]">Back to vendor zones</a></p>
+
+    [% ELSE %]
+
+    <form method="post" action="/manage/vendor/invoice/preview" accept-charset="utf-8">
+      <input type="hidden" name="auth_token" value="[% combust.auth_token %]">
+      <input type="hidden" name="a" value="[% account.id_token | html %]">
+      <input type="hidden" name="origin_zone" value="[% f.origin_zone | html %]">
+
+      <fieldset class="mb-3">
+        <legend class="fs-6 fw-bold">Terms</legend>
+        <div class="form-check">
+          <input class="form-check-input" type="radio" name="terms" id="terms_standard" value="standard"
+            [% IF f.terms != 'negotiated' %]checked[% END %]>
+          <label class="form-check-label" for="terms_standard">
+            Standard: the published price, for the account's approved zones
+            [% IF origin %]and this zone[% END %]
+          </label>
+        </div>
+        <div class="form-check">
+          <input class="form-check-input" type="radio" name="terms" id="terms_negotiated" value="negotiated"
+            [% IF f.terms == 'negotiated' %]checked[% END %]>
+          <label class="form-check-label" for="terms_negotiated">
+            Negotiated: the zones and quantity agreed with the vendor
+          </label>
+        </div>
+      </fieldset>
+
+      <div class="mb-3">
+        <label class="form-label" for="price_id"><b>Plan</b></label>
+        <select class="form-select" name="price_id" id="price_id">
+          [% FOR product_group = product_group_list %]
+            [% FOR pr = products_by_group.$product_group %]
+              [% FOR plan = pr.Plans %]
+          <option value="[% plan.ID | html %]"[% IF f.price_id == plan.ID %] selected[% END %]>[% pr.Name | html %] ([% plan.period_text | html %])</option>
+              [% END %]
+            [% END %]
+          [% END %]
+        </select>
+      </div>
+
+      <div class="mb-3">
+        <label class="form-label" for="billing_email"><b>Billing email</b></label>
+        <input class="form-control" type="email" name="billing_email" id="billing_email"
+          value="[% f.billing_email | html %]" required>
+        <div class="form-text">
+          Stripe sends the invoices here. It doesn't give this address access to the account.
+        </div>
+      </div>
+
+      <div class="mb-3">
+        <label class="form-label" for="days_until_due"><b>Payment terms</b></label>
+        <select class="form-select" name="days_until_due" id="days_until_due">
+          [% FOR days = days_until_due %]
+          <option value="[% days %]"[% IF f.days_until_due == days %] selected[% END %]>[% IF days == 0 %]Due on receipt[% ELSE %][% days %] days[% END %]</option>
+          [% END %]
+        </select>
+      </div>
+
+      <div class="mb-3">
+        <label class="form-label" for="promotion_code"><b>Promotion code</b> (optional)</label>
+        <input class="form-control" type="text" name="promotion_code" id="promotion_code"
+          value="[% f.promotion_code | html %]" autocomplete="off">
+      </div>
+
+      <fieldset class="mb-3">
+        <legend class="fs-6 fw-bold">The first invoice</legend>
+        <div class="form-check">
+          <input class="form-check-input" type="radio" name="save_as_draft" id="save_as_draft_no" value="0"
+            [% UNLESS f.save_as_draft %]checked[% END %]>
+          <label class="form-check-label" for="save_as_draft_no">Send now</label>
+        </div>
+        <div class="form-check">
+          <input class="form-check-input" type="radio" name="save_as_draft" id="save_as_draft_yes" value="1"
+            [% IF f.save_as_draft %]checked[% END %]>
+          <label class="form-check-label" for="save_as_draft_yes">Save as draft for review in Stripe</label>
+        </div>
+      </fieldset>
+
+      <fieldset class="mb-3">
+        <legend class="fs-6 fw-bold">Negotiated terms only</legend>
+        <p class="form-text">The zones the agreement covers. Standard terms ignore these.</p>
+        [% FOR zone = zones %]
+        <div class="form-check">
+          <input class="form-check-input" type="checkbox" name="zone" id="zone_[% loop.index %]"
+            value="[% zone.id_token | html %]"[% IF zone.checked %] checked[% END %]>
+          <label class="form-check-label" for="zone_[% loop.index %]">
+            [% zone.zone_name | html %] ([% zone.device_count | format_number %] devices)
+          </label>
+        </div>
+        [% END %]
+        <div class="mt-2">
+          <label class="form-label" for="quantity">Quantity (devices)</label>
+          <input class="form-control" type="text" inputmode="numeric" name="quantity" id="quantity"
+            value="[% f.quantity | html %]" aria-describedby="quantity_help">
+          <div class="form-text" id="quantity_help">Leave blank for the zones' device total.</div>
+        </div>
+      </fieldset>
+
+      <input type="submit" class="btn btn-primary" value="Preview invoice">
+      <a class="btn btn-secondary" href="[% combust.manage_url('/manage/vendor') | html %]">Cancel</a>
+    </form>
+
+    [% END %]
+
+  </div>
+</div>

@@ -162,6 +162,21 @@ export async function currentPlanCard(page: Page): Promise<Locator> {
   return page.locator("div.col").filter({ has: page.locator(".product-details") });
 }
 
+/** billing.html's button to Stripe's billing portal. */
+export const UPDATE_BILLING_DETAILS = "Update billing details";
+
+/** The billing email line of billing.html; its text is "Billing email: <address>". */
+export function billingEmailLine(page: Page): Locator {
+  return page.locator(".billing-email");
+}
+
+/**
+ * The email a refresh shows for the stack's stripe-gw stub (stripe-stub.caddy)
+ * and the one a fixture saves first.
+ */
+export const STUB_REFRESHED_EMAIL = "refreshed@example.com";
+export const FIXTURE_BILLING_EMAIL = "ap@example.com";
+
 // Create + submit a zone as the owner so it lands in the Pending state, ready for
 // admin action. Returns the zone's id_token (parsed from the show-page URL).
 export async function createAndSubmitPendingZone(page: Page, data: NewZoneData, accountToken?: string): Promise<string> {
@@ -281,7 +296,9 @@ export async function expectSubmitRefused(
   expect(rpc.connectMessage, `SubmitVendorZone as ${who}: Connect message`).toBe(SUBSCRIPTION_REQUIRED);
 }
 
-const ADMIN_FORM = 'form[action="/manage/vendor/admin"]';
+/** The admin zone page's form (show.html) and its Approve button. */
+export const ADMIN_FORM = 'form[action="/manage/vendor/admin"]';
+export const APPROVE_BUTTON = 'input[name="status_change"][value="Approve"]';
 
 /**
  * Approve a Pending or Rejected zone on its admin page. `grant` sets the
@@ -294,7 +311,7 @@ export async function approveZone(page: Page, idToken: string, zoneName: string,
   await form.locator("#opensource_grant").setChecked(opts.grant);
   await Promise.all([
     page.waitForNavigation({ waitUntil: "load" }),
-    form.locator('input[name="status_change"][value="Approve"]').click(),
+    form.locator(APPROVE_BUTTON).click(),
   ]);
   await expectNoErrorBleed(page, page.url());
   await expect(errorAlerts(page), `approving ${zoneName} should not show an error`).toHaveCount(0);

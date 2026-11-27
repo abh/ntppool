@@ -11,14 +11,23 @@ use Exporter 'import';
 
 our @EXPORT_OK = qw(
     process_stripe_webhook
+    process_stripe_invoice
+    process_stripe_customer
     update_account_stripe_customer
+    refresh_stripe_billing_email
     get_stripe_customer_email
     get_account_subscription_status
     get_account_subscriptions
+    preview_invoiced_subscription
+    create_invoiced_subscription
+    add_agreement_zone
     SUBMIT_STATE_UNSPECIFIED
     SUBMIT_STATE_COVERED
     SUBMIT_STATE_NEEDS_SUBSCRIPTION
     SUBMIT_STATE_OVER_LIMIT
+    AGREEMENT_TERMS_UNSPECIFIED
+    AGREEMENT_TERMS_STANDARD
+    AGREEMENT_TERMS_NEGOTIATED
 );
 
 # Enum constants
@@ -28,6 +37,11 @@ use constant {
     SUBMIT_STATE_NEEDS_SUBSCRIPTION => 'SUBMIT_STATE_NEEDS_SUBSCRIPTION',
     SUBMIT_STATE_OVER_LIMIT => 'SUBMIT_STATE_OVER_LIMIT',
 };
+use constant {
+    AGREEMENT_TERMS_UNSPECIFIED => 'AGREEMENT_TERMS_UNSPECIFIED',
+    AGREEMENT_TERMS_STANDARD => 'AGREEMENT_TERMS_STANDARD',
+    AGREEMENT_TERMS_NEGOTIATED => 'AGREEMENT_TERMS_NEGOTIATED',
+};
 
 =head1 NAME
 
@@ -35,15 +49,48 @@ NP::CAPI::Subscription - ConnectRPC client for SubscriptionService
 
 =head1 SYNOPSIS
 
-    use NP::CAPI::Subscription qw(process_stripe_webhook update_account_stripe_customer get_stripe_customer_email get_account_subscription_status get_account_subscriptions);
+    use NP::CAPI::Subscription qw(process_stripe_webhook process_stripe_invoice process_stripe_customer update_account_stripe_customer refresh_stripe_billing_email get_stripe_customer_email get_account_subscription_status get_account_subscriptions preview_invoiced_subscription create_invoiced_subscription add_agreement_zone);
     # Call ProcessStripeWebhook RPC method
     my $result = process_stripe_webhook(
         $self->api_auth_params,      # Provides auth and context
         account => $account->{id_token},
     );
 
+    # ProcessStripeInvoice records the state of an invoice stripe-gw saw. Only
+the first invoice of an agreement is tracked: any other invoice ID gets
+matched = false and changes nothing, so a renewal never affects approval.
+A paid first invoice is never moved back to another status.
+Authorization: stripe-gw service key only.
+    my $result = process_stripe_invoice(
+        $self->api_auth_params,      # Provides auth and context
+        account => $account->{id_token},
+    );
+
+    # ProcessStripeCustomer records the primary email of a Stripe customer as
+the display copy on the account that owns the customer. email is the
+customer's current email, so an empty email means the customer has none
+and clears the copy. An unknown customer gets matched = false.
+Authorization: stripe-gw service key only.
+    my $result = process_stripe_customer(
+        $self->api_auth_params,      # Provides auth and context
+        account => $account->{id_token},
+    );
+
     # Call UpdateAccountStripeCustomer RPC method
     my $result = update_account_stripe_customer(
+        $self->api_auth_params,      # Provides auth and context
+        account => $account->{id_token},
+    );
+
+    # RefreshStripeBillingEmail reads the selected account's Stripe customer
+through stripe-gw and saves its primary email, for the website to call
+after the billing portal returns. It is the only call that makes a Stripe
+request on behalf of a page: ValidateSession reads the saved copy.
+Authorization: members and vendor_admin, on a writable account, as for
+UpdateAccountStripeCustomer. FAILED_PRECONDITION when the account has no
+Stripe customer. UNAVAILABLE when the billing gateway is not configured or
+does not answer.
+    my $result = refresh_stripe_billing_email(
         $self->api_auth_params,      # Provides auth and context
         account => $account->{id_token},
     );
@@ -68,6 +115,51 @@ user, when the account has no such member or several.
 
     # Call GetAccountSubscriptions RPC method
     my $result = get_account_subscriptions(
+        $self->api_auth_params,      # Provides auth and context
+        account => $account->{id_token},
+    );
+
+    # PreviewInvoicedSubscription asks Stripe what the first invoice of an
+agreed subscription for the selected account would be, after checking the
+terms against the account's zones. It stores nothing. Each preview gets a
+new request_id, which CreateInvoicedSubscription confirms.
+Authorization: vendor_admin only, on a writable account. FAILED_PRECONDITION
+when the account already has a live subscription or an invoice being
+created, or when Stripe refuses the terms (for example an unknown
+promotion code). UNAVAILABLE when the billing gateway is not configured or
+does not answer.
+    my $result = preview_invoiced_subscription(
+        $self->api_auth_params,      # Provides auth and context
+        account => $account->{id_token},
+    );
+
+    # CreateInvoicedSubscription confirms a preview: it creates the
+subscription in Stripe and has Stripe issue its first invoice, unless the
+price changed since the preview, in which case it returns fresh_preview
+and creates nothing. The same request_id again returns the same answer.
+An earlier attempt that never got its answer from Stripe is finished with
+its stored terms (resumed), whatever terms and request_id this call has.
+Authorization: vendor_admin only, on a writable account. FAILED_PRECONDITION
+when the account has a live subscription or another invoice being created,
+when the billing email change needs confirming, or when Stripe refuses
+(the agreement is then failed). ABORTED when another attempt is running.
+UNAVAILABLE when Stripe didn't answer; submitting again finishes the same
+invoice.
+    my $result = create_invoiced_subscription(
+        $self->api_auth_params,      # Provides auth and context
+        account => $account->{id_token},
+    );
+
+    # AddAgreementZone adds a zone of the selected account to the account's live
+negotiated agreement, so that the zone can be approved. It changes no
+price and makes no Stripe call: a change in commercial terms is a separate
+step. A zone can't be removed from an agreement. The response lists every
+zone the agreement covers.
+Authorization: vendor_admin only, on a writable account. PERMISSION_DENIED
+when the zone doesn't exist or belongs to another account (the same answer
+for both). FAILED_PRECONDITION when the account has no live negotiated
+agreement. ALREADY_EXISTS when the zone is in the agreement.
+    my $result = add_agreement_zone(
         $self->api_auth_params,      # Provides auth and context
         account => $account->{id_token},
     );
@@ -189,6 +281,9 @@ Hashref with structure:
                 stripe_dashboard_link => ...,  # string
             },  # hashref (AccountSubscription) - subscription is the row as saved, including live_subscription. Unset when
  success is false.
+            pending_first_invoice_id => ...,  # string - pending_first_invoice_id is set when the subscription's agreement has a
+ first invoice that is neither paid nor void. stripe-gw then retrieves that
+ invoice and reports it with ProcessStripeInvoice.
         },
         error        => undef,       # Error message (if any)
         trace_id     => "...",       # OpenTelemetry trace ID
@@ -213,6 +308,13 @@ The C<data> field contains:
 
 subscription is the row as saved, including live_subscription. Unset when
  success is false.
+
+
+=item * B<pending_first_invoice_id> (string)
+
+pending_first_invoice_id is set when the subscription's agreement has a
+ first invoice that is neither paid nor void. stripe-gw then retrieves that
+ invoice and reports it with ProcessStripeInvoice.
 
 
 =back
@@ -265,6 +367,163 @@ sub process_stripe_webhook {
 }
 
 
+=head2 process_stripe_invoice
+
+ProcessStripeInvoice records the state of an invoice stripe-gw saw. Only
+the first invoice of an agreement is tracked: any other invoice ID gets
+matched = false and changes nothing, so a renewal never affects approval.
+A paid first invoice is never moved back to another status.
+Authorization: stripe-gw service key only.
+
+B<Arguments:>
+
+    my $result = process_stripe_invoice(
+        $self->api_auth_params,      # Provides auth (user/session token) and context (X-Forwarded-For)
+        account => $account->{id_token},  # Optional: Account selection token
+        stripe_invoice_id => $value,       # string
+        stripe_subscription_id => $value,       # string
+        status => $value,       # string - status is draft, open, paid, void or uncollectible.
+        paid_at_unix => $value,       # int - paid_at_unix is when the invoice was paid. Only read for status paid.
+        number => $value,       # string - number, hosted_invoice_url and due_date_unix replace the stored values
+ when sent. A draft has none of them until it is finalized.
+        hosted_invoice_url => $value,       # string
+        due_date_unix => $value,       # int
+    );
+
+B<Returns:>
+
+Hashref with structure:
+
+    {
+        code         => 200,         # HTTP status code
+        status_line  => "200 OK",    # HTTP status text
+        connect_code => undef,       # ConnectRPC error code (or undef)
+        data         => {            # Response data
+            matched => ...,  # bool - matched is false when the invoice is not the first invoice of an
+ agreement.
+        },
+        error        => undef,       # Error message (if any)
+        trace_id     => "...",       # OpenTelemetry trace ID
+    }
+
+B<ConnectRPC Error Codes:>
+
+    unauthenticated, permission_denied, internal, invalid_argument, etc.
+
+B<Example:>
+
+    my $result = process_stripe_invoice(
+        $self->api_auth_params,           # Provides auth and context
+        account => $account->{id_token},  # Account from hashref
+    );
+
+    if ($result->{error}) {
+        warn "Error: $result->{error}";
+    } else {
+        my $data = $result->{data};
+        # Use response fields...
+    }
+
+=cut
+
+sub process_stripe_invoice {
+    my $validation_error = validate_key_value_args('process_stripe_invoice', @_);
+    return $validation_error if $validation_error;
+
+    my %args = @_;
+
+    # Extract request fields from args
+    my %request = ();
+    $request{'stripe_invoice_id'} = delete $args{'stripe_invoice_id'} if exists $args{'stripe_invoice_id'};
+    $request{'stripe_subscription_id'} = delete $args{'stripe_subscription_id'} if exists $args{'stripe_subscription_id'};
+    $request{'status'} = delete $args{'status'} if exists $args{'status'};
+    $request{'paid_at_unix'} = delete $args{'paid_at_unix'} if exists $args{'paid_at_unix'};
+    $request{'number'} = delete $args{'number'} if exists $args{'number'};
+    $request{'hosted_invoice_url'} = delete $args{'hosted_invoice_url'} if exists $args{'hosted_invoice_url'};
+    $request{'due_date_unix'} = delete $args{'due_date_unix'} if exists $args{'due_date_unix'};
+
+    return connect_rpc(
+        service     => 'ntppool.subscription.v1.SubscriptionService',
+        method      => 'ProcessStripeInvoice',
+        request     => \%request,
+        %args  # Pass through auth, account, context
+    );
+}
+
+
+=head2 process_stripe_customer
+
+ProcessStripeCustomer records the primary email of a Stripe customer as
+the display copy on the account that owns the customer. email is the
+customer's current email, so an empty email means the customer has none
+and clears the copy. An unknown customer gets matched = false.
+Authorization: stripe-gw service key only.
+
+B<Arguments:>
+
+    my $result = process_stripe_customer(
+        $self->api_auth_params,      # Provides auth (user/session token) and context (X-Forwarded-For)
+        account => $account->{id_token},  # Optional: Account selection token
+        stripe_customer_id => $value,       # string
+        email => $value,       # string - email is the customer's primary email as Stripe has it now. Empty when
+ the customer has none.
+    );
+
+B<Returns:>
+
+Hashref with structure:
+
+    {
+        code         => 200,         # HTTP status code
+        status_line  => "200 OK",    # HTTP status text
+        connect_code => undef,       # ConnectRPC error code (or undef)
+        data         => {            # Response data
+            matched => ...,  # bool - matched is false when no account owns the customer.
+        },
+        error        => undef,       # Error message (if any)
+        trace_id     => "...",       # OpenTelemetry trace ID
+    }
+
+B<ConnectRPC Error Codes:>
+
+    unauthenticated, permission_denied, internal, invalid_argument, etc.
+
+B<Example:>
+
+    my $result = process_stripe_customer(
+        $self->api_auth_params,           # Provides auth and context
+        account => $account->{id_token},  # Account from hashref
+    );
+
+    if ($result->{error}) {
+        warn "Error: $result->{error}";
+    } else {
+        my $data = $result->{data};
+        # Use response fields...
+    }
+
+=cut
+
+sub process_stripe_customer {
+    my $validation_error = validate_key_value_args('process_stripe_customer', @_);
+    return $validation_error if $validation_error;
+
+    my %args = @_;
+
+    # Extract request fields from args
+    my %request = ();
+    $request{'stripe_customer_id'} = delete $args{'stripe_customer_id'} if exists $args{'stripe_customer_id'};
+    $request{'email'} = delete $args{'email'} if exists $args{'email'};
+
+    return connect_rpc(
+        service     => 'ntppool.subscription.v1.SubscriptionService',
+        method      => 'ProcessStripeCustomer',
+        request     => \%request,
+        %args  # Pass through auth, account, context
+    );
+}
+
+
 =head2 update_account_stripe_customer
 
 Call UpdateAccountStripeCustomer RPC method
@@ -275,6 +534,8 @@ B<Arguments:>
         $self->api_auth_params,      # Provides auth (user/session token) and context (X-Forwarded-For)
         account => $account->{id_token},  # Optional: Account selection token
         stripe_customer_id => $value,       # string
+        billing_email => $value,       # string - billing_email is the new customer's email, from the customer stripe-gw
+ created. Unset leaves the saved copy as it is; an empty value is refused.
     );
 
 B<Returns:>
@@ -321,10 +582,83 @@ sub update_account_stripe_customer {
     # Extract request fields from args
     my %request = ();
     $request{'stripe_customer_id'} = delete $args{'stripe_customer_id'} if exists $args{'stripe_customer_id'};
+    $request{'billing_email'} = delete $args{'billing_email'} if exists $args{'billing_email'};
 
     return connect_rpc(
         service     => 'ntppool.subscription.v1.SubscriptionService',
         method      => 'UpdateAccountStripeCustomer',
+        request     => \%request,
+        %args  # Pass through auth, account, context
+    );
+}
+
+
+=head2 refresh_stripe_billing_email
+
+RefreshStripeBillingEmail reads the selected account's Stripe customer
+through stripe-gw and saves its primary email, for the website to call
+after the billing portal returns. It is the only call that makes a Stripe
+request on behalf of a page: ValidateSession reads the saved copy.
+Authorization: members and vendor_admin, on a writable account, as for
+UpdateAccountStripeCustomer. FAILED_PRECONDITION when the account has no
+Stripe customer. UNAVAILABLE when the billing gateway is not configured or
+does not answer.
+
+B<Arguments:>
+
+    my $result = refresh_stripe_billing_email(
+        $self->api_auth_params,      # Provides auth (user/session token) and context (X-Forwarded-For)
+        account => $account->{id_token},  # Optional: Account selection token
+    );
+
+B<Returns:>
+
+Hashref with structure:
+
+    {
+        code         => 200,         # HTTP status code
+        status_line  => "200 OK",    # HTTP status text
+        connect_code => undef,       # ConnectRPC error code (or undef)
+        data         => {            # Response data
+            stripe_billing_email => ...,  # string - stripe_billing_email is the account's billing email after the refresh.
+ Unset when the customer has no email.
+        },
+        error        => undef,       # Error message (if any)
+        trace_id     => "...",       # OpenTelemetry trace ID
+    }
+
+B<ConnectRPC Error Codes:>
+
+    unauthenticated, permission_denied, internal, invalid_argument, etc.
+
+B<Example:>
+
+    my $result = refresh_stripe_billing_email(
+        $self->api_auth_params,           # Provides auth and context
+        account => $account->{id_token},  # Account from hashref
+    );
+
+    if ($result->{error}) {
+        warn "Error: $result->{error}";
+    } else {
+        my $data = $result->{data};
+        # Use response fields...
+    }
+
+=cut
+
+sub refresh_stripe_billing_email {
+    my $validation_error = validate_key_value_args('refresh_stripe_billing_email', @_);
+    return $validation_error if $validation_error;
+
+    my %args = @_;
+
+    # Extract request fields from args
+    my %request = ();
+
+    return connect_rpc(
+        service     => 'ntppool.subscription.v1.SubscriptionService',
+        method      => 'RefreshStripeBillingEmail',
         request     => \%request,
         %args  # Pass through auth, account, context
     );
@@ -624,6 +958,338 @@ sub get_account_subscriptions {
     return connect_rpc(
         service     => 'ntppool.subscription.v1.SubscriptionService',
         method      => 'GetAccountSubscriptions',
+        request     => \%request,
+        %args  # Pass through auth, account, context
+    );
+}
+
+
+=head2 preview_invoiced_subscription
+
+PreviewInvoicedSubscription asks Stripe what the first invoice of an
+agreed subscription for the selected account would be, after checking the
+terms against the account's zones. It stores nothing. Each preview gets a
+new request_id, which CreateInvoicedSubscription confirms.
+Authorization: vendor_admin only, on a writable account. FAILED_PRECONDITION
+when the account already has a live subscription or an invoice being
+created, or when Stripe refuses the terms (for example an unknown
+promotion code). UNAVAILABLE when the billing gateway is not configured or
+does not answer.
+
+B<Arguments:>
+
+    my $result = preview_invoiced_subscription(
+        $self->api_auth_params,      # Provides auth (user/session token) and context (X-Forwarded-For)
+        account => $account->{id_token},  # Optional: Account selection token
+        terms => $value,       # hashref (InvoiceTerms)
+    );
+
+B<Returns:>
+
+Hashref with structure:
+
+    {
+        code         => 200,         # HTTP status code
+        status_line  => "200 OK",    # HTTP status text
+        connect_code => undef,       # ConnectRPC error code (or undef)
+        data         => {            # Response data
+            preview => {
+                request_id => ...,  # string
+                terms => ...,  # hashref (InvoiceTerms)
+                plan_name => ...,  # string
+                interval_display => ...,  # string
+                quantity => ...,  # int
+                currency => ...,  # string
+                amount_due => ...,  # int
+                amount_due_display => ...,  # string
+                recurring_amount => ...,  # int
+                recurring_amount_display => ...,  # string
+                discount_description => ...,  # string
+                zones => ...,  # arrayref[hashref (AgreementZone)]
+                zones_device_total => ...,  # int
+                current_billing_email => ...,  # string
+                billing_email_changes => ...,  # bool
+                payment_terms_display => ...,  # string
+            },  # hashref (InvoicePreview)
+        },
+        error        => undef,       # Error message (if any)
+        trace_id     => "...",       # OpenTelemetry trace ID
+    }
+
+B<Response Data Structure:>
+
+The C<data> field contains:
+
+=over 4
+
+=item * B<preview> (hashref (InvoicePreview))
+
+
+=back
+
+B<ConnectRPC Error Codes:>
+
+    unauthenticated, permission_denied, internal, invalid_argument, etc.
+
+B<Example:>
+
+    my $result = preview_invoiced_subscription(
+        $self->api_auth_params,           # Provides auth and context
+        account => $account->{id_token},  # Account from hashref
+    );
+
+    if ($result->{error}) {
+        warn "Error: $result->{error}";
+    } else {
+        my $data = $result->{data};
+        # Use response fields...
+    }
+
+=cut
+
+sub preview_invoiced_subscription {
+    my $validation_error = validate_key_value_args('preview_invoiced_subscription', @_);
+    return $validation_error if $validation_error;
+
+    my %args = @_;
+
+    # Extract request fields from args
+    my %request = ();
+    $request{'terms'} = delete $args{'terms'} if exists $args{'terms'};
+
+    return connect_rpc(
+        service     => 'ntppool.subscription.v1.SubscriptionService',
+        method      => 'PreviewInvoicedSubscription',
+        request     => \%request,
+        %args  # Pass through auth, account, context
+    );
+}
+
+
+=head2 create_invoiced_subscription
+
+CreateInvoicedSubscription confirms a preview: it creates the
+subscription in Stripe and has Stripe issue its first invoice, unless the
+price changed since the preview, in which case it returns fresh_preview
+and creates nothing. The same request_id again returns the same answer.
+An earlier attempt that never got its answer from Stripe is finished with
+its stored terms (resumed), whatever terms and request_id this call has.
+Authorization: vendor_admin only, on a writable account. FAILED_PRECONDITION
+when the account has a live subscription or another invoice being created,
+when the billing email change needs confirming, or when Stripe refuses
+(the agreement is then failed). ABORTED when another attempt is running.
+UNAVAILABLE when Stripe didn't answer; submitting again finishes the same
+invoice.
+
+B<Arguments:>
+
+    my $result = create_invoiced_subscription(
+        $self->api_auth_params,      # Provides auth (user/session token) and context (X-Forwarded-For)
+        account => $account->{id_token},  # Optional: Account selection token
+        request_id => $value,       # string
+        terms => $value,       # hashref (InvoiceTerms)
+        reviewed_amount_due => $value,       # int
+        reviewed_recurring_amount => $value,       # int
+        reviewed_currency => $value,       # string
+        confirm_billing_email_change => $value,       # bool
+    );
+
+B<Returns:>
+
+Hashref with structure:
+
+    {
+        code         => 200,         # HTTP status code
+        status_line  => "200 OK",    # HTTP status text
+        connect_code => undef,       # ConnectRPC error code (or undef)
+        data         => {            # Response data
+            created => ...,  # bool
+            subscription => {
+                request_id => ...,  # string
+                stripe_subscription_id => ...,  # string
+                first_invoice_number => ...,  # string
+                first_invoice_status => ...,  # string
+                first_invoice_url => ...,  # string
+                amount_due_display => ...,  # string
+                billing_email => ...,  # string
+                stripe_dashboard_link => ...,  # string
+                first_invoice_dashboard_link => ...,  # string
+            },  # hashref (InvoicedSubscription)
+            fresh_preview => {
+                request_id => ...,  # string
+                terms => ...,  # hashref (InvoiceTerms)
+                plan_name => ...,  # string
+                interval_display => ...,  # string
+                quantity => ...,  # int
+                currency => ...,  # string
+                amount_due => ...,  # int
+                amount_due_display => ...,  # string
+                recurring_amount => ...,  # int
+                recurring_amount_display => ...,  # string
+                discount_description => ...,  # string
+                zones => ...,  # arrayref[hashref (AgreementZone)]
+                zones_device_total => ...,  # int
+                current_billing_email => ...,  # string
+                billing_email_changes => ...,  # bool
+                payment_terms_display => ...,  # string
+            },  # hashref (InvoicePreview)
+            resumed => ...,  # bool
+        },
+        error        => undef,       # Error message (if any)
+        trace_id     => "...",       # OpenTelemetry trace ID
+    }
+
+B<Response Data Structure:>
+
+The C<data> field contains:
+
+=over 4
+
+=item * B<created> (bool)
+
+
+=item * B<subscription> (hashref (InvoicedSubscription))
+
+
+=item * B<fresh_preview> (hashref (InvoicePreview))
+
+
+=item * B<resumed> (bool)
+
+
+=back
+
+B<ConnectRPC Error Codes:>
+
+    unauthenticated, permission_denied, internal, invalid_argument, etc.
+
+B<Example:>
+
+    my $result = create_invoiced_subscription(
+        $self->api_auth_params,           # Provides auth and context
+        account => $account->{id_token},  # Account from hashref
+    );
+
+    if ($result->{error}) {
+        warn "Error: $result->{error}";
+    } else {
+        my $data = $result->{data};
+        # Use response fields...
+    }
+
+=cut
+
+sub create_invoiced_subscription {
+    my $validation_error = validate_key_value_args('create_invoiced_subscription', @_);
+    return $validation_error if $validation_error;
+
+    my %args = @_;
+
+    # Extract request fields from args
+    my %request = ();
+    $request{'request_id'} = delete $args{'request_id'} if exists $args{'request_id'};
+    $request{'terms'} = delete $args{'terms'} if exists $args{'terms'};
+    $request{'reviewed_amount_due'} = delete $args{'reviewed_amount_due'} if exists $args{'reviewed_amount_due'};
+    $request{'reviewed_recurring_amount'} = delete $args{'reviewed_recurring_amount'} if exists $args{'reviewed_recurring_amount'};
+    $request{'reviewed_currency'} = delete $args{'reviewed_currency'} if exists $args{'reviewed_currency'};
+    $request{'confirm_billing_email_change'} = delete $args{'confirm_billing_email_change'} if exists $args{'confirm_billing_email_change'};
+
+    return connect_rpc(
+        service     => 'ntppool.subscription.v1.SubscriptionService',
+        method      => 'CreateInvoicedSubscription',
+        request     => \%request,
+        %args  # Pass through auth, account, context
+    );
+}
+
+
+=head2 add_agreement_zone
+
+AddAgreementZone adds a zone of the selected account to the account's live
+negotiated agreement, so that the zone can be approved. It changes no
+price and makes no Stripe call: a change in commercial terms is a separate
+step. A zone can't be removed from an agreement. The response lists every
+zone the agreement covers.
+Authorization: vendor_admin only, on a writable account. PERMISSION_DENIED
+when the zone doesn't exist or belongs to another account (the same answer
+for both). FAILED_PRECONDITION when the account has no live negotiated
+agreement. ALREADY_EXISTS when the zone is in the agreement.
+
+B<Arguments:>
+
+    my $result = add_agreement_zone(
+        $self->api_auth_params,      # Provides auth (user/session token) and context (X-Forwarded-For)
+        account => $account->{id_token},  # Optional: Account selection token
+        vendor_zone_token => $value,       # string
+    );
+
+B<Returns:>
+
+Hashref with structure:
+
+    {
+        code         => 200,         # HTTP status code
+        status_line  => "200 OK",    # HTTP status text
+        connect_code => undef,       # ConnectRPC error code (or undef)
+        data         => {            # Response data
+            zones => [
+            {
+                id_token => ...,  # string
+                zone_name => ...,  # string
+                status => ...,  # string
+                device_count => ...,  # int
+            },
+            # ... more items
+        ],  # arrayref[hashref (AgreementZone)]
+        },
+        error        => undef,       # Error message (if any)
+        trace_id     => "...",       # OpenTelemetry trace ID
+    }
+
+B<Response Data Structure:>
+
+The C<data> field contains:
+
+=over 4
+
+=item * B<zones> (arrayref[hashref (AgreementZone)])
+
+
+=back
+
+B<ConnectRPC Error Codes:>
+
+    unauthenticated, permission_denied, internal, invalid_argument, etc.
+
+B<Example:>
+
+    my $result = add_agreement_zone(
+        $self->api_auth_params,           # Provides auth and context
+        account => $account->{id_token},  # Account from hashref
+    );
+
+    if ($result->{error}) {
+        warn "Error: $result->{error}";
+    } else {
+        my $data = $result->{data};
+        # Use response fields...
+    }
+
+=cut
+
+sub add_agreement_zone {
+    my $validation_error = validate_key_value_args('add_agreement_zone', @_);
+    return $validation_error if $validation_error;
+
+    my %args = @_;
+
+    # Extract request fields from args
+    my %request = ();
+    $request{'vendor_zone_token'} = delete $args{'vendor_zone_token'} if exists $args{'vendor_zone_token'};
+
+    return connect_rpc(
+        service     => 'ntppool.subscription.v1.SubscriptionService',
+        method      => 'AddAgreementZone',
         request     => \%request,
         %args  # Pass through auth, account, context
     );

@@ -1,0 +1,92 @@
+[% USE Number.Format %]
+
+[% PROCESS tpl/vendor/_errors.html %]
+
+<div class="row">
+  <div class="col-md-8">
+
+    <h2>Review the invoice</h2>
+
+    [% IF notice %]
+    <div class="alert alert-warning" role="alert">[% notice | html %]</div>
+    [% END %]
+
+    <dl class="row">
+      <dt class="col-sm-4">Account</dt>
+      <dd class="col-sm-8">[% account.name | html %]</dd>
+
+      <dt class="col-sm-4">Plan</dt>
+      <dd class="col-sm-8">[% preview.plan_name | html %]</dd>
+
+      <dt class="col-sm-4">Quantity</dt>
+      <dd class="col-sm-8">[% preview.quantity | format_number %] devices</dd>
+
+      <dt class="col-sm-4">First invoice</dt>
+      <dd class="col-sm-8">[% preview.amount_due_display | html %]</dd>
+
+      <dt class="col-sm-4">Then</dt>
+      <dd class="col-sm-8">[% preview.recurring_amount_display | html %] per [% preview.interval_display | html %]</dd>
+
+      [% IF preview.discount_description %]
+      <dt class="col-sm-4">Discount</dt>
+      <dd class="col-sm-8">[% preview.discount_description | html %]</dd>
+      [% END %]
+
+      <dt class="col-sm-4">Zones</dt>
+      <dd class="col-sm-8">
+        <ul class="list-unstyled mb-0">
+          [% FOR zone = preview.zones %]
+          <li>[% zone.zone_name | html %] ([% zone.device_count | format_number %] devices)</li>
+          [% END %]
+        </ul>
+        [% preview.zones_device_total | format_number %] devices in these zones
+      </dd>
+
+      <dt class="col-sm-4">Billing email</dt>
+      <dd class="col-sm-8">[% f.billing_email | html %]</dd>
+
+      <dt class="col-sm-4">Payment terms</dt>
+      <dd class="col-sm-8">[% preview.payment_terms_display | html %]</dd>
+
+      <dt class="col-sm-4">Delivery</dt>
+      <dd class="col-sm-8">[% IF f.save_as_draft %]Saved as a draft for review in Stripe[% ELSE %]Sent now[% END %]</dd>
+    </dl>
+
+    <form method="post" action="/manage/vendor/invoice/create" accept-charset="utf-8">
+      <input type="hidden" name="auth_token" value="[% combust.auth_token %]">
+      <input type="hidden" name="a" value="[% account.id_token | html %]">
+      <input type="hidden" name="origin_zone" value="[% f.origin_zone | html %]">
+      <input type="hidden" name="terms" value="[% f.terms | html %]">
+      <input type="hidden" name="price_id" value="[% f.price_id | html %]">
+      <input type="hidden" name="billing_email" value="[% f.billing_email | html %]">
+      <input type="hidden" name="days_until_due" value="[% f.days_until_due | html %]">
+      <input type="hidden" name="promotion_code" value="[% f.promotion_code | html %]">
+      <input type="hidden" name="save_as_draft" value="[% f.save_as_draft %]">
+      [% IF f.terms == 'negotiated' %]
+        <input type="hidden" name="quantity" value="[% f.quantity | html %]">
+        [% FOR token = f.zones %]
+        <input type="hidden" name="zone" value="[% token | html %]">
+        [% END %]
+      [% END %]
+      <input type="hidden" name="request_id" value="[% preview.request_id | html %]">
+      <input type="hidden" name="reviewed_amount_due" value="[% preview.amount_due | html %]">
+      <input type="hidden" name="reviewed_recurring_amount" value="[% preview.recurring_amount | html %]">
+      <input type="hidden" name="reviewed_currency" value="[% preview.currency | html %]">
+      <input type="hidden" name="preview_json" value="[% preview_json | html %]">
+
+      [% IF preview.billing_email_changes %]
+      <div class="form-check mb-3">
+        <input class="form-check-input" type="checkbox" name="confirm_billing_email_change" id="confirm_billing_email_change" value="1" required>
+        <label class="form-check-label" for="confirm_billing_email_change">
+          Stripe sends this account's invoices to [% preview.current_billing_email | html %]. Change it to [% f.billing_email | html %].
+        </label>
+      </div>
+      [% END %]
+
+      <input type="submit" class="btn btn-primary"
+        value="[% IF f.save_as_draft %]Save draft in Stripe[% ELSE %]Send invoice[% END %]">
+      <a class="btn btn-secondary" href="[% combust.manage_url('/manage/vendor/invoice', id => f.origin_zone) | html %]">Change the terms</a>
+    </form>
+
+  </div>
+</div>

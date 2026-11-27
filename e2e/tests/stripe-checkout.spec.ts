@@ -21,6 +21,7 @@ import {
   getAccountSubscriptions,
   waitForSubscriptionStatus,
 } from "../lib/subscriptions";
+import { createPromotion, getSubscription, TWENTY_PERCENT_FOR_THREE_MONTHS } from "../lib/stripe";
 
 // A real Stripe Checkout, against the sandbox stripe-gw is configured for.
 // Unlike every other spec this one talks to checkout.stripe.com, so it needs
@@ -39,6 +40,11 @@ type CheckoutFields = {
   billingName: Locator;
   postalCode: Locator;
   submit: Locator;
+  /** The promotion code field; its label is only a placeholder. */
+  promotionCodeInput: Locator;
+  promotionCodeApply: Locator;
+  /** Where the page shows the applied code or its discount. */
+  appliedPromotion: (code: string) => Locator;
 };
 
 /**
@@ -80,6 +86,7 @@ async function checkoutFields(page: Page): Promise<CheckoutFields> {
       billingName: page.locator("#billingName"),
       postalCode: page.locator("#billingPostalCode"),
       submit: page.locator(".SubmitButton"),
+      ...promotionCodeFields(page),
     };
   }
   return {
@@ -89,6 +96,23 @@ async function checkoutFields(page: Page): Promise<CheckoutFields> {
     billingName: form.getByRole("textbox", { name: "Name on card" }),
     postalCode: form.getByRole("textbox", { name: /ZIP|Postal/i }),
     submit: form.getByRole("button", { name: "Subscribe", exact: true }),
+    ...promotionCodeFields(page),
+  };
+}
+
+/**
+ * The promotion code controls, in whichever layout `where` is. stripe-gw sets
+ * allow_promotion_codes on every Checkout session, so every layout offers the
+ * field. The input is on the main page (Checkout's order summary), not in the
+ * card form's iframe, so these are looked up on the page. Its Apply button is
+ * aria-hidden until a code is typed, so it is found by its test id.
+ */
+function promotionCodeFields(where: Page) {
+  return {
+    promotionCodeInput: where.locator("#promotionCode"),
+    promotionCodeApply: where.locator('[data-testid="promotion-code-apply-button"]'),
+    appliedPromotion: (code: string) =>
+      where.getByText(new RegExp(`${code}|20% off`, "i")).first(),
   };
 }
 
@@ -331,6 +355,40 @@ test.describe("Stripe checkout", () => {
       expect(await nowLive.text()).toContain("This account already has a live subscription.");
     } finally {
       expect(await cancelSubscription(subscription.stripeSubscriptionId)).toBe("canceled");
+    }
+  });
+
+  test("checkout accepts a promotion code", async ({ page, context }) => {
+    test.setTimeout(240_000);
+
+    const { sessionToken } = await loginAs(context, uniqueTestEmail("stripe-promo"));
+    const promotion = await createPromotion(TWENTY_PERCENT_FOR_THREE_MONTHS);
+
+    const zone = freshZoneData("sp"); // 5,000 devices
+    const { idToken, accountToken } = zoneUrlParams(await createNewZone(page, zone));
+    await expectCleanPage(page, bust(zonePath(idToken)));
+    const product = page.locator("div.col").filter({ hasText: "Prototyping & Development" });
+    await expect(product, "the sandbox sells a plan for 5,000 devices").toBeVisible();
+    const buy = product.locator('form[action*="create_session"] input[type="submit"]').first();
+    await Promise.all([page.waitForURL(/checkout\.stripe\.com/), buy.click()]);
+
+    // The page offers the promotion code field, and takes the sandbox's code.
+    const f = await checkoutFields(page);
+    await expect(f.promotionCodeInput, "Checkout offers a promotion code").toBeVisible();
+    await f.promotionCodeInput.fill(promotion.code);
+    await f.promotionCodeApply.click();
+    await expect(f.appliedPromotion(promotion.code), "Checkout shows the applied code").toBeVisible();
+
+    await payWithTestCard(page);
+    await expectSubmitted(page, zone.zoneName);
+
+    const subs = await getAccountSubscriptions(sessionToken, accountToken);
+    expect(subs, "one subscription on the account").toHaveLength(1);
+    try {
+      const sub = await getSubscription(subs[0].stripeSubscriptionId);
+      expect(sub.discountPromotionCodes, "the subscription carries the code's discount").toEqual([promotion.id]);
+    } finally {
+      expect(await cancelSubscription(subs[0].stripeSubscriptionId)).toBe("canceled");
     }
   });
 

@@ -1,12 +1,16 @@
 #!/bin/sh
-# Cancels the Stripe test-mode subscriptions e2e stacks left behind.
+# Cancels the Stripe test-mode subscriptions e2e stacks left behind, and
+# deletes the coupons their specs created (a deleted coupon ends its
+# promotion codes; Stripe can't delete those).
 #
 #   stripe-sweep --stack <id>        one stack: its database's customers,
-#                                    plus metadata e2e_stack=<id>
-#   stripe-sweep --older-than <N>d   every e2e_stack-tagged subscription
-#                                    created more than N days ago
+#                                    plus metadata e2e_stack=<id>; the
+#                                    coupons with that metadata
+#   stripe-sweep --older-than <N>d   every e2e_stack-tagged subscription and
+#                                    coupon created more than N days ago
 #
-# --dry-run (first) lists the live subscriptions instead of cancelling them.
+# --dry-run (first) lists the live subscriptions and the coupons instead of
+# cancelling and deleting them.
 #
 # Runs in alpine: the compose service stripe-sweep (e2e/stack/down) and the
 # CI sweep steps. Environment: STRIPE_SECRET_KEY; DATABASE_URI (--stack).
@@ -96,8 +100,29 @@ customer_subscriptions() {
     done
 }
 
+# coupons_by_metadata: the ids of the coupons whose e2e_stack metadata is
+# set; with --stack, equal to the stack id; with --older-than, created before
+# the cutoff. Stripe has no coupon search, so this lists them all.
+coupons_by_metadata() {
+    after=""
+    while :; do
+        res=$(stripe_api GET /coupons -G -d limit=100 ${after:+-d "starting_after=$after"}) || return 1
+        case $mode in
+        --stack)
+            printf '%s\n' "$res" | jq -r --arg stack "$arg" '.data[] | select(.metadata.e2e_stack == $stack) | .id'
+            ;;
+        --older-than)
+            printf '%s\n' "$res" | jq -r --argjson cutoff "$cutoff" '.data[] | select((.metadata.e2e_stack // "") != "" and .created < $cutoff) | .id'
+            ;;
+        esac
+        [ "$(printf '%s\n' "$res" | jq -r .has_more)" = true ] || break
+        after=$(printf '%s\n' "$res" | jq -r '.data[-1].id')
+    done
+}
+
 incomplete=""
 : >"$work/ids"
+: >"$work/coupons"
 case $mode in
 --stack)
     if customers=$(psql "${DATABASE_URI:?DATABASE_URI is not set}" -X -A -t -v ON_ERROR_STOP=1 -c \
@@ -126,13 +151,23 @@ case $mode in
     ;;
 esac
 
+if ! coupons_by_metadata >"$work/coupons"; then
+    echo "listing the coupons failed" >&2
+    incomplete=1
+fi
+
 if [ -n "$dry_run" ]; then
     live_count=0
     for id in $(sort -u "$work/ids"); do
         echo "live $id"
         live_count=$((live_count + 1))
     done
-    echo "stripe-sweep --dry-run $mode $arg: live $live_count"
+    coupon_count=0
+    for id in $(sort -u "$work/coupons"); do
+        echo "coupon $id"
+        coupon_count=$((coupon_count + 1))
+    done
+    echo "stripe-sweep --dry-run $mode $arg: live $live_count, coupons $coupon_count"
     [ -z "$incomplete" ] || exit 1
     exit 0
 fi
@@ -156,7 +191,18 @@ for id in $(sort -u "$work/ids"); do
     esac
 done
 
-echo "stripe-sweep $mode $arg: cancelled $cancelled, failed $failed"
+deleted=0
+for id in $(sort -u "$work/coupons"); do
+    if stripe_api DELETE "/coupons/$id" >/dev/null; then
+        echo "deleted coupon $id"
+        deleted=$((deleted + 1))
+    else
+        echo "could not delete coupon $id" >&2
+        failed=$((failed + 1))
+    fi
+done
+
+echo "stripe-sweep $mode $arg: cancelled $cancelled, deleted $deleted coupons, failed $failed"
 if [ "$failed" -gt 0 ] || [ -n "$incomplete" ]; then
     exit 1
 fi
