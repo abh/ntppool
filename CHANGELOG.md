@@ -4,6 +4,50 @@ All notable changes to the NTP Pool Project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
+## prod-2026.11.3
+
+### 🌐 User Interface & Experience
+
+- The "Client distribution" text on the server page explains which DNS
+  answers each zone counts, with an example from one of the server's own
+  zones
+- Fix: "New account" opens the new account with its settings form ready
+  to edit, instead of a disabled form with the sidebar still on the
+  previous account
+
+### 🖥️ Monitor Management
+
+- Monitor cards are more compact: the name, badges, addresses, client
+  version and tests per minute fit in a few lines. A status that differs
+  between IPv4 and IPv6 is shown next to the address, and the detail page
+  shows the client version split into version, commit and build time
+- Fix: a monitor with no tests in the last hour still shows its 24 hour
+  tests per minute
+
+### 🛒 Vendors
+
+- A new zone "Settings" tab lets you choose whether the zone uses one DNS
+  name or one name plus the numbered names (0-3)
+- Links in older emails that use a numeric zone id open the zone's page
+
+### 🧙🏼‍♀️ Admin features
+
+- Monitor admins can set the fleet OTLP log level and the IPv4 and IPv6
+  base checks, and override the log level for a single monitor
+- The monitor admin list is a table per account with addresses, client,
+  status and tests per minute for the last hour and day. A monitor whose
+  build differs from the most common build of its version is flagged
+- The audit log names what each entry is about: the server, the vendor
+  zone or the monitor, with links. Vendor and monitor admins see a zone's
+  or monitor's history on its page, and every staff role sees the logs on
+  the servers, account and team pages, limited to the entries their roles
+  allow
+- Staff see an account's servers, monitors and vendor zones counted by
+  state on the account page
+- Support staff can let an account add servers without verifying them
+- Fix: zone pages opened from the vendor admin list load in the zone's
+  own account, so the sidebar, billing and forms are for that account
+
 ## prod-2026.11.2
 
 ### 🌐 User Interface & Experience
