@@ -11,7 +11,7 @@ INSERT INTO system_settings (key, value, created_on) VALUES
     ('monitor_server_verification_months', '18', now()),
     ('monitor_global_max', '0', now()),
     ('dns_settings', '{"ttl": 30}', now()),
-    ('monitors', '{"interval_all": "30s", "interval_active": "5m", "interval_testing": "40m"}', now()),
+    ('monitors', '{"interval_all": "30s", "interval_active": "5m", "interval_testing": "40m", "interval_candidate": "4h", "candidate_pool": 30, "trial_every": "12h", "candidate_window": "72h", "new_monitor_servers": 100}', now()),
     ('scorer', '{}', now()),
     ('vendors', '1', now())
 ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value;

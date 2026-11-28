@@ -30,11 +30,11 @@ variables:
   # sha-xxxxxxx (main) or x.y.z (a release). The api and api-dev images
   # have no `api e2e` commands. e2e/stack/api-image holds just the image
   # name on one line (no comments).
-  - &api_image ${API_IMAGE:-harbor.ntppool.org/ntporg/api-e2e:0.14.0}
+  - &api_image ${API_IMAGE:-harbor.ntppool.org/ntporg/api-e2e:0.15.0}
 
   # The stripe-gw image for real-Stripe runs, pinned the same way: also in
   # e2e/stack/stripe-gw-image, and check-api-pin compares the two.
-  - &stripe_gw_image ${STRIPE_GW_IMAGE:-harbor.ntppool.org/ntporg/stripe-gw:0.10.0}
+  - &stripe_gw_image ${STRIPE_GW_IMAGE:-harbor.ntppool.org/ntporg/stripe-gw:sha-8b4963de}
 
   # When the real-Stripe steps run (the suite against the real stripe-gw and
   # the Stripe test sandbox; e2e/README.md "Real Stripe on the stack"). One
