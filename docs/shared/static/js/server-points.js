@@ -1,66 +1,72 @@
-function n(o, e, t) {
-  const r = { Name: o, Points: e, Netspeed: 0, Ratio: 0 };
-  return typeof t == "number" && t > 0 && (r.Netspeed = t, r.Ratio = e / t), r;
+class d extends Error {
 }
-function l(o, e) {
+function a(o, e, t) {
+  const s = { Name: o, Points: e, Netspeed: 0, Ratio: 0 };
+  return typeof t == "number" && t > 0 && (s.Netspeed = t, s.Ratio = e / t), s;
+}
+function c(o, e) {
   const t = [];
-  for (const r of o)
-    if ((t.length < 2 || r.Count > 5) && t.push(e(r)), t.length >= 5)
+  for (const s of o)
+    if ((t.length < 2 || s.Count > 5) && t.push(e(s)), t.length >= 5)
       break;
   return t;
 }
-function a(o) {
+function l(o) {
   return typeof o == "object" && o !== null;
 }
-function d(o, e) {
-  if (a(e) && Array.isArray(e.Zones) && a(e.Global)) {
+function h(o, e) {
+  if (l(e) && Array.isArray(e.Zones) && l(e.Global)) {
     const t = e;
     return {
       ServerIP: o,
-      Global: n("Global", t.Global.Points, void 0),
-      TopCCs: l(t.Zones, (r) => n(r.Zone, r.Points, r.Netspeed)),
+      Global: a("Global", t.Global.Points, void 0),
+      TopCCs: c(t.Zones, (s) => a(s.Zone, s.Points, s.Netspeed)),
       PointSymbol: t.PointSymbol,
       Heading: "Top zones"
     };
   }
-  if (a(e) && Array.isArray(e.Server)) {
+  if (l(e) && Array.isArray(e.Server)) {
     const t = e;
-    let r = n("Global", 0, void 0);
+    let s = a("Global", 0, void 0);
     const i = [];
-    for (const s of t.Server)
-      s.CC === "" ? r = n("Global", s.Points, s.Netspeed) : i.push(s);
+    for (const r of t.Server)
+      r.CC === "" ? s = a("Global", r.Points, r.Netspeed) : i.push(r);
     return {
       ServerIP: o,
-      Global: r,
-      TopCCs: l(i, (s) => n(s.CC, s.Points, s.Netspeed)),
+      Global: s,
+      TopCCs: c(i, (r) => a(r.CC, r.Points, r.Netspeed)),
       PointSymbol: t.PointSymbol,
       Heading: "Top Countries"
     };
   }
   throw new Error("unexpected response");
 }
-class c extends HTMLElement {
+class p extends HTMLElement {
   serverip = "";
   verbose = !1;
   apiurl = "";
+  sectionId = "";
   debug = !1;
   hasInitialLoad = !1;
   constructor() {
     super();
   }
   static get observedAttributes() {
-    return ["serverip", "verbose", "apiurl"];
+    return ["serverip", "verbose", "apiurl", "section"];
   }
-  attributeChangedCallback(e, t, r) {
+  attributeChangedCallback(e, t, s) {
     switch (e) {
       case "serverip":
-        this.serverip = r || "", this.isConnected && t !== r && this.hasInitialLoad && this.fetchAndRender();
+        this.serverip = s || "", this.isConnected && t !== s && this.hasInitialLoad && this.fetchAndRender();
         break;
       case "verbose":
-        this.verbose = r === "true";
+        this.verbose = s === "true";
         break;
       case "apiurl":
-        this.apiurl = r || "";
+        this.apiurl = s || "";
+        break;
+      case "section":
+        this.sectionId = s || "";
         break;
     }
   }
@@ -73,13 +79,10 @@ class c extends HTMLElement {
   async getMetrics(e) {
     if (e === "")
       throw new Error("missing server IP");
-    const t = this.apiurl || this.defaultApiUrl, r = t.endsWith("/") ? t + e : t + "/" + e, i = await fetch(r);
+    const t = this.apiurl || this.defaultApiUrl, s = t.endsWith("/") ? t + e : t + "/" + e, i = await fetch(s);
     if (i.ok)
-      return d(e, await i.json());
-    {
-      let s;
-      throw i.status === 404 ? s = "Server not found" : s = "Failed to load server metrics", new Error(s);
-    }
+      return h(e, await i.json());
+    throw i.status === 404 ? new d("Server not found") : new Error("Failed to load server metrics");
   }
   async fetchAndRender() {
     if (this.serverip) {
@@ -88,9 +91,17 @@ class c extends HTMLElement {
         const e = await this.getMetrics(this.serverip);
         this.renderMetrics(e);
       } catch (e) {
-        this.renderError(e);
+        this.renderError(e), this.showSection(!(e instanceof d));
       }
     }
+  }
+  // showSection toggles the page element named by the "section" attribute.
+  // The page keeps it hidden until there is data worth showing.
+  showSection(e) {
+    if (!this.sectionId)
+      return;
+    const t = document.getElementById(this.sectionId);
+    t && (t.hidden = !e);
   }
   escapeHtml(e) {
     const t = document.createElement("div");
@@ -107,13 +118,14 @@ class c extends HTMLElement {
     this.innerHTML = `<p class="server-points__error">${t}</p>`;
   }
   renderMetrics(e) {
-    const t = e.Global.Points > 2 ? 2 : 3, r = this.escapeHtml(e.PointSymbol);
-    let i = `
+    const t = e.Global.Points > 2 ? 2 : 3, s = this.escapeHtml(e.PointSymbol), i = e.TopCCs.some((n) => n.Points > 0);
+    this.showSection(i || e.Global.Points > 0);
+    let r = `
       <p>
-        Global points ${e.Global.Points.toFixed(t)}${r}
+        Global points ${e.Global.Points.toFixed(t)}${s}
       </p>
     `;
-    e.Global.Points > 0 && e.TopCCs.length > 0 && (i += `
+    i && (r += `
         <table class="server-points__table">
           <thead>
             <tr>
@@ -124,25 +136,25 @@ class c extends HTMLElement {
             </tr>
           </thead>
           <tbody>
-            ${e.TopCCs.map((s) => `
+            ${e.TopCCs.map((n) => `
               <tr>
-                <td class="server-points__td">${this.escapeHtml(s.Name === "@" ? "global" : s.Name)}</td>
+                <td class="server-points__td">${this.escapeHtml(n.Name === "@" ? "global" : n.Name)}</td>
                 <td class="server-points__td">
-                  ${s.Points.toFixed(t)}
-                  ${r}
+                  ${n.Points.toFixed(t)}
+                  ${s}
                 </td>
-                ${s.Netspeed > 0 ? `
+                ${n.Netspeed > 0 ? `
                   <td class="server-points__td">
-                    ${s.Netspeed.toFixed(t)}
-                    ${r} (${s.Ratio.toFixed(2)}x)
+                    ${n.Netspeed.toFixed(t)}
+                    ${s} (${n.Ratio.toFixed(2)}x)
                   </td>
                 ` : ""}
               </tr>
             `).join("")}
           </tbody>
         </table>
-      `), this.debug && (i += `<code class="server-points__debug">${JSON.stringify(e, null, 2)}</code>`), this.innerHTML = i;
+      `), this.debug && (r += `<code class="server-points__debug">${JSON.stringify(e, null, 2)}</code>`), this.innerHTML = r;
   }
 }
-customElements.define("server-points", c);
+customElements.define("server-points", p);
 //# sourceMappingURL=server-points.js.map
