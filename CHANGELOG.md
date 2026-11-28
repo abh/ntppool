@@ -4,33 +4,16 @@ All notable changes to the NTP Pool Project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
-## Unreleased
+## prod-2026.11.4
 
-### 🛒 Vendors
+### 🌐 User Interface & Experience
 
-- Stripe Checkout accepts promotion codes
-- The vendor overview shows the account's billing email and an "Update
-  billing details" button for everyone who manages the account's billing.
-  After you change the email in Stripe, the overview shows the new one
-- An invoiced subscription's first invoice is emailed by Stripe to the
-  billing contact, who doesn't need a Pool account and doesn't get access
-  to one. Stripe sends the renewal invoices the same way
-
-### 🧙🏼‍♀️ Admin features
-
-- Vendor admins can invoice a subscription for a vendor account, from the
-  account's overview or from a zone's page. Choose the published price for
-  the account's approved zones, or negotiated terms with the zones and the
-  device quantity agreed with the vendor. Set the billing email, the payment
-  terms (due on receipt, or 7 to 60 days) and a promotion code, check Stripe's
-  first and recurring amounts in a preview, then send the invoice or save it
-  as a draft to review in the Stripe Dashboard
-- A zone of an invoiced account is approved after the first invoice is paid.
-  The zone page shows the invoice's state, and an admin can approve earlier
-  by entering a reason, which is recorded in the zone's history. A zone
-  with an open-source grant is approved as before
-- Zones are added to a negotiated agreement one at a time from the zone's
-  page, and a zone has to be in the agreement to be approved
+- The server chart legend lists monitors held in reserve for the server
+  under "Reserve", after the candidate monitors and before pending ones
+- The "Client distribution" section on the server page is hidden when
+  there is no DNS answer data for the server
+- Fix: the RTT details in the server chart legend open on the
+  management site's server pages
 
 ## prod-2026.11.3
 
