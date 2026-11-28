@@ -49,21 +49,22 @@ function hasBootstrapComponents(): boolean {
  * Initialize Bootstrap if needed
  */
 export async function initializeBootstrap(): Promise<void> {
+  // Charts build their legend popovers after the chart data loads, which is
+  // after the bundle's own page-load initialization. Listen for them whether
+  // or not the page had other Bootstrap components at load time.
+  document.addEventListener('chart-popovers-created', async (event: Event) => {
+    const customEvent = event as CustomEvent;
+    console.log('Chart popovers created, loading Bootstrap bundle', customEvent.detail);
+    await loadBootstrapBundle();
+
+    // After Bootstrap loads, manually initialize the specific popovers
+    if (customEvent.detail && customEvent.detail.popovers) {
+      await initializeSpecificPopovers(customEvent.detail.popovers);
+    }
+  });
+
   if (!hasBootstrapComponents()) {
     console.log('No Bootstrap components detected, skipping load');
-
-    // Listen for dynamic popover creation from charts
-    document.addEventListener('chart-popovers-created', async (event: Event) => {
-      const customEvent = event as CustomEvent;
-      console.log('Chart popovers created, loading Bootstrap bundle', customEvent.detail);
-      await loadBootstrapBundle();
-
-      // After Bootstrap loads, manually initialize the specific popovers
-      if (customEvent.detail && customEvent.detail.popovers) {
-        await initializeSpecificPopovers(customEvent.detail.popovers);
-      }
-    });
-
     return;
   }
 
@@ -104,8 +105,9 @@ async function initializeSpecificPopovers(elements: Element[]): Promise<void> {
     if (typeof window !== 'undefined' && window.bootstrap && window.bootstrap.Popover) {
       elements.forEach(element => {
         try {
-          // Create popover instance using global Bootstrap
-          new window.bootstrap.Popover(element);
+          // The bundle's page-load init may already have bound this element
+          // (when it was imported after the legend was built); reuse it.
+          window.bootstrap.Popover.getOrCreateInstance(element);
           console.log('Manually initialized popover for element:', element.textContent);
         } catch (error) {
           console.error('Failed to initialize individual popover:', error);
