@@ -273,3 +273,24 @@ export async function payInvoice(id: string): Promise<StripeInvoice> {
 export async function updateCustomerEmail(customerId: string, email: string): Promise<void> {
   await stripeApi("POST", `/customers/${customerId}`, { email });
 }
+
+/**
+ * Delete a customer this stack created. The customer is retrieved first and
+ * must carry e2e_stack metadata equal to this stack's id: the sandbox is
+ * shared with the askntp devel environment, whose customers carry none. A
+ * mismatch, a customer Stripe already deleted, or a refused delete throws.
+ */
+export async function deleteStackCustomer(customerId: string): Promise<void> {
+  const label = `Stripe customer ${customerId}`;
+  const customer = await stripeApi("GET", `/customers/${customerId}`);
+  if (customer.deleted === true) throw new Error(`${label} is already deleted`);
+  const metadata = record(customer.metadata, `${label} metadata`);
+  const stack = metadata.e2e_stack;
+  if (stack !== stackId()) {
+    throw new Error(
+      `${label} has e2e_stack ${JSON.stringify(stack ?? null)}, not this stack's ${JSON.stringify(stackId())}: not deleting it`,
+    );
+  }
+  const deleted = await stripeApi("DELETE", `/customers/${customerId}`);
+  if (deleted.deleted !== true) throw new Error(`Stripe DELETE /customers/${customerId} did not report it deleted`);
+}

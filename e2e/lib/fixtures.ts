@@ -2,6 +2,8 @@ import { randomUUID } from "node:crypto";
 import { test as base, expect } from "@playwright/test";
 import { runApiCli } from "./apicli";
 import { runId } from "./run";
+import { deleteStackCustomer } from "./stripe";
+import { getAccountStripeCustomerId } from "./subscriptions";
 import { boolField, idField, intField, record, stringField, textOrEmpty, type JsonRecord } from "./json";
 
 export { expect };
@@ -575,7 +577,63 @@ function subscriptionCleanup(attempt: AttemptMetadata): SubscriptionCleanup {
   return attempt.subscriptionId === undefined ? "unconfirmed" : "created";
 }
 
-export const test = base.extend<{ fixtures: Fixtures }>({
+/**
+ * The Stripe customers a real-Stripe test makes, named by the accounts they
+ * bill. When the test passes, teardown deletes each account's customer
+ * (deleteStackCustomer checks its e2e_stack metadata first). A test that
+ * fails, times out or skips partway keeps them for the Dashboard, and the
+ * test's annotations name them.
+ */
+export interface StripeCustomers {
+  /**
+   * The account whose Stripe customer this test creates. Call it once the
+   * account exists; teardown reads the customer from the API.
+   */
+  add(sessionToken: string, accountToken: string): void;
+}
+
+interface BilledAccount {
+  sessionToken: string;
+  accountToken: string;
+}
+
+export const test = base.extend<{ fixtures: Fixtures; stripeCustomers: StripeCustomers }>({
+  // Teardown runs after the test body, so after its assertions and its
+  // subscription cancels. Deleting a customer sends customer.deleted, which
+  // clears the billing email of the account that owns it; each test bills an
+  // account of its own, so no other test reads that.
+  stripeCustomers: [async ({}, use, testInfo) => {
+    const accounts: BilledAccount[] = [];
+    await use({
+      add(sessionToken, accountToken) {
+        if (!accounts.some((a) => a.accountToken === accountToken)) accounts.push({ sessionToken, accountToken });
+      },
+    });
+
+    // A test.skip() in the body sets both statuses to "skipped".
+    const passed = testInfo.status === testInfo.expectedStatus && testInfo.status !== "skipped";
+    const customers: string[] = [];
+    for (const { sessionToken, accountToken } of accounts) {
+      const id = await getAccountStripeCustomerId(sessionToken, accountToken);
+      if (id) {
+        customers.push(id);
+      } else if (passed) {
+        throw new Error(`account ${accountToken} has no Stripe customer, but the test passed and registered it`);
+      }
+    }
+    if (!passed) {
+      if (customers.length) {
+        testInfo.annotations.push({ type: "stripe customers kept", description: customers.join(", ") });
+      }
+      return;
+    }
+    for (const id of customers) await deleteStackCustomer(id);
+    if (customers.length) {
+      testInfo.annotations.push({ type: "stripe customers deleted", description: customers.join(", ") });
+    }
+  }, { timeout: 60_000 }],
+
+
   fixtures: [async ({}, use, testInfo) => {
     const attempts: AttemptMetadata[] = [];
     const fixtures: Fixtures = {

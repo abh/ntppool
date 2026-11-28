@@ -1,5 +1,6 @@
-import { expect, test, type Frame, type Locator, type Page } from "@playwright/test";
+import type { Frame, Locator, Page } from "@playwright/test";
 import { loginAs, uniqueTestEmail } from "../lib/auth";
+import { expect, test } from "../lib/fixtures";
 import { bust, createAccount, expectCleanPage } from "../lib/helpers";
 import { record } from "../lib/json";
 import {
@@ -32,6 +33,9 @@ import { createPromotion, getSubscription, TWENTY_PERCENT_FOR_THREE_MONTHS } fro
 // appears with the plan's real name and limits. The webhook half: cancelling
 // through `api e2e subscription cancel` writes nothing itself, so the status
 // only reaches the database if stripe-gw's webhook works.
+//
+// Each test registers the account it bills with stripeCustomers, which
+// deletes that account's Stripe customer after a pass (lib/fixtures.ts).
 
 type CheckoutFields = {
   cardNumber: Locator;
@@ -170,7 +174,7 @@ test.describe("Stripe checkout", () => {
     "NTP_SKIP_STRIPE_CHECKOUT is set",
   );
 
-  test("a vendor buys a plan and the webhook reports its cancellation", async ({ page, context, browser }) => {
+  test("a vendor buys a plan and the webhook reports its cancellation", async ({ page, context, browser, stripeCustomers }) => {
     // Must exceed the waits this test grants itself — 60s back from Stripe, 15s
     // for the cancel CLI, 60s for the webhook — or the outer timeout fires first
     // and waitForSubscriptionStatus's "check stripe-gw's logs" hint never prints.
@@ -180,6 +184,7 @@ test.describe("Stripe checkout", () => {
 
     const zone = freshZoneData("sc"); // 5,000 devices
     const { idToken, accountToken } = zoneUrlParams(await createNewZone(page, zone));
+    stripeCustomers.add(sessionToken, accountToken);
 
     // 1. Pick a plan that covers 5,000 devices in one zone. The product list
     // is on the zone's show page: show.html PROCESSes products.html when the
@@ -247,11 +252,12 @@ test.describe("Stripe checkout", () => {
     await expect(page.getByRole("link", { name: "Start a subscription" })).toBeVisible();
   });
 
-  test("an existing vendor buys coverage and returns to the selected account", async ({ page, context, browser }) => {
+  test("an existing vendor buys coverage and returns to the selected account", async ({ page, context, browser, stripeCustomers }) => {
     test.setTimeout(240_000);
 
     const { sessionToken } = await loginAs(context, uniqueTestEmail("stripe-existing"));
     const accountToken = await createAccount(page);
+    stripeCustomers.add(sessionToken, accountToken);
     const overview = `/manage/vendor?a=${accountToken}`;
     const first = { ...freshZoneData("sea"), deviceCount: "2500" };
     const second = { ...freshZoneData("seb"), deviceCount: "500" };
@@ -358,7 +364,7 @@ test.describe("Stripe checkout", () => {
     }
   });
 
-  test("checkout accepts a promotion code", async ({ page, context }) => {
+  test("checkout accepts a promotion code", async ({ page, context, stripeCustomers }) => {
     test.setTimeout(240_000);
 
     const { sessionToken } = await loginAs(context, uniqueTestEmail("stripe-promo"));
@@ -366,6 +372,7 @@ test.describe("Stripe checkout", () => {
 
     const zone = freshZoneData("sp"); // 5,000 devices
     const { idToken, accountToken } = zoneUrlParams(await createNewZone(page, zone));
+    stripeCustomers.add(sessionToken, accountToken);
     await expectCleanPage(page, bust(zonePath(idToken)));
     const product = page.locator("div.col").filter({ hasText: "Prototyping & Development" });
     await expect(product, "the sandbox sells a plan for 5,000 devices").toBeVisible();
@@ -392,7 +399,7 @@ test.describe("Stripe checkout", () => {
     }
   });
 
-  test("a vendor upgrades a tiered plan through the billing portal", async ({ page, context }) => {
+  test("a vendor upgrades a tiered plan through the billing portal", async ({ page, context, stripeCustomers }) => {
     // Two Stripe round trips (Checkout, then the portal) and many page loads.
     test.setTimeout(240_000);
 
@@ -403,6 +410,7 @@ test.describe("Stripe checkout", () => {
     // zone A, which stays Pending; only Approved zones count toward limits.
     const first = freshZoneData("su"); // 5,000 devices
     const { idToken: firstToken, accountToken } = zoneUrlParams(await createNewZone(page, first));
+    stripeCustomers.add(sessionToken, accountToken);
     await expectCleanPage(page, bust(zonePath(firstToken)));
     const production = page
       .locator("div.col")

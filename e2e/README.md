@@ -58,7 +58,7 @@ for at least six months, with these permissions and nothing else:
 |---|---|---|
 | Products | Read | stripe-gw's plan list |
 | Prices | Read | stripe-gw's plan list |
-| Customers | Write | stripe-gw (search, create, email update); the specs' customer edit |
+| Customers | Write | stripe-gw (search, create, email update); the specs' customer edit, and the delete after a passing test |
 | Checkout Sessions | Write | stripe-gw (create, list, expire) |
 | Subscriptions | Write | stripe-gw (create, list, cancel); the specs' reads |
 | Invoices | Write | stripe-gw (preview, finalize, send, hold, list); the specs (finalize, pay, read) |
@@ -96,10 +96,19 @@ subscriptions and deletes its coupons before removing the stack
 (`e2e/stack/stripe-sweep`); a weekly CI run (cron `e2e-stripe-weekly`) does
 the same for tagged subscriptions and coupons older than two days. Deleting a
 coupon ends its promotion codes; Stripe has no way to delete a promotion
-code, so the dashboard keeps the dead ones. Customers and invoices are not
-deleted: find leftovers in the dashboard by the `e2e_stack` metadata (a
-customer has it; an invoice shows its customer). To list the live tagged
-subscriptions and the coupons without removing them:
+code, so the dashboard keeps the dead ones.
+
+A real-Stripe test that passes deletes the Stripe customers it created, after
+its assertions and its subscription cancel (the `stripeCustomers` fixture in
+`lib/fixtures.ts`). It finds each customer through the API, as the
+`stripe_customer_id` of the account it billed, and deletes it only when the
+customer's `e2e_stack` metadata is the stack's id; any other value fails the
+test. A test that fails, times out or skips partway keeps its customers so
+they can be inspected in the dashboard; the test's annotations in the report
+name them. The sweep doesn't delete customers, since it can't tell which tests
+passed, and nothing deletes invoices: find leftovers in the dashboard by the
+`e2e_stack` metadata (a customer has it; an invoice shows its customer). To
+list the live tagged subscriptions and the coupons without removing them:
 
 ```sh
 STRIPE_SECRET_KEY=$(security find-generic-password -s ntppool-e2e-stripe -a secret_key -w) \
@@ -125,7 +134,8 @@ calls the sandbox with `fetch`, not Playwright's request fixture, so the key
 can't reach a trace. The tests wait for webhooks (stripe-gw reports a paid
 invoice or an edited customer to the API) by reloading the zone page or the
 vendor overview for up to 90 seconds; a wait that runs out says the webhook may not have arrived.
-Each test cancels its subscription when it ends.
+Each test cancels its subscription when it ends, and a passing test then
+deletes its customer.
 
 In CI the Stripe steps run on a manual pipeline with `E2E_STRIPE=1`, on the
 weekly cron, and on pushes to `main` that touch Stripe-related paths.

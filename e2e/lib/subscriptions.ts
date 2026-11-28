@@ -72,6 +72,32 @@ export async function getAccountSubscriptions(
 }
 
 /**
+ * The account's Stripe customer, as GetAccountSubscriptions names it; null
+ * while the account has none. The API saves it when Perl or stripe-gw creates
+ * the customer, so it is set as soon as the checkout or invoice that needed
+ * it has started.
+ */
+export async function getAccountStripeCustomerId(
+  sessionToken: string,
+  accountToken: string,
+): Promise<string | null> {
+  const data = record(
+    await connectRpc<unknown>(
+      "GetAccountSubscriptions",
+      "ntppool.subscription.v1.SubscriptionService/GetAccountSubscriptions",
+      { Authorization: `Bearer ${sessionToken}`, "X-Account": accountToken },
+      {},
+      accountToken,
+    ),
+    "GetAccountSubscriptions response",
+  );
+  if (data.stripe_customer_id === undefined) return null;
+  const id = stringField(data.stripe_customer_id, "GetAccountSubscriptions stripe_customer_id");
+  if (!id.startsWith("cus_")) throw new Error(`GetAccountSubscriptions stripe_customer_id ${id} is not a Stripe customer id`);
+  return id;
+}
+
+/**
  * Cancel a real Stripe subscription through `api e2e subscription cancel`.
  * The command never writes the database: the row changes when stripe-gw
  * delivers the cancellation webhook, which is what the checkout spec waits for.

@@ -617,7 +617,9 @@ test("negotiated zone outside the agreement needs adding first", async ({ page, 
 // The account is the one the stub tests use: three zones of 5,000, 10,000 and
 // 2,500 devices, the first two Approved and the 2,500-device one Pending, the
 // zone the agreement is for. Every test cancels the subscription it makes;
-// the stack's sweep (e2e/stack/down) covers what a failed test leaves.
+// the stack's sweep (e2e/stack/down) covers what a failed test leaves. The
+// account's Stripe customer is deleted after a pass and kept after a failure
+// (stripeCustomers, lib/fixtures.ts).
 
 test.describe("real Stripe", () => {
   test.skip(!realStripe, "needs the real stripe-gw: start the stack with E2E_STRIPE=1");
@@ -715,8 +717,9 @@ test.describe("real Stripe", () => {
     expect((await getVendorZone(account.ownerSessionToken, account.pending.token)).status).toBe("Approved");
   }
 
-  test("admin invoice with an external recipient", async ({ page, context, browser }) => {
+  test("admin invoice with an external recipient", async ({ page, context, browser, stripeCustomers }) => {
     const account = await accountWithZones(browser, page, context);
+    stripeCustomers.add(account.ownerSessionToken, account.accountToken);
     const email = billingEmail();
     const promotion = await createPromotion(TWENTY_PERCENT_FOR_THREE_MONTHS);
     try {
@@ -758,8 +761,9 @@ test.describe("real Stripe", () => {
     }
   });
 
-  test("double confirm creates one subscription", async ({ page, context, browser }) => {
+  test("double confirm creates one subscription", async ({ page, context, browser, stripeCustomers }) => {
     const account = await accountWithZones(browser, page, context);
+    stripeCustomers.add(account.ownerSessionToken, account.accountToken);
     try {
       await withAdmin(browser, async (ap) => {
         await previewInvoice(ap, account, { terms: "standard", email: billingEmail() });
@@ -789,8 +793,9 @@ test.describe("real Stripe", () => {
     }
   });
 
-  test("checkout is refused after an invoice", async ({ page, context, browser }) => {
+  test("checkout is refused after an invoice", async ({ page, context, browser, stripeCustomers }) => {
     const account = await accountWithZones(browser, page, context);
+    stripeCustomers.add(account.ownerSessionToken, account.accountToken);
     try {
       // The owner's plan picker, before the invoice: its form is the fields
       // of a forced POST afterwards.
@@ -832,8 +837,9 @@ test.describe("real Stripe", () => {
     }
   });
 
-  test("negotiated invoice with an entered quantity", async ({ page, context, browser }) => {
+  test("negotiated invoice with an entered quantity", async ({ page, context, browser, stripeCustomers }) => {
     const account = await accountWithZones(browser, page, context);
+    stripeCustomers.add(account.ownerSessionToken, account.accountToken);
     try {
       await withAdmin(browser, async (ap) => {
         // All three zones are checked: 5,000 + 10,000 + 2,500 devices. The
@@ -857,8 +863,9 @@ test.describe("real Stripe", () => {
     }
   });
 
-  test("pay the first invoice, then approve", async ({ page, context, browser }) => {
+  test("pay the first invoice, then approve", async ({ page, context, browser, stripeCustomers }) => {
     const account = await accountWithZones(browser, page, context);
+    stripeCustomers.add(account.ownerSessionToken, account.accountToken);
     const email = billingEmail();
     try {
       await withAdmin(browser, async (ap) => {
@@ -903,8 +910,9 @@ test.describe("real Stripe", () => {
     }
   });
 
-  test("zero balance after discount", async ({ page, context, browser }) => {
+  test("zero balance after discount", async ({ page, context, browser, stripeCustomers }) => {
     const account = await accountWithZones(browser, page, context);
+    stripeCustomers.add(account.ownerSessionToken, account.accountToken);
     const promotion = await createPromotion(FULL_DISCOUNT_ONCE);
     try {
       await withAdmin(browser, async (ap) => {
@@ -932,8 +940,9 @@ test.describe("real Stripe", () => {
     }
   });
 
-  test("draft for review", async ({ page, context, browser }) => {
+  test("draft for review", async ({ page, context, browser, stripeCustomers }) => {
     const account = await accountWithZones(browser, page, context);
+    stripeCustomers.add(account.ownerSessionToken, account.accountToken);
     try {
       await withAdmin(browser, async (ap) => {
         await createInvoice(ap, account, { terms: "standard", email: billingEmail(), draft: true });
@@ -969,8 +978,9 @@ test.describe("real Stripe", () => {
     }
   });
 
-  test("dashboard edit updates the billing email", async ({ page, context, browser }) => {
+  test("dashboard edit updates the billing email", async ({ page, context, browser, stripeCustomers }) => {
     const account = await accountWithZones(browser, page, context);
+    stripeCustomers.add(account.ownerSessionToken, account.accountToken);
     const email = billingEmail();
     const edited = billingEmail("-edited");
     try {
