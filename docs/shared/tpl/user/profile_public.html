@@ -20,8 +20,10 @@ IP: <b><a href="/scores/[% server.ip | html %]">[% server.ip | html %]</a></b>
 &nbsp;&check;
 [% END %]
 <br />
-[% UNLESS server.in_pool %]
+[% IF server.status == 'SERVER_STATUS_MONITORING_ONLY' %]
 <i>[% |l %]Not active in the pool, monitoring only[% END %]</i><br/>
+[% ELSIF server.status == 'SERVER_STATUS_LOW_SCORE' %]
+<i>[% |l %]Not in the pool now, the score is too low[% END %]</i><br/>
 [% END %]
 Current score: <b>[% server.score_raw | format("%.1f") %]</b><br />
 Zones: [% FOR zone = server.zones %] <a href="[% zone.url %]">[% zone.name %]</a>[% END  %]<br/>

@@ -18,6 +18,12 @@ our @EXPORT_OK = qw(
     complete_server_verification
     get_server_verification
     move_server
+    SERVER_STATUS_UNSPECIFIED
+    SERVER_STATUS_DELETED
+    SERVER_STATUS_LEAVING
+    SERVER_STATUS_MONITORING_ONLY
+    SERVER_STATUS_LOW_SCORE
+    SERVER_STATUS_IN_DNS
     ADD_SERVER_OUTCOME_UNSPECIFIED
     ADD_SERVER_OUTCOME_ADDED
     ADD_SERVER_OUTCOME_NEEDS_ZONE
@@ -25,6 +31,14 @@ our @EXPORT_OK = qw(
 );
 
 # Enum constants
+use constant {
+    SERVER_STATUS_UNSPECIFIED => 'SERVER_STATUS_UNSPECIFIED',
+    SERVER_STATUS_DELETED => 'SERVER_STATUS_DELETED',
+    SERVER_STATUS_LEAVING => 'SERVER_STATUS_LEAVING',
+    SERVER_STATUS_MONITORING_ONLY => 'SERVER_STATUS_MONITORING_ONLY',
+    SERVER_STATUS_LOW_SCORE => 'SERVER_STATUS_LOW_SCORE',
+    SERVER_STATUS_IN_DNS => 'SERVER_STATUS_IN_DNS',
+};
 use constant {
     ADD_SERVER_OUTCOME_UNSPECIFIED => 'ADD_SERVER_OUTCOME_UNSPECIFIED',
     ADD_SERVER_OUTCOME_ADDED => 'ADD_SERVER_OUTCOME_ADDED',
@@ -549,7 +563,8 @@ B<Arguments:>
         #   the server's current value. Increasing it requires a verified server. A
         #   change from 10 Mbit (10000) or more to below it removes the server from
         #   the global "@" zone; a change back adds it.
-        in_pool => $value,       # bool
+        in_pool => $value,       # bool - in_pool is the staff kill switch: false keeps the server out of DNS
+        #   whatever its netspeed and score (support_staff only).
         zones => $value,       # arrayref[string] - zones replaces the server's zones, "@" included, after the netspeed
         #   rule above (support_staff only). Leaving "." out doesn't remove the server
         #   from it.
@@ -575,20 +590,26 @@ Hashref with structure:
                 #   Included if: account.public_profile=true OR authenticated user owns server OR user is staff
                 zones => ...,  # arrayref[hashref (ZoneReference)] - zones this server is assigned to (excludes root '.' zone)
                 stratum => ...,  # int - stratum is the NTP stratum level
-                in_pool => ...,  # bool - in_pool indicates if the server is active in the pool
+                in_pool => ...,  # bool - in_pool is the staff kill switch: false means staff disabled the
+                #   server. It doesn't tell whether DNS serves the server; use status
+                #   for that.
                 score_raw => ...,  # number - score_raw is the current raw score
-                netspeed => ...,  # int - netspeed is the configured network speed weight
+                netspeed => ...,  # int - netspeed is the current DNS weight in Kbit/s, at most
+                #   netspeed_target. 0 means monitoring only.
                 user_urls => ...,  # arrayref[string] - user_urls are user-provided traffic/stats URLs
                 verification => ...,  # hashref (ServerVerification) - verification contains verification status
                 deletion_on => ...,  # string - deletion_on is when the server is/was scheduled for deletion (ISO 8601)
                 #   Empty if not scheduled for deletion
                 deleted => ...,  # bool - deleted is true once deletion_on has passed (deletion_on <= today, UTC)
                 history_hidden => ...,  # bool - history_hidden is true once the server has been deleted for more than
-                #   6 months; clients should hide score history and graphs
+                #   30 days. Clients should hide score history and graphs.
                 netspeed_options => ...,  # arrayref[hashref (NetspeedOption)] - netspeed_options are the netspeed settings this server can be set to,
                 #   ascending. Set only when the caller can edit the server (GetServer with
                 #   require_edit_permission, GetAccountServers by id_token, UpdateServer).
                 score_updated_at => ...,  # hashref (Timestamp) - score_updated_at is set by GetServer when the server has a recorded score.
+                status => ...,  # string (enum: ServerStatus) - status is whether DNS serves the server, and if not, why.
+                netspeed_target => ...,  # int - netspeed_target is the maximum netspeed in Kbit/s, set by the owner.
+                #   Set only for staff callers.
             },  # hashref (Server)
         },
         error        => undef,       # Error message (if any)
@@ -842,20 +863,26 @@ Hashref with structure:
                 #   Included if: account.public_profile=true OR authenticated user owns server OR user is staff
                 zones => ...,  # arrayref[hashref (ZoneReference)] - zones this server is assigned to (excludes root '.' zone)
                 stratum => ...,  # int - stratum is the NTP stratum level
-                in_pool => ...,  # bool - in_pool indicates if the server is active in the pool
+                in_pool => ...,  # bool - in_pool is the staff kill switch: false means staff disabled the
+                #   server. It doesn't tell whether DNS serves the server; use status
+                #   for that.
                 score_raw => ...,  # number - score_raw is the current raw score
-                netspeed => ...,  # int - netspeed is the configured network speed weight
+                netspeed => ...,  # int - netspeed is the current DNS weight in Kbit/s, at most
+                #   netspeed_target. 0 means monitoring only.
                 user_urls => ...,  # arrayref[string] - user_urls are user-provided traffic/stats URLs
                 verification => ...,  # hashref (ServerVerification) - verification contains verification status
                 deletion_on => ...,  # string - deletion_on is when the server is/was scheduled for deletion (ISO 8601)
                 #   Empty if not scheduled for deletion
                 deleted => ...,  # bool - deleted is true once deletion_on has passed (deletion_on <= today, UTC)
                 history_hidden => ...,  # bool - history_hidden is true once the server has been deleted for more than
-                #   6 months; clients should hide score history and graphs
+                #   30 days. Clients should hide score history and graphs.
                 netspeed_options => ...,  # arrayref[hashref (NetspeedOption)] - netspeed_options are the netspeed settings this server can be set to,
                 #   ascending. Set only when the caller can edit the server (GetServer with
                 #   require_edit_permission, GetAccountServers by id_token, UpdateServer).
                 score_updated_at => ...,  # hashref (Timestamp) - score_updated_at is set by GetServer when the server has a recorded score.
+                status => ...,  # string (enum: ServerStatus) - status is whether DNS serves the server, and if not, why.
+                netspeed_target => ...,  # int - netspeed_target is the maximum netspeed in Kbit/s, set by the owner.
+                #   Set only for staff callers.
             },  # hashref (Server) - The verified server with complete details
         },
         error        => undef,       # Error message (if any)
@@ -949,20 +976,26 @@ Hashref with structure:
                 #   Included if: account.public_profile=true OR authenticated user owns server OR user is staff
                 zones => ...,  # arrayref[hashref (ZoneReference)] - zones this server is assigned to (excludes root '.' zone)
                 stratum => ...,  # int - stratum is the NTP stratum level
-                in_pool => ...,  # bool - in_pool indicates if the server is active in the pool
+                in_pool => ...,  # bool - in_pool is the staff kill switch: false means staff disabled the
+                #   server. It doesn't tell whether DNS serves the server; use status
+                #   for that.
                 score_raw => ...,  # number - score_raw is the current raw score
-                netspeed => ...,  # int - netspeed is the configured network speed weight
+                netspeed => ...,  # int - netspeed is the current DNS weight in Kbit/s, at most
+                #   netspeed_target. 0 means monitoring only.
                 user_urls => ...,  # arrayref[string] - user_urls are user-provided traffic/stats URLs
                 verification => ...,  # hashref (ServerVerification) - verification contains verification status
                 deletion_on => ...,  # string - deletion_on is when the server is/was scheduled for deletion (ISO 8601)
                 #   Empty if not scheduled for deletion
                 deleted => ...,  # bool - deleted is true once deletion_on has passed (deletion_on <= today, UTC)
                 history_hidden => ...,  # bool - history_hidden is true once the server has been deleted for more than
-                #   6 months; clients should hide score history and graphs
+                #   30 days. Clients should hide score history and graphs.
                 netspeed_options => ...,  # arrayref[hashref (NetspeedOption)] - netspeed_options are the netspeed settings this server can be set to,
                 #   ascending. Set only when the caller can edit the server (GetServer with
                 #   require_edit_permission, GetAccountServers by id_token, UpdateServer).
                 score_updated_at => ...,  # hashref (Timestamp) - score_updated_at is set by GetServer when the server has a recorded score.
+                status => ...,  # string (enum: ServerStatus) - status is whether DNS serves the server, and if not, why.
+                netspeed_target => ...,  # int - netspeed_target is the maximum netspeed in Kbit/s, set by the owner.
+                #   Set only for staff callers.
             },  # hashref (Server) - The server being verified with complete details
             already_verified => ...,  # bool - Whether the server is already verified
             #   If true, Perl should redirect to the server's manage page

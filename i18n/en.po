@@ -94,6 +94,9 @@ msgstr "Statistics for %1"
 msgid  "Not active in the pool, monitoring only"
 msgstr "Not active in the pool, monitoring only"
 
+msgid  "Not in the pool now, the score is too low"
+msgstr "Not in the pool now, the score is too low"
+
 msgid  "Zones:"
 msgstr "Zones:"
 

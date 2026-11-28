@@ -36,8 +36,10 @@ IP <input type="text" name="ip">
 
 
 <p>
-[% UNLESS server_data.in_pool AND server_data.netspeed > 0 %]
+[% IF server_data.status == 'SERVER_STATUS_MONITORING_ONLY' %]
 <i>[% |l %]Not active in the pool, monitoring only[% END %]</i><br/>
+[% ELSIF server_data.status == 'SERVER_STATUS_LOW_SCORE' %]
+<i>[% |l %]Not in the pool now, the score is too low[% END %]</i><br/>
 [% END %]
 
 [% IF server_data.account %]
