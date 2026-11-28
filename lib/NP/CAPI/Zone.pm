@@ -16,6 +16,8 @@ our @EXPORT_OK = qw(
     get_dns_zone_data
 );
 
+=encoding utf8
+
 =head1 NAME
 
 NP::CAPI::Zone - ConnectRPC client for ZoneService
@@ -24,35 +26,42 @@ NP::CAPI::Zone - ConnectRPC client for ZoneService
 
     use NP::CAPI::Zone qw(list_zones get_zone get_zone_active_servers get_dns_zone_data);
     # ListZones returns all zones in the hierarchy for homepage display.
-Returns continental/regional zones with current server counts.
-No authentication required - all data is public.
+    # Returns continental/regional zones with current server counts.
+    # No authentication required - all data is public.
     my $result = list_zones(
         $self->api_auth_params,      # Provides auth and context
         account => $account->{id_token},
+        parent => $parent,
+        countries => $countries,
     );
 
     # GetZone returns detailed information about a specific zone.
-Includes parent/child relationships and historical statistics.
-No authentication required - all data is public.
+    # Includes parent/child relationships and historical statistics.
+    # No authentication required - all data is public.
     my $result = get_zone(
         $self->api_auth_params,      # Provides auth and context
         account => $account->{id_token},
+        name => $name,
+        basic_only => $basic_only,
     );
 
     # GetZoneActiveServers returns active servers for DNS zone generation.
-Used by GeoDNS to build weighted server lists per zone.
-Requires service API key with type=dns.
+    # Used by GeoDNS to build weighted server lists per zone.
+    # Requires service API key with type=dns.
     my $result = get_zone_active_servers(
         $self->api_auth_params,      # Provides auth and context
         account => $account->{id_token},
+        zone_name => $zone_name,
+        ip_version => $ip_version,
     );
 
     # GetDnsZoneData returns zone configuration data for DNS zone generation.
-Requires service API key with type=dns.
-Used by GeoDNS to build zone files with server lists and vendor zones.
+    # Requires service API key with type=dns.
+    # Used by GeoDNS to build zone files with server lists and vendor zones.
     my $result = get_dns_zone_data(
         $self->api_auth_params,      # Provides auth and context
         account => $account->{id_token},
+        origin => $origin,
     );
 
 
@@ -137,11 +146,11 @@ B<Arguments:>
         $self->api_auth_params,      # Provides auth (user/session token) and context (X-Forwarded-For)
         account => $account->{id_token},  # Optional: Account selection token
         parent => $value,       # string - parent is the parent zone name to list children for (e.g., "@" for continents)
- If empty, returns top-level zones (continents + @ + .)
- Special values: "@" for continents, "." is invalid (has no children)
+        #   If empty, returns top-level zones (continents + @ + .)
+        #   Special values: "@" for continents, "." is invalid (has no children)
         countries => $value,       # bool - countries, when true, returns the DNS-enabled country zones (two-letter
- names such as "us" or "de") sorted by description, for country pickers.
- Mutually exclusive with parent. When false, behavior is unchanged.
+        #   names such as "us" or "de") sorted by description, for country pickers.
+        #   Mutually exclusive with parent. When false, behavior is unchanged.
     );
 
 B<Returns:>
@@ -190,6 +199,8 @@ B<Example:>
     my $result = list_zones(
         $self->api_auth_params,           # Provides auth and context
         account => $account->{id_token},  # Account from hashref
+        parent => $parent,
+        countries => $countries,
     );
 
     if ($result->{error}) {
@@ -235,7 +246,7 @@ B<Arguments:>
         account => $account->{id_token},  # Optional: Account selection token
         name => $value,       # string - name is the zone identifier (e.g., "na", "us", "@", ".")
         basic_only => $value,       # bool - basic_only when true returns only basic zone information (name, description, dns, parents)
- without fetching server counts, children, or historical statistics
+        #   without fetching server counts, children, or historical statistics
     );
 
 B<Returns:>
@@ -256,7 +267,7 @@ Hashref with structure:
                 dns => ...,  # bool - dns indicates whether this zone has a DNS entry
                 sub_zone_count => ...,  # int - sub_zone_count is always 4 (constant)
                 parents => ...,  # arrayref[hashref (ZoneReference)] - parents contains all parent zones ordered from immediate parent to root
- Example: for zone "us.ca", parents would be ["us", "na", "@"]
+                #   Example: for zone "us.ca", parents would be ["us", "na", "@"]
                 children => ...,  # arrayref[hashref (ZoneReference)] - children are the child zones of this zone
                 server_counts => ...,  # hashref (ServerCounts) - server_counts contains the current active server counts by IP version
                 historical_stats => ...,  # arrayref[hashref (HistoricalStats)] - historical_stats contains historical statistics for both IP versions
@@ -288,6 +299,8 @@ B<Example:>
     my $result = get_zone(
         $self->api_auth_params,           # Provides auth and context
         account => $account->{id_token},  # Account from hashref
+        name => $name,
+        basic_only => $basic_only,
     );
 
     if ($result->{error}) {
@@ -378,6 +391,8 @@ B<Example:>
     my $result = get_zone_active_servers(
         $self->api_auth_params,           # Provides auth and context
         account => $account->{id_token},  # Account from hashref
+        zone_name => $zone_name,
+        ip_version => $ip_version,
     );
 
     if ($result->{error}) {
@@ -499,6 +514,7 @@ B<Example:>
     my $result = get_dns_zone_data(
         $self->api_auth_params,           # Provides auth and context
         account => $account->{id_token},  # Account from hashref
+        origin => $origin,
     );
 
     if ($result->{error}) {

@@ -14,6 +14,8 @@ our @EXPORT_OK = qw(
     get_oauth_login_url
 );
 
+=encoding utf8
+
 =head1 NAME
 
 NP::CAPI::Auth - ConnectRPC client for AuthService
@@ -22,23 +24,30 @@ NP::CAPI::Auth - ConnectRPC client for AuthService
 
     use NP::CAPI::Auth qw(process_auth0_login get_oauth_login_url);
     # ProcessAuth0Login handles the Auth0 authorization code callback.
-It validates the authorization code with Auth0, creates or updates user and identity records,
-creates a session, and returns the session token for cookie storage.
-This is an internal-only endpoint called by the Perl frontend after Auth0 redirects.
-Authentication: None required (this endpoint creates authentication).
+    # It validates the authorization code with Auth0, creates or updates user and identity records,
+    # creates a session, and returns the session token for cookie storage.
+    # This is an internal-only endpoint called by the Perl frontend after Auth0 redirects.
+    # Authentication: None required (this endpoint creates authentication).
     my $result = process_auth0_login(
         $self->api_auth_params,      # Provides auth and context
         account => $account->{id_token},
+        authorization_code => $authorization_code,
+        state => $state,
+        redirect_uri => $redirect_uri,
+        client_site => $client_site,
     );
 
     # GetOAuthLoginURL generates an OAuth authorization URL for the authentication flow.
-This removes OAuth provider configuration from Perl, centralizing it in the Go API.
-The URL includes the CSRF state token. It has no audience parameter: only the
-ID token is used, so the Auth0 access token (which the audience controls) is not.
-Authentication: None required (this starts the authentication flow).
+    # This removes OAuth provider configuration from Perl, centralizing it in the Go API.
+    # The URL includes the CSRF state token. It has no audience parameter: only the
+    # ID token is used, so the Auth0 access token (which the audience controls) is not.
+    # Authentication: None required (this starts the authentication flow).
     my $result = get_oauth_login_url(
         $self->api_auth_params,      # Provides auth and context
         account => $account->{id_token},
+        redirect_uri => $redirect_uri,
+        state => $state,
+        client_site => $client_site,
     );
 
 
@@ -125,13 +134,13 @@ B<Arguments:>
         $self->api_auth_params,      # Provides auth (user/session token) and context (X-Forwarded-For)
         account => $account->{id_token},  # Optional: Account selection token
         authorization_code => $value,       # string - authorization_code is the code parameter from Auth0's authorization callback.
- Required. This will be exchanged for an access token with Auth0.
+        #   Required. This will be exchanged for an access token with Auth0.
         state => $value,       # string - state is the CSRF protection state token from the callback URL.
- Required for logging and validation.
+        #   Required for logging and validation.
         redirect_uri => $value,       # string - redirect_uri is the callback URL that was used in the original authorization request.
- Must match exactly for Auth0 token exchange. Required.
+        #   Must match exactly for Auth0 token exchange. Required.
         client_site => $value,       # string - client_site identifies which site initiated the login (e.g., "manage", "www").
- Used to determine which Auth0 client configuration to use. Required.
+        #   Used to determine which Auth0 client configuration to use. Required.
     );
 
 B<Returns:>
@@ -144,7 +153,7 @@ Hashref with structure:
         connect_code => undef,       # ConnectRPC error code (or undef)
         data         => {            # Response data
             session_token => ...,  # string - session_token is the session key to set as the npuid cookie.
- Format: "nps_{key}_{checksum}"
+            #   Format: "nps_{key}_{checksum}"
             user_id => ...,  # int - user_id is the numeric ID of the authenticated user.
             id_token => ...,  # string - id_token is the user's id_token for identification.
             email => ...,  # string - email is the user's email address from Auth0.
@@ -165,18 +174,18 @@ Hashref with structure:
                 public_url => ...,  # string
                 display_name => ...,  # string
                 deletion_on => ...,  # string - deletion_on is the RFC3339 timestamp when the account is scheduled for
- deletion by the accountdelete background task. Unset when no deletion
- is scheduled.
+                #   deletion by the accountdelete background task. Unset when no deletion
+                #   is scheduled.
                 stripe_customer_id => ...,  # string - stripe_customer_id is the account's Stripe customer. Unset until the
- account's first checkout. Callers bill this customer for the account's
- subscription; deriving one of their own mints a duplicate.
+                #   account's first checkout. Callers bill this customer for the account's
+                #   subscription; deriving one of their own mints a duplicate.
                 stripe_billing_email => ...,  # string - stripe_billing_email is the Stripe customer's primary email, the account's
- billing contact, as last saved from Stripe. Set only when the caller has
- permissions.can_manage_billing (ValidateSession). Unset when the account
- has no customer yet or the customer has no email.
+                #   billing contact, as last saved from Stripe. Set only when the caller has
+                #   permissions.can_manage_billing (ValidateSession). Unset when the account
+                #   has no customer yet or the customer has no email.
                 subscription_summary => ...,  # hashref (SubscriptionSummary) - Subscription summary (computed from account_subscriptions)
             },  # hashref (AccountContext) - account is the user's default account (or auto-created account).
- Omitted if user has no accounts (meaning they have pending invitations).
+            #   Omitted if user has no accounts (meaning they have pending invitations).
         },
         error        => undef,       # Error message (if any)
         trace_id     => "...",       # OpenTelemetry trace ID
@@ -191,7 +200,7 @@ The C<data> field contains:
 =item * B<session_token> (string)
 
 session_token is the session key to set as the npuid cookie.
- Format: "nps_{key}_{checksum}"
+Format: "nps_{key}_{checksum}"
 
 
 =item * B<user_id> (int)
@@ -222,7 +231,7 @@ deletion_cancelled indicates if a pending user deletion was cancelled during log
 =item * B<account> (hashref (AccountContext))
 
 account is the user's default account (or auto-created account).
- Omitted if user has no accounts (meaning they have pending invitations).
+Omitted if user has no accounts (meaning they have pending invitations).
 
 
 =back
@@ -236,6 +245,10 @@ B<Example:>
     my $result = process_auth0_login(
         $self->api_auth_params,           # Provides auth and context
         account => $account->{id_token},  # Account from hashref
+        authorization_code => $authorization_code,
+        state => $state,
+        redirect_uri => $redirect_uri,
+        client_site => $client_site,
     );
 
     if ($result->{error}) {
@@ -283,11 +296,11 @@ B<Arguments:>
         $self->api_auth_params,      # Provides auth (user/session token) and context (X-Forwarded-For)
         account => $account->{id_token},  # Optional: Account selection token
         redirect_uri => $value,       # string - redirect_uri is the callback URL where the OAuth provider will redirect after authentication.
- Must be registered in the OAuth provider's dashboard. Required.
+        #   Must be registered in the OAuth provider's dashboard. Required.
         state => $value,       # string - state is the CSRF protection token that will be validated in the callback.
- Should be a cryptographically random value stored in a secure cookie. Required.
+        #   Should be a cryptographically random value stored in a secure cookie. Required.
         client_site => $value,       # string - client_site identifies which site is initiating the login (e.g., "manage", "www").
- Used for logging and potential site-specific configuration. Required.
+        #   Used for logging and potential site-specific configuration. Required.
     );
 
 B<Returns:>
@@ -300,7 +313,7 @@ Hashref with structure:
         connect_code => undef,       # ConnectRPC error code (or undef)
         data         => {            # Response data
             login_url => ...,  # string - login_url is the complete OAuth authorization URL to redirect the user to.
- Includes all necessary parameters: client_id, redirect_uri, response_type, scope, state.
+            #   Includes all necessary parameters: client_id, redirect_uri, response_type, scope, state.
         },
         error        => undef,       # Error message (if any)
         trace_id     => "...",       # OpenTelemetry trace ID
@@ -315,6 +328,9 @@ B<Example:>
     my $result = get_oauth_login_url(
         $self->api_auth_params,           # Provides auth and context
         account => $account->{id_token},  # Account from hashref
+        redirect_uri => $redirect_uri,
+        state => $state,
+        client_site => $client_site,
     );
 
     if ($result->{error}) {

@@ -19,6 +19,8 @@ our @EXPORT_OK = qw(
     update_monitor_config
 );
 
+=encoding utf8
+
 =head1 NAME
 
 NP::CAPI::Monitor - ConnectRPC client for MonitorService
@@ -27,83 +29,99 @@ NP::CAPI::Monitor - ConnectRPC client for MonitorService
 
     use NP::CAPI::Monitor qw(get_monitor list_monitors update_monitor_status get_monitor_metrics_summary get_monitor_defaults update_monitor_defaults update_monitor_config);
     # GetMonitor returns a single monitor by TLS name.
-Authentication: Required via session middleware (sessions.RequireUser).
-Authorization: monitor_admin OR the monitor's account member (enforced in SQL).
+    # Authentication: Required via session middleware (sessions.RequireUser).
+    # Authorization: monitor_admin OR the monitor's account member (enforced in SQL).
     my $result = get_monitor(
         $self->api_auth_params,      # Provides auth and context
         account => $account->{id_token},
+        name => $name,
     );
 
     # ListMonitors lists monitors for the authenticated account, or all
-accounts when all_accounts is set (monitor_admin only).
-Authentication: Required via session middleware (sessions.RequireUser / RequireAccount).
+    # accounts when all_accounts is set (monitor_admin only).
+    # Authentication: Required via session middleware (sessions.RequireUser / RequireAccount).
     my $result = list_monitors(
         $self->api_auth_params,      # Provides auth and context
         account => $account->{id_token},
+        all_accounts => $all_accounts,
+        ip => $ip,
+        hostname => $hostname,
+        status => $status,
+        limit => $limit,
     );
 
     # UpdateMonitorStatus sets the status of one or more monitors (identified by
-id_token, all sharing the given TLS name). Delete is status="deleted".
-Authentication: Required via session middleware (sessions.RequireUser).
-Authorization: monitor_admin may set any status; account members may only
-set "deleted" on monitors they own (enforced in q.UpdateMonitorStatus).
+    # id_token, all sharing the given TLS name). Delete is status="deleted".
+    # Authentication: Required via session middleware (sessions.RequireUser).
+    # Authorization: monitor_admin may set any status; account members may only
+    # set "deleted" on monitors they own (enforced in q.UpdateMonitorStatus).
     my $result = update_monitor_status(
         $self->api_auth_params,      # Provides auth and context
         account => $account->{id_token},
+        name => $name,
+        ids => $ids,
+        status => $status,
     );
 
     # GetMonitorMetricsSummary returns tests-per-minute metrics (1h/24h, with a
-per-result breakdown and a pre-formatted breakdown string) for monitors by
-TLS name, for the authenticated account, or across all accounts.
-Authentication: Required via session middleware (sessions.RequireUser).
-Authorization: names/account queries are scoped to what the user may see;
-all_accounts requires monitor_admin.
+    # per-result breakdown and a pre-formatted breakdown string) for monitors by
+    # TLS name, for the authenticated account, or across all accounts.
+    # Authentication: Required via session middleware (sessions.RequireUser).
+    # Authorization: names/account queries are scoped to what the user may see;
+    # all_accounts requires monitor_admin.
     my $result = get_monitor_metrics_summary(
         $self->api_auth_params,      # Provides auth and context
         account => $account->{id_token},
+        names => $names,
+        all_accounts => $all_accounts,
     );
 
     # GetMonitorDefaults returns the stored default config of each address
-family: the settings-v4.system and settings-v6.system rows that
-monitor-api merges each monitor's own config over.
-Authentication: Required via session middleware (sessions.RequireUser).
-Authorization: monitor_admin only.
-FailedPrecondition when the pair of settings rows is missing or ambiguous;
-reading never creates them.
+    # family: the settings-v4.system and settings-v6.system rows that
+    # monitor-api merges each monitor's own config over.
+    # Authentication: Required via session middleware (sessions.RequireUser).
+    # Authorization: monitor_admin only.
+    # FailedPrecondition when the pair of settings rows is missing or ambiguous;
+    # reading never creates them.
     my $result = get_monitor_defaults(
         $self->api_auth_params,      # Provides auth and context
         account => $account->{id_token},
     );
 
     # UpdateMonitorDefaults changes the managed keys of the default config:
-otlp_log_level on both settings rows and base_checks on each family's row.
-Only the submitted fields are compared and changed. Each carries the value
-the form showed, and a stored value that differs fails the whole request
-with FailedPrecondition. Other keys are kept as they are. One `monitor`
-log is written per changed row; a request that changes nothing writes none.
-Authentication: Required via session middleware (sessions.RequireUser).
-Authorization: monitor_admin only.
-InvalidArgument for a malformed or invalid submitted value, FailedPrecondition
-for a stale one or a missing or ambiguous pair of settings rows.
+    # otlp_log_level on both settings rows and base_checks on each family's row.
+    # Only the submitted fields are compared and changed. Each carries the value
+    # the form showed, and a stored value that differs fails the whole request
+    # with FailedPrecondition. Other keys are kept as they are. One `monitor`
+    # log is written per changed row; a request that changes nothing writes none.
+    # Authentication: Required via session middleware (sessions.RequireUser).
+    # Authorization: monitor_admin only.
+    # InvalidArgument for a malformed or invalid submitted value, FailedPrecondition
+    # for a stale one or a missing or ambiguous pair of settings rows.
     my $result = update_monitor_defaults(
         $self->api_auth_params,      # Provides auth and context
         account => $account->{id_token},
+        otlp_log_level => $otlp_log_level,
+        base_checks_v4_json => $base_checks_v4_json,
+        base_checks_v6_json => $base_checks_v6_json,
     );
 
     # UpdateMonitorConfig sets or clears otlp_log_level on every current address
-row of one monitor (its TLS name), IPv4 and IPv6 together, like
-UpdateMonitorStatus. An empty value removes the override so the monitor
-uses the default. The edit carries the level and row ID each address
-showed when the form loaded, and a stored value, a row or a set of
-addresses that differs fails the request with FailedPrecondition. One
-`monitor` log is written per changed row, with the monitor's account.
-Authentication: Required via session middleware (sessions.RequireUser).
-Authorization: monitor_admin only.
-InvalidArgument for a missing name or edit, an invalid level, or a name of
-the settings rows (*.system); NotFound for an unknown monitor.
+    # row of one monitor (its TLS name), IPv4 and IPv6 together, like
+    # UpdateMonitorStatus. An empty value removes the override so the monitor
+    # uses the default. The edit carries the level and row ID each address
+    # showed when the form loaded, and a stored value, a row or a set of
+    # addresses that differs fails the request with FailedPrecondition. One
+    # `monitor` log is written per changed row, with the monitor's account.
+    # Authentication: Required via session middleware (sessions.RequireUser).
+    # Authorization: monitor_admin only.
+    # InvalidArgument for a missing name or edit, an invalid level, or a name of
+    # the settings rows (*.system); NotFound for an unknown monitor.
     my $result = update_monitor_config(
         $self->api_auth_params,      # Provides auth and context
         account => $account->{id_token},
+        name => $name,
+        otlp_log_level => $otlp_log_level,
     );
 
 
@@ -246,6 +264,7 @@ B<Example:>
     my $result = get_monitor(
         $self->api_auth_params,           # Provides auth and context
         account => $account->{id_token},  # Account from hashref
+        name => $name,
     );
 
     if ($result->{error}) {
@@ -289,11 +308,11 @@ B<Arguments:>
         account => $account->{id_token},  # Optional: Account selection token
         all_accounts => $value,       # bool
         ip => $value,       # string - Filters and limit require all_accounts. Filters match a current address
- row. The response includes both addresses of each matching monitor.
+        #   row. The response includes both addresses of each matching monitor.
         hostname => $value,       # string
         status => $value,       # string
         limit => $value,       # int - Maximum number of grouped monitors, between 1 and 50. A filtered request
- without a limit defaults to 25.
+        #   without a limit defaults to 25.
     );
 
 B<Returns:>
@@ -359,6 +378,11 @@ B<Example:>
     my $result = list_monitors(
         $self->api_auth_params,           # Provides auth and context
         account => $account->{id_token},  # Account from hashref
+        all_accounts => $all_accounts,
+        ip => $ip,
+        hostname => $hostname,
+        status => $status,
+        limit => $limit,
     );
 
     if ($result->{error}) {
@@ -435,6 +459,9 @@ B<Example:>
     my $result = update_monitor_status(
         $self->api_auth_params,           # Provides auth and context
         account => $account->{id_token},  # Account from hashref
+        name => $name,
+        ids => $ids,
+        status => $status,
     );
 
     if ($result->{error}) {
@@ -539,6 +566,8 @@ B<Example:>
     my $result = get_monitor_metrics_summary(
         $self->api_auth_params,           # Provides auth and context
         account => $account->{id_token},  # Account from hashref
+        names => $names,
+        all_accounts => $all_accounts,
     );
 
     if ($result->{error}) {
@@ -600,16 +629,16 @@ Hashref with structure:
                 row_id => ...,  # int - The settings row's ID.
                 otlp_log_level => ...,  # string - The stored otlp_log_level exactly as stored; empty when unset.
                 base_checks_json => ...,  # string - The stored base_checks value as JSON text. It is the empty string only
- when the key is absent; a stored JSON null is "null". A value of an
- unexpected shape is returned as stored so a form can show and repair it.
+                #   when the key is absent; a stored JSON null is "null". A value of an
+                #   unexpected shape is returned as stored so a form can show and repair it.
                 samples => ...,  # int - The stored samples count, read-only; 0 when unset.
             },  # hashref (MonitorFamilyDefaults)
             ipv6 => {
                 row_id => ...,  # int - The settings row's ID.
                 otlp_log_level => ...,  # string - The stored otlp_log_level exactly as stored; empty when unset.
                 base_checks_json => ...,  # string - The stored base_checks value as JSON text. It is the empty string only
- when the key is absent; a stored JSON null is "null". A value of an
- unexpected shape is returned as stored so a form can show and repair it.
+                #   when the key is absent; a stored JSON null is "null". A value of an
+                #   unexpected shape is returned as stored so a form can show and repair it.
                 samples => ...,  # int - The stored samples count, read-only; 0 when unset.
             },  # hashref (MonitorFamilyDefaults)
         },
@@ -715,6 +744,9 @@ B<Example:>
     my $result = update_monitor_defaults(
         $self->api_auth_params,           # Provides auth and context
         account => $account->{id_token},  # Account from hashref
+        otlp_log_level => $otlp_log_level,
+        base_checks_v4_json => $base_checks_v4_json,
+        base_checks_v6_json => $base_checks_v6_json,
     );
 
     if ($result->{error}) {
@@ -768,7 +800,7 @@ B<Arguments:>
         account => $account->{id_token},  # Optional: Account selection token
         name => $value,       # string - The monitor's TLS name.
         otlp_log_level => $value,       # hashref (MonitorLevelEdit) - Required. An expectation is set for each address family the monitor had
- when the form loaded, and only for those.
+        #   when the form loaded, and only for those.
     );
 
 B<Returns:>
@@ -794,6 +826,8 @@ B<Example:>
     my $result = update_monitor_config(
         $self->api_auth_params,           # Provides auth and context
         account => $account->{id_token},  # Account from hashref
+        name => $name,
+        otlp_log_level => $otlp_log_level,
     );
 
     if ($result->{error}) {

@@ -16,6 +16,8 @@ our @EXPORT_OK = qw(
     schedule_user_deletion
 );
 
+=encoding utf8
+
 =head1 NAME
 
 NP::CAPI::User - ConnectRPC client for UserService
@@ -24,69 +26,74 @@ NP::CAPI::User - ConnectRPC client for UserService
 
     use NP::CAPI::User qw(get_user update_user cancel_user_deletion schedule_user_deletion);
     # GetUser returns complete user information including accounts and invites.
-
-Authentication: Required via session middleware (sessions.GetUser).
-Authorization: User can view own profile; staff can view any user via id_token parameter.
-
-Replaces Perl: $user->accounts, $user->pending_invites
+    #
+    # Authentication: Required via session middleware (sessions.GetUser).
+    # Authorization: User can view own profile; staff can view any user via id_token parameter.
+    #
+    # Replaces Perl: $user->accounts, $user->pending_invites
     my $result = get_user(
         $self->api_auth_params,      # Provides auth and context
         account => $account->{id_token},
+        id_token => $id_token,
     );
 
     # UpdateUser updates user profile fields (name, username).
-
-Authentication: Required via session middleware (sessions.GetUser).
-Authorization: User can only update own profile (no staff override).
-
-Validation:
-- Username uniqueness enforced (returns error if username already exists)
-- Name cannot be empty string
-- Username cannot be empty string
-
-Replaces Perl: $user->name($new_name); $user->username($new_username); $user->save()
+    #
+    # Authentication: Required via session middleware (sessions.GetUser).
+    # Authorization: User can only update own profile (no staff override).
+    #
+    # Validation:
+    # - Username uniqueness enforced (returns error if username already exists)
+    # - Name cannot be empty string
+    # - Username cannot be empty string
+    #
+    # Replaces Perl: $user->name($new_name); $user->username($new_username); $user->save()
     my $result = update_user(
         $self->api_auth_params,      # Provides auth and context
         account => $account->{id_token},
+        name => $name,
+        username => $username,
     );
 
     # CancelUserDeletion cancels a scheduled user deletion.
-
-Authentication: Required via session middleware (sessions.GetUser).
-Authorization: User can cancel own deletion; staff can cancel any user's
-deletion via id_token (requires support_staff privilege).
-
-Side Effects:
-- Clears deletion_on timestamp
-- Deletes any pending deletion tasks (via DeleteUserDeletionTasks)
-- When staff acts on another user, writes an audit log row to each of the
-target user's accounts naming the acting staff user.
-
-Replaces Perl: $user->deletion_on(undef); $user->save()
-Used in Auth0 login flow (auto-cancel deletion on login)
+    #
+    # Authentication: Required via session middleware (sessions.GetUser).
+    # Authorization: User can cancel own deletion; staff can cancel any user's
+    # deletion via id_token (requires support_staff privilege).
+    #
+    # Side Effects:
+    # - Clears deletion_on timestamp
+    # - Deletes any pending deletion tasks (via DeleteUserDeletionTasks)
+    # - When staff acts on another user, writes an audit log row to each of the
+    # target user's accounts naming the acting staff user.
+    #
+    # Replaces Perl: $user->deletion_on(undef); $user->save()
+    # Used in Auth0 login flow (auto-cancel deletion on login)
     my $result = cancel_user_deletion(
         $self->api_auth_params,      # Provides auth and context
         account => $account->{id_token},
+        id_token => $id_token,
     );
 
     # ScheduleUserDeletion schedules a user for deletion at a future date.
-
-Authentication: Required via session middleware (sessions.GetUser).
-Authorization: User can schedule own deletion; staff can schedule any
-user's deletion via id_token (requires support_staff
-privilege).
-
-The server schedules deletion at a fixed delay (7 days) from receipt.
-
-Side Effects:
-- Sets deletion_on timestamp
-- When staff acts on another user, writes an audit log row to each of the
-target user's accounts naming the acting staff user.
-
-Replaces Perl: $user->deletion_on($date); $user->save()
+    #
+    # Authentication: Required via session middleware (sessions.GetUser).
+    # Authorization: User can schedule own deletion; staff can schedule any
+    # user's deletion via id_token (requires support_staff
+    # privilege).
+    #
+    # The server schedules deletion at a fixed delay (7 days) from receipt.
+    #
+    # Side Effects:
+    # - Sets deletion_on timestamp
+    # - When staff acts on another user, writes an audit log row to each of the
+    # target user's accounts naming the acting staff user.
+    #
+    # Replaces Perl: $user->deletion_on($date); $user->save()
     my $result = schedule_user_deletion(
         $self->api_auth_params,      # Provides auth and context
         account => $account->{id_token},
+        id_token => $id_token,
     );
 
 
@@ -174,8 +181,8 @@ B<Arguments:>
         $self->api_auth_params,      # Provides auth (user/session token) and context (X-Forwarded-For)
         account => $account->{id_token},  # Optional: Account selection token
         id_token => $value,       # string - id_token optionally specifies which user to retrieve.
- If omitted, returns authenticated user's profile.
- If provided, requires staff privileges to access other users.
+        #   If omitted, returns authenticated user's profile.
+        #   If provided, requires staff privileges to access other users.
     );
 
 B<Returns:>
@@ -195,7 +202,7 @@ Hashref with structure:
                 name => ...,  # string - name is the user's display name
                 public_profile => ...,  # bool - public_profile indicates if the user profile is public (LEGACY - being removed)
                 deletion_on => ...,  # string - deletion_on is when the user is scheduled for deletion (RFC3339 format)
- Empty string means not scheduled for deletion
+                #   Empty string means not scheduled for deletion
                 created_on => ...,  # string - created_on is when the user was created (RFC3339 format)
                 modified_on => ...,  # string - modified_on is when the user was last modified (RFC3339 format)
             },  # hashref (User) - user contains the complete user profile
@@ -210,7 +217,7 @@ Hashref with structure:
             },
             # ... more items
         ],  # arrayref[hashref (UserAccountSummary)] - accounts contains all accounts the user belongs to
- Uses UserAccountSummary to avoid circular dependency on AccountService
+            #   Uses UserAccountSummary to avoid circular dependency on AccountService
             invites => [
             {
                 invite_id => ...,  # int - invite_id is the numeric ID of the invite
@@ -224,7 +231,7 @@ Hashref with structure:
             },
             # ... more items
         ],  # arrayref[hashref (AccountInviteSummary)] - invites contains pending account invitations for this user
- Uses AccountInviteSummary to avoid circular dependency on AccountService
+            #   Uses AccountInviteSummary to avoid circular dependency on AccountService
             privileges => {
                 support_staff => ...,  # bool - support_staff allows access to admin endpoints like /manage/admin
                 monitor_admin => ...,  # bool - monitor_admin allows cross-account monitor access and management
@@ -249,13 +256,13 @@ user contains the complete user profile
 =item * B<accounts> (arrayref[hashref (UserAccountSummary)])
 
 accounts contains all accounts the user belongs to
- Uses UserAccountSummary to avoid circular dependency on AccountService
+Uses UserAccountSummary to avoid circular dependency on AccountService
 
 
 =item * B<invites> (arrayref[hashref (AccountInviteSummary)])
 
 invites contains pending account invitations for this user
- Uses AccountInviteSummary to avoid circular dependency on AccountService
+Uses AccountInviteSummary to avoid circular dependency on AccountService
 
 
 =item * B<privileges> (hashref (UserPrivileges))
@@ -274,6 +281,7 @@ B<Example:>
     my $result = get_user(
         $self->api_auth_params,           # Provides auth and context
         account => $account->{id_token},  # Account from hashref
+        id_token => $id_token,
     );
 
     if ($result->{error}) {
@@ -324,11 +332,11 @@ B<Arguments:>
         $self->api_auth_params,      # Provides auth (user/session token) and context (X-Forwarded-For)
         account => $account->{id_token},  # Optional: Account selection token
         name => $value,       # string - name is the user's display name (optional)
- If provided, cannot be empty string
+        #   If provided, cannot be empty string
         username => $value,       # string - username is the user's username (optional)
- If provided:
- - Cannot be empty string
- - Must be unique across all users (validated)
+        #   If provided:
+        #   - Cannot be empty string
+        #   - Must be unique across all users (validated)
     );
 
 B<Returns:>
@@ -349,11 +357,11 @@ Hashref with structure:
                 name => ...,  # string - name is the user's display name
                 public_profile => ...,  # bool - public_profile indicates if the user profile is public (LEGACY - being removed)
                 deletion_on => ...,  # string - deletion_on is when the user is scheduled for deletion (RFC3339 format)
- Empty string means not scheduled for deletion
+                #   Empty string means not scheduled for deletion
                 created_on => ...,  # string - created_on is when the user was created (RFC3339 format)
                 modified_on => ...,  # string - modified_on is when the user was last modified (RFC3339 format)
             },  # hashref (User) - user is the complete updated user object
- Perl MUST use this data, NOT reload from database
+            #   Perl MUST use this data, NOT reload from database
         },
         error        => undef,       # Error message (if any)
         trace_id     => "...",       # OpenTelemetry trace ID
@@ -373,7 +381,7 @@ success indicates if the update was successful
 =item * B<user> (hashref (User))
 
 user is the complete updated user object
- Perl MUST use this data, NOT reload from database
+Perl MUST use this data, NOT reload from database
 
 
 =back
@@ -387,6 +395,8 @@ B<Example:>
     my $result = update_user(
         $self->api_auth_params,           # Provides auth and context
         account => $account->{id_token},  # Account from hashref
+        name => $name,
+        username => $username,
     );
 
     if ($result->{error}) {
@@ -441,8 +451,8 @@ B<Arguments:>
         $self->api_auth_params,      # Provides auth (user/session token) and context (X-Forwarded-For)
         account => $account->{id_token},  # Optional: Account selection token
         id_token => $value,       # string - id_token optionally specifies which user to cancel deletion for.
- If omitted, cancels the authenticated user's deletion.
- If provided, requires support_staff privilege.
+        #   If omitted, cancels the authenticated user's deletion.
+        #   If provided, requires support_staff privilege.
     );
 
 B<Returns:>
@@ -463,13 +473,13 @@ Hashref with structure:
                 name => ...,  # string - name is the user's display name
                 public_profile => ...,  # bool - public_profile indicates if the user profile is public (LEGACY - being removed)
                 deletion_on => ...,  # string - deletion_on is when the user is scheduled for deletion (RFC3339 format)
- Empty string means not scheduled for deletion
+                #   Empty string means not scheduled for deletion
                 created_on => ...,  # string - created_on is when the user was created (RFC3339 format)
                 modified_on => ...,  # string - modified_on is when the user was last modified (RFC3339 format)
             },  # hashref (User) - user is the complete updated user object for the *target* user
- (deletion_on cleared). When staff acts on another user this is the
- target, not the caller.
- Perl MUST use this data, NOT reload from database
+            #   (deletion_on cleared). When staff acts on another user this is the
+            #   target, not the caller.
+            #   Perl MUST use this data, NOT reload from database
         },
         error        => undef,       # Error message (if any)
         trace_id     => "...",       # OpenTelemetry trace ID
@@ -489,9 +499,9 @@ success indicates if the cancellation was successful
 =item * B<user> (hashref (User))
 
 user is the complete updated user object for the *target* user
- (deletion_on cleared). When staff acts on another user this is the
- target, not the caller.
- Perl MUST use this data, NOT reload from database
+(deletion_on cleared). When staff acts on another user this is the
+target, not the caller.
+Perl MUST use this data, NOT reload from database
 
 
 =back
@@ -505,6 +515,7 @@ B<Example:>
     my $result = cancel_user_deletion(
         $self->api_auth_params,           # Provides auth and context
         account => $account->{id_token},  # Account from hashref
+        id_token => $id_token,
     );
 
     if ($result->{error}) {
@@ -559,8 +570,8 @@ B<Arguments:>
         $self->api_auth_params,      # Provides auth (user/session token) and context (X-Forwarded-For)
         account => $account->{id_token},  # Optional: Account selection token
         id_token => $value,       # string - id_token optionally specifies which user to schedule for deletion.
- If omitted, schedules the authenticated user.
- If provided, requires support_staff privilege.
+        #   If omitted, schedules the authenticated user.
+        #   If provided, requires support_staff privilege.
     );
 
 B<Returns:>
@@ -581,13 +592,13 @@ Hashref with structure:
                 name => ...,  # string - name is the user's display name
                 public_profile => ...,  # bool - public_profile indicates if the user profile is public (LEGACY - being removed)
                 deletion_on => ...,  # string - deletion_on is when the user is scheduled for deletion (RFC3339 format)
- Empty string means not scheduled for deletion
+                #   Empty string means not scheduled for deletion
                 created_on => ...,  # string - created_on is when the user was created (RFC3339 format)
                 modified_on => ...,  # string - modified_on is when the user was last modified (RFC3339 format)
             },  # hashref (User) - user is the complete updated user object for the *target* user
- (with deletion_on set). When staff acts on another user this is the
- target, not the caller.
- Perl MUST use this data, NOT reload from database
+            #   (with deletion_on set). When staff acts on another user this is the
+            #   target, not the caller.
+            #   Perl MUST use this data, NOT reload from database
         },
         error        => undef,       # Error message (if any)
         trace_id     => "...",       # OpenTelemetry trace ID
@@ -607,9 +618,9 @@ success indicates if the scheduling was successful
 =item * B<user> (hashref (User))
 
 user is the complete updated user object for the *target* user
- (with deletion_on set). When staff acts on another user this is the
- target, not the caller.
- Perl MUST use this data, NOT reload from database
+(with deletion_on set). When staff acts on another user this is the
+target, not the caller.
+Perl MUST use this data, NOT reload from database
 
 
 =back
@@ -623,6 +634,7 @@ B<Example:>
     my $result = schedule_user_deletion(
         $self->api_auth_params,           # Provides auth and context
         account => $account->{id_token},  # Account from hashref
+        id_token => $id_token,
     );
 
     if ($result->{error}) {

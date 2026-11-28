@@ -68,6 +68,8 @@ use constant {
     AUTH_TYPE_DELEGATED => 'AUTH_TYPE_DELEGATED',
 };
 
+=encoding utf8
+
 =head1 NAME
 
 NP::CAPI::Account - ConnectRPC client for AccountService
@@ -76,222 +78,265 @@ NP::CAPI::Account - ConnectRPC client for AccountService
 
     use NP::CAPI::Account qw(get_account_status validate_session delete_session create_account update_account remove_user_from_account create_user_task list_user_tasks get_user_task get_account_server_verification_status get_accounts_to_notify get_account_users get_user_accounts get_account_invites create_account_invite accept_account_invite resend_account_invite get_account update_account_monitor_config update_account_flags can_delete_account schedule_account_deletion cancel_account_deletion check_user_deletion_eligibility get_related_accounts who_am_i);
     # GetAccountStatus returns the current monitor eligibility and status for an account.
-Authentication is handled by middleware - the account is extracted from the session context.
+    # Authentication is handled by middleware - the account is extracted from the session context.
     my $result = get_account_status(
         $self->api_auth_params,      # Provides auth and context
         account => $account->{id_token},
     );
 
     # ValidateSession validates a session token and returns user information.
-This is called by the Perl frontend on each request to validate the user's session.
-Authentication: Required (service key).
+    # This is called by the Perl frontend on each request to validate the user's session.
+    # Authentication: Required (service key).
     my $result = validate_session(
         $self->api_auth_params,      # Provides auth and context
         account => $account->{id_token},
+        id_token => $id_token,
     );
 
     # DeleteSession deletes a session by its token.
-This is called during logout to invalidate the session.
-Authentication: Required (service key).
+    # This is called during logout to invalidate the session.
+    # Authentication: Required (service key).
     my $result = delete_session(
         $self->api_auth_params,      # Provides auth and context
         account => $account->{id_token},
+        session_token => $session_token,
     );
 
     # CreateAccount creates a new account for the authenticated user.
-Authentication: Required via session middleware (sessions.GetUser).
-Authorization: None required for own account creation.
+    # Authentication: Required via session middleware (sessions.GetUser).
+    # Authorization: None required for own account creation.
     my $result = create_account(
         $self->api_auth_params,      # Provides auth and context
         account => $account->{id_token},
+        name => $name,
     );
 
     # UpdateAccount updates account fields.
-Authentication: Required via session middleware (sessions.GetUser + sessions.GetAccount).
-Authorization: User must have edit access (see permission model).
+    # Authentication: Required via session middleware (sessions.GetUser + sessions.GetAccount).
+    # Authorization: User must have edit access (see permission model).
     my $result = update_account(
         $self->api_auth_params,      # Provides auth and context
         account => $account->{id_token},
+        name => $name,
+        organization_name => $organization_name,
+        organization_url => $organization_url,
+        url_slug => $url_slug,
+        public_profile => $public_profile,
     );
 
     # RemoveUserFromAccount removes a user from an account.
-Authentication: Required via session middleware (sessions.GetUser + sessions.GetAccount).
-Authorization: User must have edit access and cannot remove themselves.
+    # Authentication: Required via session middleware (sessions.GetUser + sessions.GetAccount).
+    # Authorization: User must have edit access and cannot remove themselves.
     my $result = remove_user_from_account(
         $self->api_auth_params,      # Provides auth and context
         account => $account->{id_token},
+        id_token => $id_token,
     );
 
     # CreateUserTask creates a user task (download, delete, etc.).
-Authentication: Required via session middleware (sessions.GetUser).
-Authorization: User can only create tasks for themselves.
+    # Authentication: Required via session middleware (sessions.GetUser).
+    # Authorization: User can only create tasks for themselves.
     my $result = create_user_task(
         $self->api_auth_params,      # Provides auth and context
         account => $account->{id_token},
+        task_type => $task_type,
+        status => $status,
+        execute_on_unix => $execute_on_unix,
     );
 
     # ListUserTasks lists user tasks by type.
-Authentication: Required via session middleware (sessions.GetUser).
-Authorization: User can only list their own tasks.
+    # Authentication: Required via session middleware (sessions.GetUser).
+    # Authorization: User can only list their own tasks.
     my $result = list_user_tasks(
         $self->api_auth_params,      # Provides auth and context
         account => $account->{id_token},
+        task_type => $task_type,
     );
 
     # GetUserTask gets a user task by traceid.
-Authentication: Required via session middleware (sessions.GetUser).
-Authorization: User can only get their own tasks.
+    # Authentication: Required via session middleware (sessions.GetUser).
+    # Authorization: User can only get their own tasks.
     my $result = get_user_task(
         $self->api_auth_params,      # Provides auth and context
         account => $account->{id_token},
+        traceid => $traceid,
     );
 
     # GetAccountServerVerificationStatus returns server verification counts for an account.
-Whether the account can add servers is AccountPermissions.can_add_servers.
-Authentication: Required via session middleware (sessions.GetAccount).
+    # Whether the account can add servers is AccountPermissions.can_add_servers.
+    # Authentication: Required via session middleware (sessions.GetAccount).
     my $result = get_account_server_verification_status(
         $self->api_auth_params,      # Provides auth and context
         account => $account->{id_token},
     );
 
     # GetAccountsToNotify returns account IDs that need server alert notifications.
-Finds accounts with servers scoring below threshold that haven't been notified recently.
-Authentication: Admin only.
+    # Finds accounts with servers scoring below threshold that haven't been notified recently.
+    # Authentication: Admin only.
     my $result = get_accounts_to_notify(
         $self->api_auth_params,      # Provides auth and context
         account => $account->{id_token},
+        score_threshold => $score_threshold,
+        grace_period_days => $grace_period_days,
     );
 
     # GetAccountUsers returns the list of users in an account.
-Authentication: Required via session middleware (sessions.GetAccount).
-Authorization: User must have access to the account.
+    # Authentication: Required via session middleware (sessions.GetAccount).
+    # Authorization: User must have access to the account.
     my $result = get_account_users(
         $self->api_auth_params,      # Provides auth and context
         account => $account->{id_token},
     );
 
     # GetUserAccounts returns the list of accounts for the authenticated user.
-Authentication: Required via session middleware (sessions.GetUser).
+    # Authentication: Required via session middleware (sessions.GetUser).
     my $result = get_user_accounts(
         $self->api_auth_params,      # Provides auth and context
         account => $account->{id_token},
     );
 
     # GetAccountInvites returns pending invites for an account or user.
-Authentication: Required via session middleware.
-Authorization: Can view invites sent to you or for accounts you manage.
+    # Authentication: Required via session middleware.
+    # Authorization: Can view invites sent to you or for accounts you manage.
     my $result = get_account_invites(
         $self->api_auth_params,      # Provides auth and context
         account => $account->{id_token},
+        for_user => $for_user,
     );
 
     # CreateAccountInvite creates a new account invitation.
-Authentication: Required via session middleware (sessions.GetAccount).
-Authorization: User must have edit access to the account.
+    # Authentication: Required via session middleware (sessions.GetAccount).
+    # Authorization: User must have edit access to the account.
     my $result = create_account_invite(
         $self->api_auth_params,      # Provides auth and context
         account => $account->{id_token},
+        email => $email,
     );
 
     # AcceptAccountInvite accepts a pending invitation.
-Authentication: Required via session middleware (sessions.GetUser).
-Authorization: Invite must be for authenticated user's email or user_id.
+    # Authentication: Required via session middleware (sessions.GetUser).
+    # Authorization: Invite must be for authenticated user's email or user_id.
     my $result = accept_account_invite(
         $self->api_auth_params,      # Provides auth and context
         account => $account->{id_token},
+        code => $code,
     );
 
     # ResendAccountInvite resends the invitation email.
-Authentication: Required via session middleware (sessions.GetAccount).
-Authorization: User must have edit access to the account.
+    # Authentication: Required via session middleware (sessions.GetAccount).
+    # Authorization: User must have edit access to the account.
     my $result = resend_account_invite(
         $self->api_auth_params,      # Provides auth and context
         account => $account->{id_token},
+        invite_id => $invite_id,
     );
 
     # GetAccount returns full account information.
-Authentication: Required via session middleware (sessions.GetAccount).
-Authorization: User must have access to the account.
+    # Authentication: Required via session middleware (sessions.GetAccount).
+    # Authorization: User must have access to the account.
     my $result = get_account(
         $self->api_auth_params,      # Provides auth and context
         account => $account->{id_token},
+        mode => $mode,
+        include_permissions => $include_permissions,
+        include_users => $include_users,
+        include_subscriptions => $include_subscriptions,
+        include_monitor_config => $include_monitor_config,
+        include_servers_summary => $include_servers_summary,
+        include_servers => $include_servers,
+        include_vendor_zones => $include_vendor_zones,
+        include_monitors => $include_monitors,
+        include_flags => $include_flags,
+        include_counts => $include_counts,
     );
 
     # UpdateAccountMonitorConfig updates the monitor-related account flags.
-Authentication: Required via session middleware (sessions.GetAccount).
-Authorization: monitor_admin privilege required.
-Behavior: unset request fields are left unchanged; the update and its
-audit log row are written in one transaction.
-Deprecated: use UpdateAccountFlags.
+    # Authentication: Required via session middleware (sessions.GetAccount).
+    # Authorization: monitor_admin privilege required.
+    # Behavior: unset request fields are left unchanged; the update and its
+    # audit log row are written in one transaction.
+    # Deprecated: use UpdateAccountFlags.
     my $result = update_account_monitor_config(
         $self->api_auth_params,      # Provides auth and context
         account => $account->{id_token},
+        monitor_enabled => $monitor_enabled,
+        monitor_limit => $monitor_limit,
+        monitors_per_server_limit => $monitors_per_server_limit,
     );
 
     # UpdateAccountFlags changes staff-set settings on the selected account.
-Authentication: Required via session middleware (sessions.GetAccount).
-Authorization: monitor fields require monitor_admin and
-allow_unverified_servers requires support_staff. A request with any
-unauthorized field is rejected in full.
-Behavior: unset fields are left unchanged. Zero and false clear overrides.
-The update and its audit log row are written in one transaction.
+    # Authentication: Required via session middleware (sessions.GetAccount).
+    # Authorization: monitor fields require monitor_admin and
+    # allow_unverified_servers requires support_staff. A request with any
+    # unauthorized field is rejected in full.
+    # Behavior: unset fields are left unchanged. Zero and false clear overrides.
+    # The update and its audit log row are written in one transaction.
     my $result = update_account_flags(
         $self->api_auth_params,      # Provides auth and context
         account => $account->{id_token},
+        monitor_enabled => $monitor_enabled,
+        monitor_limit => $monitor_limit,
+        monitors_per_server_limit => $monitors_per_server_limit,
+        allow_unverified_servers => $allow_unverified_servers,
     );
 
     # CanDeleteAccount checks if an account can be deleted.
-Authentication: Required via session middleware.
-Authorization: User must have access to the account being checked.
+    # Authentication: Required via session middleware.
+    # Authorization: User must have access to the account being checked.
     my $result = can_delete_account(
         $self->api_auth_params,      # Provides auth and context
         account => $account->{id_token},
+        id_token => $id_token,
     );
 
     # ScheduleAccountDeletion sets accounts.deletion_on so a background task
-will permanently remove the account at that time.
-Authentication: Required via session middleware.
-Authorization: Staff only (support_staff privilege).
-Behavior: validates eligibility (no active servers, vendor zones, active
-monitors, or members who would be orphaned) and that deletion_on is at
-least 7 days in the future. Returns blockers without writing when any
-are present. On success writes an audit log row naming the acting staff.
+    # will permanently remove the account at that time.
+    # Authentication: Required via session middleware.
+    # Authorization: Staff only (support_staff privilege).
+    # Behavior: validates eligibility (no active servers, vendor zones, active
+    # monitors, or members who would be orphaned) and that deletion_on is at
+    # least 7 days in the future. Returns blockers without writing when any
+    # are present. On success writes an audit log row naming the acting staff.
     my $result = schedule_account_deletion(
         $self->api_auth_params,      # Provides auth and context
         account => $account->{id_token},
+        account_id_token => $account_id_token,
     );
 
     # CancelAccountDeletion clears accounts.deletion_on.
-Authentication: Required via session middleware.
-Authorization: members of the account and support_staff.
+    # Authentication: Required via session middleware.
+    # Authorization: members of the account and support_staff.
     my $result = cancel_account_deletion(
         $self->api_auth_params,      # Provides auth and context
         account => $account->{id_token},
+        account_id_token => $account_id_token,
     );
 
     # CheckUserDeletionEligibility checks if a user can be deleted.
-Validates all accounts owned solely by the user and returns blocker details.
-Authentication: Required via session middleware.
-Authorization: User must be the target user or staff.
+    # Validates all accounts owned solely by the user and returns blocker details.
+    # Authentication: Required via session middleware.
+    # Authorization: User must be the target user or staff.
     my $result = check_user_deletion_eligibility(
         $self->api_auth_params,      # Provides auth and context
         account => $account->{id_token},
+        id_token => $id_token,
     );
 
     # GetRelatedAccounts returns accounts related to the source account for server moves.
-Returns different results based on caller role:
-- Non-staff: accounts where caller is a member
-- Staff: accounts sharing users with source account
-Authentication: Required via session middleware (sessions.GetUser + sessions.GetAccount).
+    # Returns different results based on caller role:
+    # - Non-staff: accounts where caller is a member
+    # - Staff: accounts sharing users with source account
+    # Authentication: Required via session middleware (sessions.GetUser + sessions.GetAccount).
     my $result = get_related_accounts(
         $self->api_auth_params,      # Provides auth and context
         account => $account->{id_token},
+        account_id_token => $account_id_token,
     );
 
     # WhoAmI returns identity information for the authenticated entity.
-Works with all authentication types: session tokens, user API keys,
-account API keys, and monitor API keys.
-Authentication: Required (any auth type accepted).
+    # Works with all authentication types: session tokens, user API keys,
+    # account API keys, and monitor API keys.
+    # Authentication: Required (any auth type accepted).
     my $result = who_am_i(
         $self->api_auth_params,      # Provides auth and context
         account => $account->{id_token},
@@ -389,18 +434,18 @@ Hashref with structure:
         connect_code => undef,       # ConnectRPC error code (or undef)
         data         => {            # Response data
             enabled => ...,  # bool - enabled indicates if the account has access to monitor features.
- True if: account has existing monitors, has verified servers for required duration,
- or has the monitor_enabled flag set.
+            #   True if: account has existing monitors, has verified servers for required duration,
+            #   or has the monitor_enabled flag set.
             can_register => ...,  # bool - can_register indicates if the account can register new monitors.
- True if: enabled is true, account hasn't reached monitor limit,
- global limit not reached, and registration not disabled.
+            #   True if: enabled is true, account hasn't reached monitor limit,
+            #   global limit not reached, and registration not disabled.
             global_limit_reached => ...,  # bool - global_limit_reached indicates if new monitor registration is blocked
- system-wide due to capacity limits. Only present when true.
+            #   system-wide due to capacity limits. Only present when true.
             server_months => ...,  # int - server_months is the number of months servers must be verified
- before an account becomes eligible for monitors.
+            #   before an account becomes eligible for monitors.
             monitor_count => ...,  # int - monitor_count is the current number of active monitors for this account.
             monitor_limit => ...,  # int - monitor_limit is the maximum number of monitors this account can have.
- Default is 3, but can be customized per account.
+            #   Default is 3, but can be customized per account.
         },
         error        => undef,       # Error message (if any)
         trace_id     => "...",       # OpenTelemetry trace ID
@@ -456,9 +501,9 @@ B<Arguments:>
         $self->api_auth_params,      # Provides auth (user/session token) and context (X-Forwarded-For)
         account => $account->{id_token},  # Optional: Account selection token
         id_token => $value,       # string - id_token optionally specifies which account to use (from ?a= parameter)
- If provided, validates user has access to this account
- If omitted, returns user's default account (first account in user's list)
- Returns error if id_token specified but user lacks access
+        #   If provided, validates user has access to this account
+        #   If omitted, returns user's default account (first account in user's list)
+        #   Returns error if id_token specified but user lacks access
     );
 
 B<Returns:>
@@ -472,13 +517,13 @@ Hashref with structure:
         data         => {            # Response data
             valid => ...,  # bool - valid indicates if the session token is valid and active.
             user_id => ...,  # int - user_id is the numeric ID of the authenticated user.
- Only present when valid is true.
+            #   Only present when valid is true.
             email => ...,  # string - email is the user's email address.
- Only present when valid is true.
+            #   Only present when valid is true.
             username => ...,  # string - username is the user's username.
- Only present when valid is true.
+            #   Only present when valid is true.
             id_token => ...,  # string - id_token is the user's id_token for identification.
- Only present when valid is true.
+            #   Only present when valid is true.
             account => {
                 account_id => ...,  # int - Core database fields
                 id_token => ...,  # string
@@ -494,43 +539,43 @@ Hashref with structure:
                 public_url => ...,  # string
                 display_name => ...,  # string
                 deletion_on => ...,  # string - deletion_on is the RFC3339 timestamp when the account is scheduled for
- deletion by the accountdelete background task. Unset when no deletion
- is scheduled.
+                #   deletion by the accountdelete background task. Unset when no deletion
+                #   is scheduled.
                 stripe_customer_id => ...,  # string - stripe_customer_id is the account's Stripe customer. Unset until the
- account's first checkout. Callers bill this customer for the account's
- subscription; deriving one of their own mints a duplicate.
+                #   account's first checkout. Callers bill this customer for the account's
+                #   subscription; deriving one of their own mints a duplicate.
                 stripe_billing_email => ...,  # string - stripe_billing_email is the Stripe customer's primary email, the account's
- billing contact, as last saved from Stripe. Set only when the caller has
- permissions.can_manage_billing (ValidateSession). Unset when the account
- has no customer yet or the customer has no email.
+                #   billing contact, as last saved from Stripe. Set only when the caller has
+                #   permissions.can_manage_billing (ValidateSession). Unset when the account
+                #   has no customer yet or the customer has no email.
                 subscription_summary => ...,  # hashref (SubscriptionSummary) - Subscription summary (computed from account_subscriptions)
             },  # hashref (AccountContext) - account is the current account context (specified or default)
- Omitted if user has no accounts or account is inaccessible
+            #   Omitted if user has no accounts or account is inaccessible
             permissions => {
                 can_edit => ...,  # bool - can_edit: may change the account's settings and team: members,
- support_staff and vendor_admin.
+                #   support_staff and vendor_admin.
                 can_view => ...,  # bool - can_view: a member, or staff who selected the account. Always true when
- an account is selected.
+                #   an account is selected.
                 can_add_servers => ...,  # bool - can_add_servers: may add servers: members and support_staff, and the
- account's server verification status allows it:
- - Allow if no servers yet
- - Block if 2+ unverified servers unless the account allows them
- - Otherwise allow
+                #   account's server verification status allows it:
+                #   - Allow if no servers yet
+                #   - Block if 2+ unverified servers unless the account allows them
+                #   - Otherwise allow
                 can_manage_billing => ...,  # bool - can_manage_billing: may manage billing: members and vendor_admin.
             },  # hashref (AccountPermissions) - permissions for the authenticated user on this account
- Only present if account is present
+            #   Only present if account is present
             privileges => {
                 support_staff => ...,  # bool - support_staff allows access to admin endpoints like /manage/admin
                 monitor_admin => ...,  # bool - monitor_admin allows cross-account monitor access and management
                 vendor_admin => ...,  # bool - vendor_admin allows vendor zone management
             },  # hashref (UserPrivileges) - privileges contains the user's global privilege flags
- Only present when valid is true
+            #   Only present when valid is true
             deletion_on => ...,  # string - deletion_on is the timestamp when the user is scheduled for deletion.
- RFC3339 format string (e.g., "2025-02-15T10:30:00Z").
- Only present if the user has scheduled deletion.
+            #   RFC3339 format string (e.g., "2025-02-15T10:30:00Z").
+            #   Only present if the user has scheduled deletion.
             csrf_token => ...,  # string - csrf_token is the CSRF protection token for this session.
- Generated on session creation or after 24h idle.
- Only present when valid is true.
+            #   Generated on session creation or after 24h idle.
+            #   Only present when valid is true.
         },
         error        => undef,       # Error message (if any)
         trace_id     => "...",       # OpenTelemetry trace ID
@@ -550,57 +595,57 @@ valid indicates if the session token is valid and active.
 =item * B<user_id> (int)
 
 user_id is the numeric ID of the authenticated user.
- Only present when valid is true.
+Only present when valid is true.
 
 
 =item * B<email> (string)
 
 email is the user's email address.
- Only present when valid is true.
+Only present when valid is true.
 
 
 =item * B<username> (string)
 
 username is the user's username.
- Only present when valid is true.
+Only present when valid is true.
 
 
 =item * B<id_token> (string)
 
 id_token is the user's id_token for identification.
- Only present when valid is true.
+Only present when valid is true.
 
 
 =item * B<account> (hashref (AccountContext))
 
 account is the current account context (specified or default)
- Omitted if user has no accounts or account is inaccessible
+Omitted if user has no accounts or account is inaccessible
 
 
 =item * B<permissions> (hashref (AccountPermissions))
 
 permissions for the authenticated user on this account
- Only present if account is present
+Only present if account is present
 
 
 =item * B<privileges> (hashref (UserPrivileges))
 
 privileges contains the user's global privilege flags
- Only present when valid is true
+Only present when valid is true
 
 
 =item * B<deletion_on> (string)
 
 deletion_on is the timestamp when the user is scheduled for deletion.
- RFC3339 format string (e.g., "2025-02-15T10:30:00Z").
- Only present if the user has scheduled deletion.
+RFC3339 format string (e.g., "2025-02-15T10:30:00Z").
+Only present if the user has scheduled deletion.
 
 
 =item * B<csrf_token> (string)
 
 csrf_token is the CSRF protection token for this session.
- Generated on session creation or after 24h idle.
- Only present when valid is true.
+Generated on session creation or after 24h idle.
+Only present when valid is true.
 
 
 =back
@@ -614,6 +659,7 @@ B<Example:>
     my $result = validate_session(
         $self->api_auth_params,           # Provides auth and context
         account => $account->{id_token},  # Account from hashref
+        id_token => $id_token,
     );
 
     if ($result->{error}) {
@@ -656,8 +702,8 @@ B<Arguments:>
         $self->api_auth_params,      # Provides auth (user/session token) and context (X-Forwarded-For)
         account => $account->{id_token},  # Optional: Account selection token
         session_token => $value,       # string - session_token is the session token to delete.
- Format: "nps_{key}_{checksum}" or "nps_{key}_{checksum};{timestamp}"
- Required.
+        #   Format: "nps_{key}_{checksum}" or "nps_{key}_{checksum};{timestamp}"
+        #   Required.
     );
 
 B<Returns:>
@@ -670,7 +716,7 @@ Hashref with structure:
         connect_code => undef,       # ConnectRPC error code (or undef)
         data         => {            # Response data
             deleted => ...,  # bool - deleted indicates if the session was successfully deleted.
- True if the session existed and was deleted, or if it didn't exist (idempotent).
+            #   True if the session existed and was deleted, or if it didn't exist (idempotent).
         },
         error        => undef,       # Error message (if any)
         trace_id     => "...",       # OpenTelemetry trace ID
@@ -685,6 +731,7 @@ B<Example:>
     my $result = delete_session(
         $self->api_auth_params,           # Provides auth and context
         account => $account->{id_token},  # Account from hashref
+        session_token => $session_token,
     );
 
     if ($result->{error}) {
@@ -777,6 +824,7 @@ B<Example:>
     my $result = create_account(
         $self->api_auth_params,           # Provides auth and context
         account => $account->{id_token},  # Account from hashref
+        name => $name,
     );
 
     if ($result->{error}) {
@@ -819,7 +867,7 @@ B<Arguments:>
         $self->api_auth_params,      # Provides auth (user/session token) and context (X-Forwarded-For)
         account => $account->{id_token},  # Optional: Account selection token
         name => $value,       # string - Fields to update (only provided fields are updated)
- If a field is not set in the request, it remains unchanged
+        #   If a field is not set in the request, it remains unchanged
         organization_name => $value,       # string
         organization_url => $value,       # string
         url_slug => $value,       # string
@@ -880,6 +928,11 @@ B<Example:>
     my $result = update_account(
         $self->api_auth_params,           # Provides auth and context
         account => $account->{id_token},  # Account from hashref
+        name => $name,
+        organization_name => $organization_name,
+        organization_url => $organization_url,
+        url_slug => $url_slug,
+        public_profile => $public_profile,
     );
 
     if ($result->{error}) {
@@ -952,6 +1005,7 @@ B<Example:>
     my $result = remove_user_from_account(
         $self->api_auth_params,           # Provides auth and context
         account => $account->{id_token},  # Account from hashref
+        id_token => $id_token,
     );
 
     if ($result->{error}) {
@@ -1009,7 +1063,7 @@ Hashref with structure:
         data         => {            # Response data
             task_id => ...,  # int - task_id is the ID of the created task
             traceid => ...,  # string - traceid links this task to trace logs for async processing
- Used by background workers to correlate task execution with original request
+            #   Used by background workers to correlate task execution with original request
         },
         error        => undef,       # Error message (if any)
         trace_id     => "...",       # OpenTelemetry trace ID
@@ -1024,6 +1078,9 @@ B<Example:>
     my $result = create_user_task(
         $self->api_auth_params,           # Provides auth and context
         account => $account->{id_token},  # Account from hashref
+        task_type => $task_type,
+        status => $status,
+        execute_on_unix => $execute_on_unix,
     );
 
     if ($result->{error}) {
@@ -1087,7 +1144,7 @@ Hashref with structure:
                 traceid => ...,  # string - traceid is the trace ID linking to async processing logs
                 created_on_unix => ...,  # int - created_on_unix is the creation timestamp in Unix seconds
                 download_url => ...,  # string - download_url is the computed download URL (empty if not ready)
- Format: /manage/account/download/data/{traceid}/{filename}
+                #   Format: /manage/account/download/data/{traceid}/{filename}
                 status_url => ...,  # string - status_url is the URL from the status JSON (for redirect)
                 status_error => ...,  # string - status_error is the error from the status JSON (if any)
             },
@@ -1120,6 +1177,7 @@ B<Example:>
     my $result = list_user_tasks(
         $self->api_auth_params,           # Provides auth and context
         account => $account->{id_token},  # Account from hashref
+        task_type => $task_type,
     );
 
     if ($result->{error}) {
@@ -1180,7 +1238,7 @@ Hashref with structure:
                 traceid => ...,  # string - traceid is the trace ID linking to async processing logs
                 created_on_unix => ...,  # int - created_on_unix is the creation timestamp in Unix seconds
                 download_url => ...,  # string - download_url is the computed download URL (empty if not ready)
- Format: /manage/account/download/data/{traceid}/{filename}
+                #   Format: /manage/account/download/data/{traceid}/{filename}
                 status_url => ...,  # string - status_url is the URL from the status JSON (for redirect)
                 status_error => ...,  # string - status_error is the error from the status JSON (if any)
             },  # hashref (UserTask) - task is the user task
@@ -1211,6 +1269,7 @@ B<Example:>
     my $result = get_user_task(
         $self->api_auth_params,           # Provides auth and context
         account => $account->{id_token},  # Account from hashref
+        traceid => $traceid,
     );
 
     if ($result->{error}) {
@@ -1360,6 +1419,8 @@ B<Example:>
     my $result = get_accounts_to_notify(
         $self->api_auth_params,           # Provides auth and context
         account => $account->{id_token},  # Account from hashref
+        score_threshold => $score_threshold,
+        grace_period_days => $grace_period_days,
     );
 
     if ($result->{error}) {
@@ -1581,7 +1642,7 @@ B<Arguments:>
         $self->api_auth_params,      # Provides auth (user/session token) and context (X-Forwarded-For)
         account => $account->{id_token},  # Optional: Account selection token
         for_user => $value,       # bool - for_user when true, returns invites sent to the authenticated user
- When false (default), returns invites for the authenticated account
+        #   When false (default), returns invites for the authenticated account
     );
 
 B<Returns:>
@@ -1636,6 +1697,7 @@ B<Example:>
     my $result = get_account_invites(
         $self->api_auth_params,           # Provides auth and context
         account => $account->{id_token},  # Account from hashref
+        for_user => $for_user,
     );
 
     if ($result->{error}) {
@@ -1706,6 +1768,7 @@ B<Example:>
     my $result = create_account_invite(
         $self->api_auth_params,           # Provides auth and context
         account => $account->{id_token},  # Account from hashref
+        email => $email,
     );
 
     if ($result->{error}) {
@@ -1775,6 +1838,7 @@ B<Example:>
     my $result = accept_account_invite(
         $self->api_auth_params,           # Provides auth and context
         account => $account->{id_token},  # Account from hashref
+        code => $code,
     );
 
     if ($result->{error}) {
@@ -1843,6 +1907,7 @@ B<Example:>
     my $result = resend_account_invite(
         $self->api_auth_params,           # Provides auth and context
         account => $account->{id_token},  # Account from hashref
+        invite_id => $invite_id,
     );
 
     if ($result->{error}) {
@@ -1921,27 +1986,27 @@ Hashref with structure:
                 public_url => ...,  # string
                 display_name => ...,  # string
                 deletion_on => ...,  # string - deletion_on is the RFC3339 timestamp when the account is scheduled for
- deletion by the accountdelete background task. Unset when no deletion
- is scheduled.
+                #   deletion by the accountdelete background task. Unset when no deletion
+                #   is scheduled.
                 stripe_customer_id => ...,  # string - stripe_customer_id is the account's Stripe customer. Unset until the
- account's first checkout. Callers bill this customer for the account's
- subscription; deriving one of their own mints a duplicate.
+                #   account's first checkout. Callers bill this customer for the account's
+                #   subscription; deriving one of their own mints a duplicate.
                 stripe_billing_email => ...,  # string - stripe_billing_email is the Stripe customer's primary email, the account's
- billing contact, as last saved from Stripe. Set only when the caller has
- permissions.can_manage_billing (ValidateSession). Unset when the account
- has no customer yet or the customer has no email.
+                #   billing contact, as last saved from Stripe. Set only when the caller has
+                #   permissions.can_manage_billing (ValidateSession). Unset when the account
+                #   has no customer yet or the customer has no email.
                 subscription_summary => ...,  # hashref (SubscriptionSummary) - Subscription summary (computed from account_subscriptions)
             },  # hashref (AccountContext) - Core account with computed fields (always included)
             permissions => {
                 can_edit => ...,  # bool - can_edit: may change the account's settings and team: members,
- support_staff and vendor_admin.
+                #   support_staff and vendor_admin.
                 can_view => ...,  # bool - can_view: a member, or staff who selected the account. Always true when
- an account is selected.
+                #   an account is selected.
                 can_add_servers => ...,  # bool - can_add_servers: may add servers: members and support_staff, and the
- account's server verification status allows it:
- - Allow if no servers yet
- - Block if 2+ unverified servers unless the account allows them
- - Otherwise allow
+                #   account's server verification status allows it:
+                #   - Allow if no servers yet
+                #   - Block if 2+ unverified servers unless the account allows them
+                #   - Otherwise allow
                 can_manage_billing => ...,  # bool - can_manage_billing: may manage billing: members and vendor_admin.
             },  # hashref (AccountPermissions) - Optional fields (based on mode or custom flags)
             users => [
@@ -2085,6 +2150,17 @@ B<Example:>
     my $result = get_account(
         $self->api_auth_params,           # Provides auth and context
         account => $account->{id_token},  # Account from hashref
+        mode => $mode,
+        include_permissions => $include_permissions,
+        include_users => $include_users,
+        include_subscriptions => $include_subscriptions,
+        include_monitor_config => $include_monitor_config,
+        include_servers_summary => $include_servers_summary,
+        include_servers => $include_servers,
+        include_vendor_zones => $include_vendor_zones,
+        include_monitors => $include_monitors,
+        include_flags => $include_flags,
+        include_counts => $include_counts,
     );
 
     if ($result->{error}) {
@@ -2183,6 +2259,9 @@ B<Example:>
     my $result = update_account_monitor_config(
         $self->api_auth_params,           # Provides auth and context
         account => $account->{id_token},  # Account from hashref
+        monitor_enabled => $monitor_enabled,
+        monitor_limit => $monitor_limit,
+        monitors_per_server_limit => $monitors_per_server_limit,
     );
 
     if ($result->{error}) {
@@ -2274,6 +2353,10 @@ B<Example:>
     my $result = update_account_flags(
         $self->api_auth_params,           # Provides auth and context
         account => $account->{id_token},  # Account from hashref
+        monitor_enabled => $monitor_enabled,
+        monitor_limit => $monitor_limit,
+        monitors_per_server_limit => $monitors_per_server_limit,
+        allow_unverified_servers => $allow_unverified_servers,
     );
 
     if ($result->{error}) {
@@ -2319,7 +2402,7 @@ B<Arguments:>
         $self->api_auth_params,      # Provides auth (user/session token) and context (X-Forwarded-For)
         account => $account->{id_token},  # Optional: Account selection token
         id_token => $value,       # string - id_token optionally specifies which account to check
- If omitted, checks the authenticated user's current account
+        #   If omitted, checks the authenticated user's current account
     );
 
 B<Returns:>
@@ -2333,15 +2416,15 @@ Hashref with structure:
         data         => {            # Response data
             can_delete => ...,  # bool - can_delete indicates if the account can be deleted
             blockers => [...]  # arrayref[string],  # arrayref[string] - blockers lists reasons why deletion is blocked (empty if can_delete is true)
- User-friendly messages suitable for UI display
+            #   User-friendly messages suitable for UI display
             details => {
                 active_servers_count => ...,  # int - active_servers_count is the number of servers not scheduled for deletion
                 vendor_zones_count => ...,  # int - vendor_zones_count is the number of Approved vendor zones. Zones in any
- other status are deleted with the account.
+                #   other status are deleted with the account.
                 active_monitors_count => ...,  # int - active_monitors_count is the number of monitors with status != 'deleted'
                 has_other_users => ...,  # bool - has_other_users indicates if account has other non-deleted users
                 active_subscriptions_count => ...,  # int - active_subscriptions_count is the number of subscriptions whose status is
- not canceled, incomplete_expired or ended.
+                #   not canceled, incomplete_expired or ended.
             },  # hashref (DeletionBlockDetails) - details provides structured information about deletion blockers
         },
         error        => undef,       # Error message (if any)
@@ -2362,7 +2445,7 @@ can_delete indicates if the account can be deleted
 =item * B<blockers> (arrayref[string])
 
 blockers lists reasons why deletion is blocked (empty if can_delete is true)
- User-friendly messages suitable for UI display
+User-friendly messages suitable for UI display
 
 
 =item * B<details> (hashref (DeletionBlockDetails))
@@ -2381,6 +2464,7 @@ B<Example:>
     my $result = can_delete_account(
         $self->api_auth_params,           # Provides auth and context
         account => $account->{id_token},  # Account from hashref
+        id_token => $id_token,
     );
 
     if ($result->{error}) {
@@ -2444,11 +2528,11 @@ Hashref with structure:
             details => {
                 active_servers_count => ...,  # int - active_servers_count is the number of servers not scheduled for deletion
                 vendor_zones_count => ...,  # int - vendor_zones_count is the number of Approved vendor zones. Zones in any
- other status are deleted with the account.
+                #   other status are deleted with the account.
                 active_monitors_count => ...,  # int - active_monitors_count is the number of monitors with status != 'deleted'
                 has_other_users => ...,  # bool - has_other_users indicates if account has other non-deleted users
                 active_subscriptions_count => ...,  # int - active_subscriptions_count is the number of subscriptions whose status is
- not canceled, incomplete_expired or ended.
+                #   not canceled, incomplete_expired or ended.
             },  # hashref (DeletionBlockDetails) - Structured details for UI (reuse DeletionBlockDetails).
             orphaned_user_emails => [...]  # arrayref[string],  # arrayref[string] - Emails of members who would be orphaned by deletion.
             deletion_on => ...,  # string - RFC3339 deletion_on timestamp when scheduled=true.
@@ -2499,6 +2583,7 @@ B<Example:>
     my $result = schedule_account_deletion(
         $self->api_auth_params,           # Provides auth and context
         account => $account->{id_token},  # Account from hashref
+        account_id_token => $account_id_token,
     );
 
     if ($result->{error}) {
@@ -2567,6 +2652,7 @@ B<Example:>
     my $result = cancel_account_deletion(
         $self->api_auth_params,           # Provides auth and context
         account => $account->{id_token},  # Account from hashref
+        account_id_token => $account_id_token,
     );
 
     if ($result->{error}) {
@@ -2610,7 +2696,7 @@ B<Arguments:>
         $self->api_auth_params,      # Provides auth (user/session token) and context (X-Forwarded-For)
         account => $account->{id_token},  # Optional: Account selection token
         id_token => $value,       # string - id_token optionally specifies which user to check
- If omitted, checks the authenticated user
+        #   If omitted, checks the authenticated user
     );
 
 B<Returns:>
@@ -2632,10 +2718,10 @@ Hashref with structure:
                 user_is_sole_owner => ...,  # bool - True if user is the only non-deleted user on this account
                 active_servers_count => ...,  # int - Blocker details (only populated if user_is_sole_owner = true)
                 vendor_zones_count => ...,  # int - vendor_zones_count is the number of Approved vendor zones. Zones in any
- other status are deleted with the account.
+                #   other status are deleted with the account.
                 active_monitors_count => ...,  # int
                 active_subscriptions_count => ...,  # int - active_subscriptions_count counts subscriptions that are not canceled,
- incomplete_expired or ended.
+                #   incomplete_expired or ended.
             },
             # ... more items
         ],  # arrayref[hashref (AccountDeletionStatus)] - affected_accounts lists all accounts where user is sole owner
@@ -2676,6 +2762,7 @@ B<Example:>
     my $result = check_user_deletion_eligibility(
         $self->api_auth_params,           # Provides auth and context
         account => $account->{id_token},  # Account from hashref
+        id_token => $id_token,
     );
 
     if ($result->{error}) {
@@ -2720,7 +2807,7 @@ B<Arguments:>
         $self->api_auth_params,      # Provides auth (user/session token) and context (X-Forwarded-For)
         account => $account->{id_token},  # Optional: Account selection token
         account_id_token => $value,       # string - account_id_token is the source account to find related accounts for
- Uses id_token format (e.g., "abc123")
+        #   Uses id_token format (e.g., "abc123")
     );
 
 B<Returns:>
@@ -2739,7 +2826,7 @@ Hashref with structure:
             },
             # ... more items
         ],  # arrayref[hashref (RelatedAccount)] - accounts is the list of related accounts
- Excludes the source account itself
+            #   Excludes the source account itself
         },
         error        => undef,       # Error message (if any)
         trace_id     => "...",       # OpenTelemetry trace ID
@@ -2754,7 +2841,7 @@ The C<data> field contains:
 =item * B<accounts> (arrayref[hashref (RelatedAccount)])
 
 accounts is the list of related accounts
- Excludes the source account itself
+Excludes the source account itself
 
 
 =back
@@ -2768,6 +2855,7 @@ B<Example:>
     my $result = get_related_accounts(
         $self->api_auth_params,           # Provides auth and context
         account => $account->{id_token},  # Account from hashref
+        account_id_token => $account_id_token,
     );
 
     if ($result->{error}) {
@@ -2829,16 +2917,16 @@ Hashref with structure:
                 username => ...,  # string
                 privileges => ...,  # hashref (UserPrivileges) - privileges contains global user privilege flags.
                 account => ...,  # hashref (WhoAmIAccount) - account is the current account context (if set via X-Account header or session).
- Only present for session tokens when account is selected.
+                #   Only present for session tokens when account is selected.
             },  # hashref (WhoAmIUser) - user is populated for session tokens and user API keys.
- Contains user identity and optionally account context.
+            #   Contains user identity and optionally account context.
             account => {
                 account_id => ...,  # int
                 id_token => ...,  # string
                 name => ...,  # string
                 organization_name => ...,  # string
             },  # hashref (WhoAmIAccount) - account is populated for account API keys only.
- Account API keys don't have associated user context.
+            #   Account API keys don't have associated user context.
             monitors => [
             {
                 monitor_id => ...,  # int
@@ -2849,7 +2937,7 @@ Hashref with structure:
             },
             # ... more items
         ],  # arrayref[hashref (WhoAmIMonitor)] - monitors is populated for monitor API keys only.
- A single monitor API key may authorize multiple monitors.
+            #   A single monitor API key may authorize multiple monitors.
             services => [
             {
                 service_id => ...,  # int
@@ -2862,7 +2950,7 @@ Hashref with structure:
             },
             # ... more items
         ],  # arrayref[hashref (WhoAmIService)] - services is populated for service API keys only.
- A single service API key may authorize multiple services.
+            #   A single service API key may authorize multiple services.
         },
         error        => undef,       # Error message (if any)
         trace_id     => "...",       # OpenTelemetry trace ID
@@ -2882,25 +2970,25 @@ auth_type indicates which authentication method was used.
 =item * B<user> (hashref (WhoAmIUser))
 
 user is populated for session tokens and user API keys.
- Contains user identity and optionally account context.
+Contains user identity and optionally account context.
 
 
 =item * B<account> (hashref (WhoAmIAccount))
 
 account is populated for account API keys only.
- Account API keys don't have associated user context.
+Account API keys don't have associated user context.
 
 
 =item * B<monitors> (arrayref[hashref (WhoAmIMonitor)])
 
 monitors is populated for monitor API keys only.
- A single monitor API key may authorize multiple monitors.
+A single monitor API key may authorize multiple monitors.
 
 
 =item * B<services> (arrayref[hashref (WhoAmIService)])
 
 services is populated for service API keys only.
- A single service API key may authorize multiple services.
+A single service API key may authorize multiple services.
 
 
 =back

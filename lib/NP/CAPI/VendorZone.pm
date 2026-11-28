@@ -21,6 +21,8 @@ our @EXPORT_OK = qw(
     get_vendor_zone_form_metadata
 );
 
+=encoding utf8
+
 =head1 NAME
 
 NP::CAPI::VendorZone - ConnectRPC client for VendorZoneService
@@ -29,82 +31,106 @@ NP::CAPI::VendorZone - ConnectRPC client for VendorZoneService
 
     use NP::CAPI::VendorZone qw(list_vendor_zones get_vendor_zone request_vendor_zone update_vendor_zone submit_vendor_zone update_vendor_zone_status update_vendor_zone_settings list_vendor_zones_admin get_vendor_zone_form_metadata);
     # ListVendorZones lists vendor zones for an account.
-Authentication: Required via session middleware (sessions.GetAccount).
-Authorization: lists the zones of the selected account.
+    # Authentication: Required via session middleware (sessions.GetAccount).
+    # Authorization: lists the zones of the selected account.
     my $result = list_vendor_zones(
         $self->api_auth_params,      # Provides auth and context
         account => $account->{id_token},
     );
 
     # GetVendorZone gets details for a specific vendor zone.
-Authentication: Required via session middleware (sessions.GetUser).
-Authorization: vendor_admin privilege OR user in zone's account.
+    # Authentication: Required via session middleware (sessions.GetUser).
+    # Authorization: vendor_admin privilege OR user in zone's account.
     my $result = get_vendor_zone(
         $self->api_auth_params,      # Provides auth and context
         account => $account->{id_token},
+        id_token => $id_token,
     );
 
     # RequestVendorZone creates a new vendor zone request (status=New).
-The request must be submitted and approved before becoming active.
-Authentication: Required via session middleware (sessions.GetAccount).
-Authorization: a member of the selected account, or vendor_admin.
+    # The request must be submitted and approved before becoming active.
+    # Authentication: Required via session middleware (sessions.GetAccount).
+    # Authorization: a member of the selected account, or vendor_admin.
     my $result = request_vendor_zone(
         $self->api_auth_params,      # Provides auth and context
         account => $account->{id_token},
+        zone_name => $zone_name,
+        organization_name => $organization_name,
+        request_information => $request_information,
+        device_count => $device_count,
+        device_information => $device_information,
+        contact_information => $contact_information,
     );
 
     # UpdateVendorZone updates vendor zone fields.
-Authentication: Required via session middleware (sessions.GetUser).
-Authorization: a member of the zone's account, or vendor_admin. Only
-vendor_admin may update an Approved zone, and not its name.
+    # Authentication: Required via session middleware (sessions.GetUser).
+    # Authorization: a member of the zone's account, or vendor_admin. Only
+    # vendor_admin may update an Approved zone, and not its name.
     my $result = update_vendor_zone(
         $self->api_auth_params,      # Provides auth and context
         account => $account->{id_token},
+        id_token => $id_token,
+        content => $content,
     );
 
     # SubmitVendorZone submits zone for approval (New or Rejected -> Pending).
-Authentication: Required via session middleware (sessions.GetAccount).
-Authorization: the zone's account must be selected, and the user must be
-a member of it or vendor_admin.
-Validates: subscription limits or opensource request.
+    # Authentication: Required via session middleware (sessions.GetAccount).
+    # Authorization: the zone's account must be selected, and the user must be
+    # a member of it or vendor_admin.
+    # Validates: subscription limits or opensource request.
     my $result = submit_vendor_zone(
         $self->api_auth_params,      # Provides auth and context
         account => $account->{id_token},
+        id_token => $id_token,
+        content => $content,
     );
 
     # UpdateVendorZoneStatus updates vendor zone status (admin only).
-Authentication: Required via session middleware (sessions.GetUser).
-Authorization: User must have vendor_admin privilege.
-Transitions: Pending->Approved, Pending->Rejected, Rejected->Approved.
+    # Authentication: Required via session middleware (sessions.GetUser).
+    # Authorization: User must have vendor_admin privilege.
+    # Transitions: Pending->Approved, Pending->Rejected, Rejected->Approved.
     my $result = update_vendor_zone_status(
         $self->api_auth_params,      # Provides auth and context
         account => $account->{id_token},
+        id_token => $id_token,
+        status => $status,
+        rt_ticket => $rt_ticket,
+        opensource_approved => $opensource_approved,
+        rejection_reason => $rejection_reason,
+        approve_before_payment_reason => $approve_before_payment_reason,
     );
 
     # UpdateVendorZoneSettings changes a zone's client type, which decides its
-DNS names (sntp: one name; legacy: also the numbered names).
-Authentication: Required via session middleware (sessions.GetUser).
-Authorization: a member of the zone's account, or vendor_admin. On an
-Approved zone, only vendor_admin may move legacy back to sntp once the
-switch-back window has closed (see VendorZone.switch_back_until).
-Every change is recorded in the audit log.
+    # DNS names (sntp: one name; legacy: also the numbered names).
+    # Authentication: Required via session middleware (sessions.GetUser).
+    # Authorization: a member of the zone's account, or vendor_admin. On an
+    # Approved zone, only vendor_admin may move legacy back to sntp once the
+    # switch-back window has closed (see VendorZone.switch_back_until).
+    # Every change is recorded in the audit log.
     my $result = update_vendor_zone_settings(
         $self->api_auth_params,      # Provides auth and context
         account => $account->{id_token},
+        id_token => $id_token,
+        client_type => $client_type,
     );
 
     # ListVendorZonesAdmin lists all vendor zones (admin only).
-Authentication: Required via session middleware (sessions.GetUser).
-Authorization: User must have vendor_admin privilege.
-Returns: All zones across all accounts, with filtering options.
+    # Authentication: Required via session middleware (sessions.GetUser).
+    # Authorization: User must have vendor_admin privilege.
+    # Returns: All zones across all accounts, with filtering options.
     my $result = list_vendor_zones_admin(
         $self->api_auth_params,      # Provides auth and context
         account => $account->{id_token},
+        status => $status,
+        sort_by => $sort_by,
+        query => $query,
+        account_token => $account_token,
+        limit => $limit,
     );
 
     # GetVendorZoneFormMetadata returns metadata for the vendor zone form.
-Authentication: Required via session middleware (sessions.GetUser).
-Returns: Available DNS roots and other form options.
+    # Authentication: Required via session middleware (sessions.GetUser).
+    # Returns: Available DNS roots and other form options.
     my $result = get_vendor_zone_form_metadata(
         $self->api_auth_params,      # Provides auth and context
         account => $account->{id_token},
@@ -205,15 +231,15 @@ Hashref with structure:
             zones => [
             {
                 vendor_zone_id => ...,  # int - Core identification
- vendor_zone_id is the numeric ID
+                #   vendor_zone_id is the numeric ID
                 id_token => ...,  # string - id_token is the zone token ID. New zones get "vz_{token}"; treat it as
- opaque and pass it back unchanged.
+                #   opaque and pass it back unchanged.
                 zone_name => ...,  # string - zone_name is the DNS zone name (e.g., "example")
                 status => ...,  # string - status is the zone status (New, Pending, Approved, Rejected)
                 created_on => ...,  # string - created_on is when the zone was requested (RFC3339)
                 approved_on => ...,  # string - approved_on is when the zone was approved (RFC3339, empty if pending)
                 organization_name => ...,  # string - Zone details
- organization_name is the organization name
+                #   organization_name is the organization name
                 request_information => ...,  # string - request_information describes usage
                 device_count => ...,  # int - device_count is estimated number of devices
                 device_information => ...,  # string - device_information is implementation details (admin-only)
@@ -229,7 +255,7 @@ Hashref with structure:
                 modified_on => ...,  # string - modified_on is when the zone was last modified (RFC3339).
                 hostnames => ...,  # string - hostnames are the DNS names clients of this zone use, from client_type.
                 switch_back_until => ...,  # string - switch_back_until is the RFC3339 time until which a non-staff caller may
- still move this Approved legacy zone back to sntp. Unset otherwise.
+                #   still move this Approved legacy zone back to sntp. Unset otherwise.
             },
             # ... more items
         ],  # arrayref[hashref (VendorZone)] - zones is the list of vendor zones
@@ -301,9 +327,9 @@ B<Arguments:>
         $self->api_auth_params,      # Provides auth (user/session token) and context (X-Forwarded-For)
         account => $account->{id_token},  # Optional: Account selection token
         id_token => $value,       # string - id_token identifies the zone (required). Pass the value the API returned
- unchanged; don't check its format. A numeric vendor_zone_id also works
- for zones created before 2020-04-18, for links in emails from before
- zones had tokens; the response has the token.
+        #   unchanged; don't check its format. A numeric vendor_zone_id also works
+        #   for zones created before 2020-04-18, for links in emails from before
+        #   zones had tokens; the response has the token.
     );
 
 B<Returns:>
@@ -317,15 +343,15 @@ Hashref with structure:
         data         => {            # Response data
             zone => {
                 vendor_zone_id => ...,  # int - Core identification
- vendor_zone_id is the numeric ID
+                #   vendor_zone_id is the numeric ID
                 id_token => ...,  # string - id_token is the zone token ID. New zones get "vz_{token}"; treat it as
- opaque and pass it back unchanged.
+                #   opaque and pass it back unchanged.
                 zone_name => ...,  # string - zone_name is the DNS zone name (e.g., "example")
                 status => ...,  # string - status is the zone status (New, Pending, Approved, Rejected)
                 created_on => ...,  # string - created_on is when the zone was requested (RFC3339)
                 approved_on => ...,  # string - approved_on is when the zone was approved (RFC3339, empty if pending)
                 organization_name => ...,  # string - Zone details
- organization_name is the organization name
+                #   organization_name is the organization name
                 request_information => ...,  # string - request_information describes usage
                 device_count => ...,  # int - device_count is estimated number of devices
                 device_information => ...,  # string - device_information is implementation details (admin-only)
@@ -341,25 +367,25 @@ Hashref with structure:
                 modified_on => ...,  # string - modified_on is when the zone was last modified (RFC3339).
                 hostnames => ...,  # arrayref[string] - hostnames are the DNS names clients of this zone use, from client_type.
                 switch_back_until => ...,  # string - switch_back_until is the RFC3339 time until which a non-staff caller may
- still move this Approved legacy zone back to sntp. Unset otherwise.
+                #   still move this Approved legacy zone back to sntp. Unset otherwise.
             },  # hashref (VendorZone) - zone contains the complete vendor zone details
             approval_billing => {
                 terms => ...,  # string - terms is "standard" or "negotiated".
                 first_invoice_status => ...,  # string - first_invoice_status is the Stripe status of the subscription's first
- invoice: draft, open, paid, void or uncollectible.
+                #   invoice: draft, open, paid, void or uncollectible.
                 first_invoice_paid => ...,  # bool - first_invoice_paid is true once that invoice is paid.
                 first_invoice_number => ...,  # string - first_invoice_number is unset for a draft, which has no number yet.
                 first_invoice_url => ...,  # string - first_invoice_url is Stripe's hosted invoice page.
                 first_invoice_due_on => ...,  # string - first_invoice_due_on is the due date, RFC3339.
                 first_invoice_dashboard_link => ...,  # string - first_invoice_dashboard_link is the staff link to the invoice in Stripe,
- for reviewing a draft.
+                #   for reviewing a draft.
                 zone_in_agreement => ...,  # bool - zone_in_agreement is false only for a negotiated agreement that doesn't
- list this zone; it is true for standard terms.
+                #   list this zone; it is true for standard terms.
                 payment_required => ...,  # bool - payment_required is true while the first invoice is unpaid: approving
- the zone then needs approve_before_payment_reason.
+                #   the zone then needs approve_before_payment_reason.
             },  # hashref (ApprovalBilling) - approval_billing is the billing state the approver needs. It is set only
- for vendor_admin callers, when the zone's account has a live invoiced
- subscription.
+            #   for vendor_admin callers, when the zone's account has a live invoiced
+            #   subscription.
         },
         error        => undef,       # Error message (if any)
         trace_id     => "...",       # OpenTelemetry trace ID
@@ -379,8 +405,8 @@ zone contains the complete vendor zone details
 =item * B<approval_billing> (hashref (ApprovalBilling))
 
 approval_billing is the billing state the approver needs. It is set only
- for vendor_admin callers, when the zone's account has a live invoiced
- subscription.
+for vendor_admin callers, when the zone's account has a live invoiced
+subscription.
 
 
 =back
@@ -394,6 +420,7 @@ B<Example:>
     my $result = get_vendor_zone(
         $self->api_auth_params,           # Provides auth and context
         account => $account->{id_token},  # Account from hashref
+        id_token => $id_token,
     );
 
     if ($result->{error}) {
@@ -455,19 +482,19 @@ Hashref with structure:
         data         => {            # Response data
             vendor_zone_id => ...,  # int - vendor_zone_id is the ID of the created request
             id_token => ...,  # string - id_token is the zone token ID. New zones get "vz_{token}"; treat it as
- opaque and pass it back unchanged.
+            #   opaque and pass it back unchanged.
             status => ...,  # string - status will be "New"
             zone => {
                 vendor_zone_id => ...,  # int - Core identification
- vendor_zone_id is the numeric ID
+                #   vendor_zone_id is the numeric ID
                 id_token => ...,  # string - id_token is the zone token ID. New zones get "vz_{token}"; treat it as
- opaque and pass it back unchanged.
+                #   opaque and pass it back unchanged.
                 zone_name => ...,  # string - zone_name is the DNS zone name (e.g., "example")
                 status => ...,  # string - status is the zone status (New, Pending, Approved, Rejected)
                 created_on => ...,  # string - created_on is when the zone was requested (RFC3339)
                 approved_on => ...,  # string - approved_on is when the zone was approved (RFC3339, empty if pending)
                 organization_name => ...,  # string - Zone details
- organization_name is the organization name
+                #   organization_name is the organization name
                 request_information => ...,  # string - request_information describes usage
                 device_count => ...,  # int - device_count is estimated number of devices
                 device_information => ...,  # string - device_information is implementation details (admin-only)
@@ -483,7 +510,7 @@ Hashref with structure:
                 modified_on => ...,  # string - modified_on is when the zone was last modified (RFC3339).
                 hostnames => ...,  # arrayref[string] - hostnames are the DNS names clients of this zone use, from client_type.
                 switch_back_until => ...,  # string - switch_back_until is the RFC3339 time until which a non-staff caller may
- still move this Approved legacy zone back to sntp. Unset otherwise.
+                #   still move this Approved legacy zone back to sntp. Unset otherwise.
             },  # hashref (VendorZone) - zone contains the complete vendor zone details
         },
         error        => undef,       # Error message (if any)
@@ -504,7 +531,7 @@ vendor_zone_id is the ID of the created request
 =item * B<id_token> (string)
 
 id_token is the zone token ID. New zones get "vz_{token}"; treat it as
- opaque and pass it back unchanged.
+opaque and pass it back unchanged.
 
 
 =item * B<status> (string)
@@ -528,6 +555,12 @@ B<Example:>
     my $result = request_vendor_zone(
         $self->api_auth_params,           # Provides auth and context
         account => $account->{id_token},  # Account from hashref
+        zone_name => $zone_name,
+        organization_name => $organization_name,
+        request_information => $request_information,
+        device_count => $device_count,
+        device_information => $device_information,
+        contact_information => $contact_information,
     );
 
     if ($result->{error}) {
@@ -576,7 +609,7 @@ B<Arguments:>
         $self->api_auth_params,      # Provides auth (user/session token) and context (X-Forwarded-For)
         account => $account->{id_token},  # Optional: Account selection token
         id_token => $value,       # string - id_token identifies the zone (required). Pass the value the API returned
- unchanged; don't check its format.
+        #   unchanged; don't check its format.
         content => $value,       # hashref (VendorZoneContent) - content holds the fields to update (only provided fields are applied)
     );
 
@@ -592,15 +625,15 @@ Hashref with structure:
             success => ...,  # bool - success indicates if the update was successful
             zone => {
                 vendor_zone_id => ...,  # int - Core identification
- vendor_zone_id is the numeric ID
+                #   vendor_zone_id is the numeric ID
                 id_token => ...,  # string - id_token is the zone token ID. New zones get "vz_{token}"; treat it as
- opaque and pass it back unchanged.
+                #   opaque and pass it back unchanged.
                 zone_name => ...,  # string - zone_name is the DNS zone name (e.g., "example")
                 status => ...,  # string - status is the zone status (New, Pending, Approved, Rejected)
                 created_on => ...,  # string - created_on is when the zone was requested (RFC3339)
                 approved_on => ...,  # string - approved_on is when the zone was approved (RFC3339, empty if pending)
                 organization_name => ...,  # string - Zone details
- organization_name is the organization name
+                #   organization_name is the organization name
                 request_information => ...,  # string - request_information describes usage
                 device_count => ...,  # int - device_count is estimated number of devices
                 device_information => ...,  # string - device_information is implementation details (admin-only)
@@ -616,7 +649,7 @@ Hashref with structure:
                 modified_on => ...,  # string - modified_on is when the zone was last modified (RFC3339).
                 hostnames => ...,  # arrayref[string] - hostnames are the DNS names clients of this zone use, from client_type.
                 switch_back_until => ...,  # string - switch_back_until is the RFC3339 time until which a non-staff caller may
- still move this Approved legacy zone back to sntp. Unset otherwise.
+                #   still move this Approved legacy zone back to sntp. Unset otherwise.
             },  # hashref (VendorZone) - zone contains the updated vendor zone
         },
         error        => undef,       # Error message (if any)
@@ -650,6 +683,8 @@ B<Example:>
     my $result = update_vendor_zone(
         $self->api_auth_params,           # Provides auth and context
         account => $account->{id_token},  # Account from hashref
+        id_token => $id_token,
+        content => $content,
     );
 
     if ($result->{error}) {
@@ -695,9 +730,9 @@ B<Arguments:>
         $self->api_auth_params,      # Provides auth (user/session token) and context (X-Forwarded-For)
         account => $account->{id_token},  # Optional: Account selection token
         id_token => $value,       # string - id_token identifies the zone (required). Pass the value the API returned
- unchanged; don't check its format.
+        #   unchanged; don't check its format.
         content => $value,       # hashref (VendorZoneContent) - content holds any final edits to apply before submission (optional).
- opensource_requested / opensource_info live here.
+        #   opensource_requested / opensource_info live here.
     );
 
 B<Returns:>
@@ -714,15 +749,15 @@ Hashref with structure:
             needs_subscription => ...,  # bool - needs_subscription indicates if subscription is required
             zone => {
                 vendor_zone_id => ...,  # int - Core identification
- vendor_zone_id is the numeric ID
+                #   vendor_zone_id is the numeric ID
                 id_token => ...,  # string - id_token is the zone token ID. New zones get "vz_{token}"; treat it as
- opaque and pass it back unchanged.
+                #   opaque and pass it back unchanged.
                 zone_name => ...,  # string - zone_name is the DNS zone name (e.g., "example")
                 status => ...,  # string - status is the zone status (New, Pending, Approved, Rejected)
                 created_on => ...,  # string - created_on is when the zone was requested (RFC3339)
                 approved_on => ...,  # string - approved_on is when the zone was approved (RFC3339, empty if pending)
                 organization_name => ...,  # string - Zone details
- organization_name is the organization name
+                #   organization_name is the organization name
                 request_information => ...,  # string - request_information describes usage
                 device_count => ...,  # int - device_count is estimated number of devices
                 device_information => ...,  # string - device_information is implementation details (admin-only)
@@ -738,7 +773,7 @@ Hashref with structure:
                 modified_on => ...,  # string - modified_on is when the zone was last modified (RFC3339).
                 hostnames => ...,  # arrayref[string] - hostnames are the DNS names clients of this zone use, from client_type.
                 switch_back_until => ...,  # string - switch_back_until is the RFC3339 time until which a non-staff caller may
- still move this Approved legacy zone back to sntp. Unset otherwise.
+                #   still move this Approved legacy zone back to sntp. Unset otherwise.
             },  # hashref (VendorZone) - zone contains the complete vendor zone details (for email template)
             email_sent => ...,  # bool - email_sent indicates if the notification email was sent successfully
             user_email => ...,  # string - user_email is the zone owner's email address
@@ -794,6 +829,8 @@ B<Example:>
     my $result = submit_vendor_zone(
         $self->api_auth_params,           # Provides auth and context
         account => $account->{id_token},  # Account from hashref
+        id_token => $id_token,
+        content => $content,
     );
 
     if ($result->{error}) {
@@ -838,16 +875,16 @@ B<Arguments:>
         $self->api_auth_params,      # Provides auth (user/session token) and context (X-Forwarded-For)
         account => $account->{id_token},  # Optional: Account selection token
         id_token => $value,       # string - id_token identifies the zone (required). Pass the value the API returned
- unchanged; don't check its format.
+        #   unchanged; don't check its format.
         status => $value,       # string - status is the new status (Approved, Rejected) (required)
         rt_ticket => $value,       # int - rt_ticket is optional admin tracking number
         opensource_approved => $value,       # bool - opensource_approved records whether the open-source exemption was granted.
         rejection_reason => $value,       # string - rejection_reason is a staff-only note. Only vendor admins can see it.
         approve_before_payment_reason => $value,       # string - approve_before_payment_reason is why staff approve a zone before the
- account's first invoice is paid. It is required for that approval, kept
- in the zone's log, and only valid for an account with a live invoiced
- subscription. It can't accompany an open-source approval. Blank
- (whitespace only) counts as absent.
+        #   account's first invoice is paid. It is required for that approval, kept
+        #   in the zone's log, and only valid for an account with a live invoiced
+        #   subscription. It can't accompany an open-source approval. Blank
+        #   (whitespace only) counts as absent.
     );
 
 B<Returns:>
@@ -863,15 +900,15 @@ Hashref with structure:
             status => ...,  # string - status is the new status
             zone => {
                 vendor_zone_id => ...,  # int - Core identification
- vendor_zone_id is the numeric ID
+                #   vendor_zone_id is the numeric ID
                 id_token => ...,  # string - id_token is the zone token ID. New zones get "vz_{token}"; treat it as
- opaque and pass it back unchanged.
+                #   opaque and pass it back unchanged.
                 zone_name => ...,  # string - zone_name is the DNS zone name (e.g., "example")
                 status => ...,  # string - status is the zone status (New, Pending, Approved, Rejected)
                 created_on => ...,  # string - created_on is when the zone was requested (RFC3339)
                 approved_on => ...,  # string - approved_on is when the zone was approved (RFC3339, empty if pending)
                 organization_name => ...,  # string - Zone details
- organization_name is the organization name
+                #   organization_name is the organization name
                 request_information => ...,  # string - request_information describes usage
                 device_count => ...,  # int - device_count is estimated number of devices
                 device_information => ...,  # string - device_information is implementation details (admin-only)
@@ -887,7 +924,7 @@ Hashref with structure:
                 modified_on => ...,  # string - modified_on is when the zone was last modified (RFC3339).
                 hostnames => ...,  # arrayref[string] - hostnames are the DNS names clients of this zone use, from client_type.
                 switch_back_until => ...,  # string - switch_back_until is the RFC3339 time until which a non-staff caller may
- still move this Approved legacy zone back to sntp. Unset otherwise.
+                #   still move this Approved legacy zone back to sntp. Unset otherwise.
             },  # hashref (VendorZone) - zone contains the complete vendor zone details (for email template)
             user_email => ...,  # string - user_email is the zone owner's email address (for approval emails)
             email_sent => ...,  # bool - email_sent indicates if the notification email was sent successfully
@@ -938,6 +975,12 @@ B<Example:>
     my $result = update_vendor_zone_status(
         $self->api_auth_params,           # Provides auth and context
         account => $account->{id_token},  # Account from hashref
+        id_token => $id_token,
+        status => $status,
+        rt_ticket => $rt_ticket,
+        opensource_approved => $opensource_approved,
+        rejection_reason => $rejection_reason,
+        approve_before_payment_reason => $approve_before_payment_reason,
     );
 
     if ($result->{error}) {
@@ -1003,15 +1046,15 @@ Hashref with structure:
         data         => {            # Response data
             zone => {
                 vendor_zone_id => ...,  # int - Core identification
- vendor_zone_id is the numeric ID
+                #   vendor_zone_id is the numeric ID
                 id_token => ...,  # string - id_token is the zone token ID. New zones get "vz_{token}"; treat it as
- opaque and pass it back unchanged.
+                #   opaque and pass it back unchanged.
                 zone_name => ...,  # string - zone_name is the DNS zone name (e.g., "example")
                 status => ...,  # string - status is the zone status (New, Pending, Approved, Rejected)
                 created_on => ...,  # string - created_on is when the zone was requested (RFC3339)
                 approved_on => ...,  # string - approved_on is when the zone was approved (RFC3339, empty if pending)
                 organization_name => ...,  # string - Zone details
- organization_name is the organization name
+                #   organization_name is the organization name
                 request_information => ...,  # string - request_information describes usage
                 device_count => ...,  # int - device_count is estimated number of devices
                 device_information => ...,  # string - device_information is implementation details (admin-only)
@@ -1027,7 +1070,7 @@ Hashref with structure:
                 modified_on => ...,  # string - modified_on is when the zone was last modified (RFC3339).
                 hostnames => ...,  # arrayref[string] - hostnames are the DNS names clients of this zone use, from client_type.
                 switch_back_until => ...,  # string - switch_back_until is the RFC3339 time until which a non-staff caller may
- still move this Approved legacy zone back to sntp. Unset otherwise.
+                #   still move this Approved legacy zone back to sntp. Unset otherwise.
             },  # hashref (VendorZone) - zone contains the updated vendor zone
         },
         error        => undef,       # Error message (if any)
@@ -1056,6 +1099,8 @@ B<Example:>
     my $result = update_vendor_zone_settings(
         $self->api_auth_params,           # Provides auth and context
         account => $account->{id_token},  # Account from hashref
+        id_token => $id_token,
+        client_type => $client_type,
     );
 
     if ($result->{error}) {
@@ -1101,10 +1146,10 @@ B<Arguments:>
         account => $account->{id_token},  # Optional: Account selection token
         status => $value,       # string - status filters by status (optional, e.g., "Pending")
         sort_by => $value,       # string - sort_by accepts "created_on" for oldest first. When unset, zones with
- the newest current subscriptions come first, then newest zone IDs.
+        #   the newest current subscriptions come first, then newest zone IDs.
         query => $value,       # string - query matches zone name, organization name, account name, or requester
- email by literal substring, ignoring case. It also matches a zone token
- exactly or a zone hostname ignoring case. Exact zone matches sort first.
+        #   email by literal substring, ignoring case. It also matches a zone token
+        #   exactly or a zone hostname ignoring case. Exact zone matches sort first.
         account_token => $value,       # string - account_token restricts the list to the account that owns the zone.
         limit => $value,       # int - limit caps the number of results to 1–200 rows. Unset means unlimited.
     );
@@ -1124,7 +1169,7 @@ Hashref with structure:
                 account_name => ...,  # string - account_name is the account name
                 user_email => ...,  # string - user_email is the zone owner's email address
                 subscription_created_on => ...,  # string - subscription_created_on is the creation time of the newest subscription
- without an end date (RFC3339), regardless of its status.
+                #   without an end date (RFC3339), regardless of its status.
                 exact_match => ...,  # bool - exact_match indicates that query matched the zone name, token, or hostname.
             },
             # ... more items
@@ -1162,6 +1207,11 @@ B<Example:>
     my $result = list_vendor_zones_admin(
         $self->api_auth_params,           # Provides auth and context
         account => $account->{id_token},  # Account from hashref
+        status => $status,
+        sort_by => $sort_by,
+        query => $query,
+        account_token => $account_token,
+        limit => $limit,
     );
 
     if ($result->{error}) {

@@ -28,6 +28,8 @@ use constant {
     GONE => 'GONE',
 };
 
+=encoding utf8
+
 =head1 NAME
 
 NP::CAPI::MonitorRegistration - ConnectRPC client for MonitorRegistrationService
@@ -39,12 +41,15 @@ NP::CAPI::MonitorRegistration - ConnectRPC client for MonitorRegistrationService
     my $result = get_registration_data(
         $self->api_auth_params,      # Provides auth and context
         account => $account->{id_token},
+        token => $token,
     );
 
     # Call AcceptRegistration RPC method
     my $result = accept_registration(
         $self->api_auth_params,      # Provides auth and context
         account => $account->{id_token},
+        token => $token,
+        location_code => $location_code,
     );
 
 
@@ -212,6 +217,7 @@ B<Example:>
     my $result = get_registration_data(
         $self->api_auth_params,           # Provides auth and context
         account => $account->{id_token},  # Account from hashref
+        token => $token,
     );
 
     if ($result->{error}) {
@@ -282,6 +288,8 @@ B<Example:>
     my $result = accept_registration(
         $self->api_auth_params,           # Provides auth and context
         account => $account->{id_token},  # Account from hashref
+        token => $token,
+        location_code => $location_code,
     );
 
     if ($result->{error}) {

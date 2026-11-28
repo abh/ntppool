@@ -32,6 +32,8 @@ use constant {
     ADD_SERVER_OUTCOME_CHECK_EXPIRED => 'ADD_SERVER_OUTCOME_CHECK_EXPIRED',
 };
 
+=encoding utf8
+
 =head1 NAME
 
 NP::CAPI::ServerManagement - ConnectRPC client for ServerManagementService
@@ -40,86 +42,105 @@ NP::CAPI::ServerManagement - ConnectRPC client for ServerManagementService
 
     use NP::CAPI::ServerManagement qw(add_server_precheck add_server update_server delete_server start_server_verification complete_server_verification get_server_verification move_server);
     # AddServerPrecheck validates multiple server IPs and returns results for each
-Accepts unlimited inputs. Cheap checks (format, public address, already
-registered) run for every resolved IP; the NTP check then runs on the
-remaining IPs a few at a time until 6 have passed or the check budget runs
-out. IPs that were not checked are returned with not_checked set.
-Authentication: Required via session middleware
-Authorization: a member of the selected account, or support_staff
+    # Accepts unlimited inputs. Cheap checks (format, public address, already
+    # registered) run for every resolved IP; the NTP check then runs on the
+    # remaining IPs a few at a time until 6 have passed or the check budget runs
+    # out. IPs that were not checked are returned with not_checked set.
+    # Authentication: Required via session middleware
+    # Authorization: a member of the selected account, or support_staff
     my $result = add_server_precheck(
         $self->api_auth_params,      # Provides auth and context
         account => $account->{id_token},
+        inputs => $inputs,
+        prefer_ips => $prefer_ips,
     );
 
     # AddServer adds multiple servers to an account (all-or-nothing transaction)
-Accepts unlimited servers; processes first 6 NEW servers only
-With a valid precheck token the stored precheck results are used. If a
-server needs a zone, nothing is added and the token is kept. With a
-missing, expired or used token nothing is added; the response carries a
-fresh precheck and a new token (outcome CHECK_EXPIRED).
-Authentication: Required via session middleware
-Authorization: a member of the selected account, or support_staff
-Requires can_add_servers (fewer than 2 unverified servers or an account
-that allows unverified servers); otherwise
-PERMISSION_DENIED and nothing is added
+    # Accepts unlimited servers; processes first 6 NEW servers only
+    # With a valid precheck token the stored precheck results are used. If a
+    # server needs a zone, nothing is added and the token is kept. With a
+    # missing, expired or used token nothing is added; the response carries a
+    # fresh precheck and a new token (outcome CHECK_EXPIRED).
+    # Authentication: Required via session middleware
+    # Authorization: a member of the selected account, or support_staff
+    # Requires can_add_servers (fewer than 2 unverified servers or an account
+    # that allows unverified servers); otherwise
+    # PERMISSION_DENIED and nothing is added
     my $result = add_server(
         $self->api_auth_params,      # Provides auth and context
         account => $account->{id_token},
+        servers => $servers,
+        precheck_token => $precheck_token,
+        batch_comment => $batch_comment,
+        input => $input,
     );
 
     # UpdateServer updates server configuration
-Authentication: Required via session middleware
-Authorization: a member of the selected account for its servers, or
-support_staff for any server. Only support_staff may set zones.
+    # Authentication: Required via session middleware
+    # Authorization: a member of the selected account for its servers, or
+    # support_staff for any server. Only support_staff may set zones.
     my $result = update_server(
         $self->api_auth_params,      # Provides auth and context
         account => $account->{id_token},
+        ip => $ip,
+        hostname => $hostname,
+        netspeed => $netspeed,
+        in_pool => $in_pool,
+        zones => $zones,
     );
 
     # DeleteServer schedules or cancels server deletion
-Authentication: Required via session middleware
-Authorization: a member of the selected account for its servers, or
-support_staff for any server
-Cancellation requires can_add_servers permission (verified servers in account)
+    # Authentication: Required via session middleware
+    # Authorization: a member of the selected account for its servers, or
+    # support_staff for any server
+    # Cancellation requires can_add_servers permission (verified servers in account)
     my $result = delete_server(
         $self->api_auth_params,      # Provides auth and context
         account => $account->{id_token},
+        ip => $ip,
+        deletion_date => $deletion_date,
+        cancel => $cancel,
     );
 
     # StartServerVerification initiates the verification process
-Not implemented: returns UNIMPLEMENTED
+    # Not implemented: returns UNIMPLEMENTED
     my $result = start_server_verification(
         $self->api_auth_params,      # Provides auth and context
         account => $account->{id_token},
+        ip => $ip,
     );
 
     # CompleteServerVerification marks a server verification as complete
-after the user confirms ownership via the verification link.
-Authentication: Required via session middleware
-Authorization: the server is in the selected account, and the user is a
-member of that account or support_staff
+    # after the user confirms ownership via the verification link.
+    # Authentication: Required via session middleware
+    # Authorization: the server is in the selected account, and the user is a
+    # member of that account or support_staff
     my $result = complete_server_verification(
         $self->api_auth_params,      # Provides auth and context
         account => $account->{id_token},
+        token => $token,
     );
 
     # GetServerVerification looks up a verification by token (read-only)
-Returns server data and verification status for the confirmation page.
-Authentication: Required via session middleware
-Authorization: None required (account context not required for lookup)
+    # Returns server data and verification status for the confirmation page.
+    # Authentication: Required via session middleware
+    # Authorization: None required (account context not required for lookup)
     my $result = get_server_verification(
         $self->api_auth_params,      # Provides auth and context
         account => $account->{id_token},
+        token => $token,
     );
 
     # MoveServer moves one or more servers to a different account
-Authentication: Required via session middleware
-Authorization: a member of the selected account moves its servers;
-support_staff may move any server. The user must also be a member of the
-target account, or support_staff.
+    # Authentication: Required via session middleware
+    # Authorization: a member of the selected account moves its servers;
+    # support_staff may move any server. The user must also be a member of the
+    # target account, or support_staff.
     my $result = move_server(
         $self->api_auth_params,      # Provides auth and context
         account => $account->{id_token},
+        server_ips => $server_ips,
+        target_account_id_token => $target_account_id_token,
     );
 
 
@@ -208,19 +229,19 @@ B<Arguments:>
         $self->api_auth_params,      # Provides auth (user/session token) and context (X-Forwarded-For)
         account => $account->{id_token},  # Optional: Account selection token
         inputs => $value,       # arrayref[string] - inputs can be hostnames OR IP addresses (unlimited input)
- Go API will detect type and perform DNS lookup for hostnames
- Multiple IPs may result from a single hostname input
-
- DNS SECURITY (DNS rebinding protection):
- - All DNS resolution occurs in Go API (client cannot control DNS responses)
- - Hostname-to-IP mapping is captured and stored in precheck token
- - AddServer validates IP matches the hostname from precheck token
- - 30-minute token expiry limits window for DNS changes between precheck and add
- - Internal domains (.local, .cluster) are blocked to prevent information leakage
+        #   Go API will detect type and perform DNS lookup for hostnames
+        #   Multiple IPs may result from a single hostname input
+        #
+        #   DNS SECURITY (DNS rebinding protection):
+        #   - All DNS resolution occurs in Go API (client cannot control DNS responses)
+        #   - Hostname-to-IP mapping is captured and stored in precheck token
+        #   - AddServer validates IP matches the hostname from precheck token
+        #   - 30-minute token expiry limits window for DNS changes between precheck and add
+        #   - Internal domains (.local, .cluster) are blocked to prevent information leakage
         prefer_ips => $value,       # arrayref[string] - prefer_ips are checked first, in the order given, ahead of the other
- resolved IPs. A preferred IP only moves up in the check order; it goes
- through every check like any other IP. Preferred IPs that are not among
- the resolved IPs are ignored.
+        #   resolved IPs. A preferred IP only moves up in the check order; it goes
+        #   through every check like any other IP. Preferred IPs that are not among
+        #   the resolved IPs are ignored.
     );
 
 B<Returns:>
@@ -246,19 +267,19 @@ Hashref with structure:
                 zones => ...,  # hashref (ZoneReference) - Zone assignment (using existing ZoneReference type)
                 detected_country => ...,  # string - detected_country from GeoIP (empty if GeoIP failed)
                 hostname => ...,  # string - hostname if input was a hostname (empty if direct IP input)
- Multiple IPs may share the same hostname if DNS returned multiple addresses
+                #   Multiple IPs may share the same hostname if DNS returned multiple addresses
                 original_input => ...,  # string - original_input is what the user originally entered (for grouping results in UI)
- This allows grouping results by the input that generated them
+                #   This allows grouping results by the input that generated them
                 not_checked => ...,  # bool - not_checked is true when the NTP check did not run for this IP because 6
- servers had already passed or the check budget ran out. valid is false
- and error says why. It is not a failure of the server itself.
+                #   servers had already passed or the check budget ran out. valid is false
+                #   and error says why. It is not a failure of the server itself.
                 needs_zone => ...,  # bool - needs_zone is set by AddServer (outcome NEEDS_ZONE) on a passed server
- that has no zones and no valid fallback_zone in the request.
+                #   that has no zones and no valid fallback_zone in the request.
             },
             # ... more items
         ],  # arrayref[hashref (ServerPrecheckResult)] - results contains validation results for each IP
             precheck_token => ...,  # string - precheck_token is valid for 30 minutes and covers all IPs in this validation
- Can be used in AddServer to skip re-validation (if token not expired)
+            #   Can be used in AddServer to skip re-validation (if token not expired)
             servers_skipped => ...,  # int - servers_skipped is count of servers not processed due to 6-server limit
             already_exists_count => ...,  # int - already_exists_count is count of servers already in system (not processed)
         },
@@ -280,7 +301,7 @@ results contains validation results for each IP
 =item * B<precheck_token> (string)
 
 precheck_token is valid for 30 minutes and covers all IPs in this validation
- Can be used in AddServer to skip re-validation (if token not expired)
+Can be used in AddServer to skip re-validation (if token not expired)
 
 
 =item * B<servers_skipped> (int)
@@ -304,6 +325,8 @@ B<Example:>
     my $result = add_server_precheck(
         $self->api_auth_params,           # Provides auth and context
         account => $account->{id_token},  # Account from hashref
+        inputs => $inputs,
+        prefer_ips => $prefer_ips,
     );
 
     if ($result->{error}) {
@@ -356,13 +379,13 @@ B<Arguments:>
         account => $account->{id_token},  # Optional: Account selection token
         servers => $value,       # arrayref[hashref (ServerToAdd)] - servers is the list of servers to add (unlimited input, max 6 processed)
         precheck_token => $value,       # string - precheck_token is the token from AddServerPrecheck (expires after 30
- minutes, single use). If it is missing, expired or used, nothing is added:
- AddServer runs a fresh precheck (using input, with the request's server
- IPs as prefer_ips) and returns it with a new token, outcome CHECK_EXPIRED.
+        #   minutes, single use). If it is missing, expired or used, nothing is added:
+        #   AddServer runs a fresh precheck (using input, with the request's server
+        #   IPs as prefer_ips) and returns it with a new token, outcome CHECK_EXPIRED.
         batch_comment => $value,       # string - batch_comment applies to all servers (sent to notifications)
         input => $value,       # string - input is the hostname or IP the operator entered. Used for the fresh
- precheck when the token is missing or expired. Required (invalid_argument
- otherwise) when there is no precheck_token.
+        #   precheck when the token is missing or expired. Required (invalid_argument
+        #   otherwise) when there is no precheck_token.
     );
 
 B<Returns:>
@@ -381,16 +404,16 @@ Hashref with structure:
                 error => ...,  # string
                 server => ...,  # hashref (Server)
                 deletion_cancelled => ...,  # bool - deletion_cancelled is true when the server was already registered to
- this account and scheduled for deletion, and AddServer cancelled the
- deletion instead of adding it: the server keeps its verification,
- netspeed, zones and history. The "server added" email lists it only
- when the request has a batch_comment.
- success is true and server holds the kept server. Only set in a
- committed result; false for a server that was added or restored.
+                #   this account and scheduled for deletion, and AddServer cancelled the
+                #   deletion instead of adding it: the server keeps its verification,
+                #   netspeed, zones and history. The "server added" email lists it only
+                #   when the request has a batch_comment.
+                #   success is true and server holds the kept server. Only set in a
+                #   committed result; false for a server that was added or restored.
             },
             # ... more items
         ],  # arrayref[hashref (ServerAddResult)] - results has one result per requested server, in request order; servers
- past the 6-new-server limit get a failed result
+            #   past the 6-new-server limit get a failed result
             servers_skipped => ...,  # int - servers_skipped is count of servers not processed due to 6-server limit
             outcome => ...,  # string (enum: AddServerOutcome) - outcome says which of the three cases this response is.
             precheck_results => [
@@ -407,20 +430,20 @@ Hashref with structure:
                 zones => ...,  # hashref (ZoneReference) - Zone assignment (using existing ZoneReference type)
                 detected_country => ...,  # string - detected_country from GeoIP (empty if GeoIP failed)
                 hostname => ...,  # string - hostname if input was a hostname (empty if direct IP input)
- Multiple IPs may share the same hostname if DNS returned multiple addresses
+                #   Multiple IPs may share the same hostname if DNS returned multiple addresses
                 original_input => ...,  # string - original_input is what the user originally entered (for grouping results in UI)
- This allows grouping results by the input that generated them
+                #   This allows grouping results by the input that generated them
                 not_checked => ...,  # bool - not_checked is true when the NTP check did not run for this IP because 6
- servers had already passed or the check budget ran out. valid is false
- and error says why. It is not a failure of the server itself.
+                #   servers had already passed or the check budget ran out. valid is false
+                #   and error says why. It is not a failure of the server itself.
                 needs_zone => ...,  # bool - needs_zone is set by AddServer (outcome NEEDS_ZONE) on a passed server
- that has no zones and no valid fallback_zone in the request.
+                #   that has no zones and no valid fallback_zone in the request.
             },
             # ... more items
         ],  # arrayref[hashref (ServerPrecheckResult)] - precheck_results is set for NEEDS_ZONE (the stored results, with
- needs_zone flagged) and CHECK_EXPIRED (the fresh results).
+            #   needs_zone flagged) and CHECK_EXPIRED (the fresh results).
             precheck_token => ...,  # string - precheck_token is set for NEEDS_ZONE (the same token, still valid) and
- CHECK_EXPIRED (a new token).
+            #   CHECK_EXPIRED (a new token).
         },
         error        => undef,       # Error message (if any)
         trace_id     => "...",       # OpenTelemetry trace ID
@@ -435,7 +458,7 @@ The C<data> field contains:
 =item * B<results> (arrayref[hashref (ServerAddResult)])
 
 results has one result per requested server, in request order; servers
- past the 6-new-server limit get a failed result
+past the 6-new-server limit get a failed result
 
 
 =item * B<servers_skipped> (int)
@@ -451,13 +474,13 @@ outcome says which of the three cases this response is.
 =item * B<precheck_results> (arrayref[hashref (ServerPrecheckResult)])
 
 precheck_results is set for NEEDS_ZONE (the stored results, with
- needs_zone flagged) and CHECK_EXPIRED (the fresh results).
+needs_zone flagged) and CHECK_EXPIRED (the fresh results).
 
 
 =item * B<precheck_token> (string)
 
 precheck_token is set for NEEDS_ZONE (the same token, still valid) and
- CHECK_EXPIRED (a new token).
+CHECK_EXPIRED (a new token).
 
 
 =back
@@ -471,6 +494,10 @@ B<Example:>
     my $result = add_server(
         $self->api_auth_params,           # Provides auth and context
         account => $account->{id_token},  # Account from hashref
+        servers => $servers,
+        precheck_token => $precheck_token,
+        batch_comment => $batch_comment,
+        input => $input,
     );
 
     if ($result->{error}) {
@@ -519,13 +546,13 @@ B<Arguments:>
         ip => $value,       # string
         hostname => $value,       # string - Fields to update (only provided fields are updated)
         netspeed => $value,       # int - netspeed in Kbit/s: one of the settings in Server.netspeed_options, or
- the server's current value. Increasing it requires a verified server. A
- change from 10 Mbit (10000) or more to below it removes the server from
- the global "@" zone; a change back adds it.
+        #   the server's current value. Increasing it requires a verified server. A
+        #   change from 10 Mbit (10000) or more to below it removes the server from
+        #   the global "@" zone; a change back adds it.
         in_pool => $value,       # bool
         zones => $value,       # arrayref[string] - zones replaces the server's zones, "@" included, after the netspeed
- rule above (support_staff only). Leaving "." out doesn't remove the server
- from it.
+        #   rule above (support_staff only). Leaving "." out doesn't remove the server
+        #   from it.
     );
 
 B<Returns:>
@@ -545,7 +572,7 @@ Hashref with structure:
                 ip_version => ...,  # int - ip_version is 4 or 6
                 url => ...,  # string - url is the relative URL to the server scores page (e.g., "/scores/192.0.2.1")
                 account => ...,  # hashref (AccountInfo) - account contains account information (conditionally included)
- Included if: account.public_profile=true OR authenticated user owns server OR user is staff
+                #   Included if: account.public_profile=true OR authenticated user owns server OR user is staff
                 zones => ...,  # arrayref[hashref (ZoneReference)] - zones this server is assigned to (excludes root '.' zone)
                 stratum => ...,  # int - stratum is the NTP stratum level
                 in_pool => ...,  # bool - in_pool indicates if the server is active in the pool
@@ -554,13 +581,13 @@ Hashref with structure:
                 user_urls => ...,  # arrayref[string] - user_urls are user-provided traffic/stats URLs
                 verification => ...,  # hashref (ServerVerification) - verification contains verification status
                 deletion_on => ...,  # string - deletion_on is when the server is/was scheduled for deletion (ISO 8601)
- Empty if not scheduled for deletion
+                #   Empty if not scheduled for deletion
                 deleted => ...,  # bool - deleted is true once deletion_on has passed (deletion_on <= today, UTC)
                 history_hidden => ...,  # bool - history_hidden is true once the server has been deleted for more than
- 6 months; clients should hide score history and graphs
+                #   6 months; clients should hide score history and graphs
                 netspeed_options => ...,  # arrayref[hashref (NetspeedOption)] - netspeed_options are the netspeed settings this server can be set to,
- ascending. Set only when the caller can edit the server (GetServer with
- require_edit_permission, GetAccountServers by id_token, UpdateServer).
+                #   ascending. Set only when the caller can edit the server (GetServer with
+                #   require_edit_permission, GetAccountServers by id_token, UpdateServer).
                 score_updated_at => ...,  # hashref (Timestamp) - score_updated_at is set by GetServer when the server has a recorded score.
             },  # hashref (Server)
         },
@@ -591,6 +618,11 @@ B<Example:>
     my $result = update_server(
         $self->api_auth_params,           # Provides auth and context
         account => $account->{id_token},  # Account from hashref
+        ip => $ip,
+        hostname => $hostname,
+        netspeed => $netspeed,
+        in_pool => $in_pool,
+        zones => $zones,
     );
 
     if ($result->{error}) {
@@ -640,9 +672,9 @@ B<Arguments:>
         account => $account->{id_token},  # Optional: Account selection token
         ip => $value,       # string
         deletion_date => $value,       # string - deletion_date is the date when the server should be deleted (YYYY-MM-DD format)
- Must be a future date. Required unless cancel = true.
+        #   Must be a future date. Required unless cancel = true.
         cancel => $value,       # bool - cancel clears any scheduled deletion (sets deletion_on = NULL)
- If true, deletion_date is ignored
+        #   If true, deletion_date is ignored
     );
 
 B<Returns:>
@@ -670,6 +702,9 @@ B<Example:>
     my $result = delete_server(
         $self->api_auth_params,           # Provides auth and context
         account => $account->{id_token},  # Account from hashref
+        ip => $ip,
+        deletion_date => $deletion_date,
+        cancel => $cancel,
     );
 
     if ($result->{error}) {
@@ -741,6 +776,7 @@ B<Example:>
     my $result = start_server_verification(
         $self->api_auth_params,           # Provides auth and context
         account => $account->{id_token},  # Account from hashref
+        ip => $ip,
     );
 
     if ($result->{error}) {
@@ -803,7 +839,7 @@ Hashref with structure:
                 ip_version => ...,  # int - ip_version is 4 or 6
                 url => ...,  # string - url is the relative URL to the server scores page (e.g., "/scores/192.0.2.1")
                 account => ...,  # hashref (AccountInfo) - account contains account information (conditionally included)
- Included if: account.public_profile=true OR authenticated user owns server OR user is staff
+                #   Included if: account.public_profile=true OR authenticated user owns server OR user is staff
                 zones => ...,  # arrayref[hashref (ZoneReference)] - zones this server is assigned to (excludes root '.' zone)
                 stratum => ...,  # int - stratum is the NTP stratum level
                 in_pool => ...,  # bool - in_pool indicates if the server is active in the pool
@@ -812,13 +848,13 @@ Hashref with structure:
                 user_urls => ...,  # arrayref[string] - user_urls are user-provided traffic/stats URLs
                 verification => ...,  # hashref (ServerVerification) - verification contains verification status
                 deletion_on => ...,  # string - deletion_on is when the server is/was scheduled for deletion (ISO 8601)
- Empty if not scheduled for deletion
+                #   Empty if not scheduled for deletion
                 deleted => ...,  # bool - deleted is true once deletion_on has passed (deletion_on <= today, UTC)
                 history_hidden => ...,  # bool - history_hidden is true once the server has been deleted for more than
- 6 months; clients should hide score history and graphs
+                #   6 months; clients should hide score history and graphs
                 netspeed_options => ...,  # arrayref[hashref (NetspeedOption)] - netspeed_options are the netspeed settings this server can be set to,
- ascending. Set only when the caller can edit the server (GetServer with
- require_edit_permission, GetAccountServers by id_token, UpdateServer).
+                #   ascending. Set only when the caller can edit the server (GetServer with
+                #   require_edit_permission, GetAccountServers by id_token, UpdateServer).
                 score_updated_at => ...,  # hashref (Timestamp) - score_updated_at is set by GetServer when the server has a recorded score.
             },  # hashref (Server) - The verified server with complete details
         },
@@ -848,6 +884,7 @@ B<Example:>
     my $result = complete_server_verification(
         $self->api_auth_params,           # Provides auth and context
         account => $account->{id_token},  # Account from hashref
+        token => $token,
     );
 
     if ($result->{error}) {
@@ -909,7 +946,7 @@ Hashref with structure:
                 ip_version => ...,  # int - ip_version is 4 or 6
                 url => ...,  # string - url is the relative URL to the server scores page (e.g., "/scores/192.0.2.1")
                 account => ...,  # hashref (AccountInfo) - account contains account information (conditionally included)
- Included if: account.public_profile=true OR authenticated user owns server OR user is staff
+                #   Included if: account.public_profile=true OR authenticated user owns server OR user is staff
                 zones => ...,  # arrayref[hashref (ZoneReference)] - zones this server is assigned to (excludes root '.' zone)
                 stratum => ...,  # int - stratum is the NTP stratum level
                 in_pool => ...,  # bool - in_pool indicates if the server is active in the pool
@@ -918,19 +955,19 @@ Hashref with structure:
                 user_urls => ...,  # arrayref[string] - user_urls are user-provided traffic/stats URLs
                 verification => ...,  # hashref (ServerVerification) - verification contains verification status
                 deletion_on => ...,  # string - deletion_on is when the server is/was scheduled for deletion (ISO 8601)
- Empty if not scheduled for deletion
+                #   Empty if not scheduled for deletion
                 deleted => ...,  # bool - deleted is true once deletion_on has passed (deletion_on <= today, UTC)
                 history_hidden => ...,  # bool - history_hidden is true once the server has been deleted for more than
- 6 months; clients should hide score history and graphs
+                #   6 months; clients should hide score history and graphs
                 netspeed_options => ...,  # arrayref[hashref (NetspeedOption)] - netspeed_options are the netspeed settings this server can be set to,
- ascending. Set only when the caller can edit the server (GetServer with
- require_edit_permission, GetAccountServers by id_token, UpdateServer).
+                #   ascending. Set only when the caller can edit the server (GetServer with
+                #   require_edit_permission, GetAccountServers by id_token, UpdateServer).
                 score_updated_at => ...,  # hashref (Timestamp) - score_updated_at is set by GetServer when the server has a recorded score.
             },  # hashref (Server) - The server being verified with complete details
             already_verified => ...,  # bool - Whether the server is already verified
- If true, Perl should redirect to the server's manage page
+            #   If true, Perl should redirect to the server's manage page
             token => ...,  # string - Verification token to pass to CompleteServerVerification
- Empty if already_verified = true
+            #   Empty if already_verified = true
         },
         error        => undef,       # Error message (if any)
         trace_id     => "...",       # OpenTelemetry trace ID
@@ -950,13 +987,13 @@ The server being verified with complete details
 =item * B<already_verified> (bool)
 
 Whether the server is already verified
- If true, Perl should redirect to the server's manage page
+If true, Perl should redirect to the server's manage page
 
 
 =item * B<token> (string)
 
 Verification token to pass to CompleteServerVerification
- Empty if already_verified = true
+Empty if already_verified = true
 
 
 =back
@@ -970,6 +1007,7 @@ B<Example:>
     my $result = get_server_verification(
         $self->api_auth_params,           # Provides auth and context
         account => $account->{id_token},  # Account from hashref
+        token => $token,
     );
 
     if ($result->{error}) {
@@ -1016,7 +1054,7 @@ B<Arguments:>
         account => $account->{id_token},  # Optional: Account selection token
         server_ips => $value,       # arrayref[string] - server_ips is the list of server IPs to move (required, at least 1)
         target_account_id_token => $value,       # string - target_account_id_token is the destination account (required). The
- user must be a member of it, or support_staff.
+        #   user must be a member of it, or support_staff.
     );
 
 B<Returns:>
@@ -1075,6 +1113,8 @@ B<Example:>
     my $result = move_server(
         $self->api_auth_params,           # Provides auth and context
         account => $account->{id_token},  # Account from hashref
+        server_ips => $server_ips,
+        target_account_id_token => $target_account_id_token,
     );
 
     if ($result->{error}) {

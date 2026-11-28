@@ -13,6 +13,8 @@ our @EXPORT_OK = qw(
     get_settings
 );
 
+=encoding utf8
+
 =head1 NAME
 
 NP::CAPI::System - ConnectRPC client for SystemService

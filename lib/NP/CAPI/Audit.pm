@@ -13,6 +13,8 @@ our @EXPORT_OK = qw(
     get_account_audit_logs
 );
 
+=encoding utf8
+
 =head1 NAME
 
 NP::CAPI::Audit - ConnectRPC client for AuditService
@@ -21,22 +23,31 @@ NP::CAPI::Audit - ConnectRPC client for AuditService
 
     use NP::CAPI::Audit qw(get_account_audit_logs);
     # GetAccountAuditLogs returns audit log entries for an account.
-Includes related entity information (account, user, server) via JOINs.
-Authentication: Required (sessions.GetUser and sessions.GetAccount from context)
-Authorization: any staff role. Each role sees its own entries:
-support_staff: every type except `vendor-zone` and `monitor`
-vendor_admin:  `vendor-zone`
-monitor_admin: `monitor`
-Every staff role also sees the account's own changes: `account`,
-`account-users`, `invitation` and `user`.
-A user with several roles sees the combined set. `hidden` counts the
-matching entries the caller's roles hide.
-A filter the roles can't see is PermissionDenied: vendor_zone_token
-without vendor_admin, monitor_tls_name without monitor_admin, and
-server_id without support_staff.
+    # Includes related entity information (account, user, server) via JOINs.
+    # Authentication: Required (sessions.GetUser and sessions.GetAccount from context)
+    # Authorization: any staff role. Each role sees its own entries:
+    # support_staff: every type except `vendor-zone` and `monitor`
+    # vendor_admin:  `vendor-zone`
+    # monitor_admin: `monitor`
+    # Every staff role also sees the account's own changes: `account`,
+    # `account-users`, `invitation` and `user`.
+    # A user with several roles sees the combined set. `hidden` counts the
+    # matching entries the caller's roles hide.
+    # A filter the roles can't see is PermissionDenied: vendor_zone_token
+    # without vendor_admin, monitor_tls_name without monitor_admin, and
+    # server_id without support_staff.
     my $result = get_account_audit_logs(
         $self->api_auth_params,      # Provides auth and context
         account => $account->{id_token},
+        types => $types,
+        limit => $limit,
+        offset => $offset,
+        sort_by => $sort_by,
+        sort_order => $sort_order,
+        server_id => $server_id,
+        vendor_zone_token => $vendor_zone_token,
+        monitor_tls_name => $monitor_tls_name,
+        since => $since,
     );
 
 
@@ -132,24 +143,24 @@ B<Arguments:>
         $self->api_auth_params,      # Provides auth (user/session token) and context (X-Forwarded-For)
         account => $account->{id_token},  # Optional: Account selection token
         types => $value,       # arrayref[string] - types optionally filters logs to specific types (e.g., ["invitation", "server-delete"])
- Empty array or omitted means no filtering by type.
+        #   Empty array or omitted means no filtering by type.
         limit => $value,       # int - limit is the maximum number of logs to return (default: 50, max: 200)
         offset => $value,       # int - offset is the number of logs to skip for pagination (default: 0)
         sort_by => $value,       # string - sort_by determines the sort field (default: "created_on")
- Supported values: "created_on", "type"
+        #   Supported values: "created_on", "type"
         sort_order => $value,       # string - sort_order determines the sort direction (default: "desc")
- Supported values: "asc", "desc"
+        #   Supported values: "asc", "desc"
         server_id => $value,       # int - server_id optionally returns only the entries about this server.
- The server must belong to the account now; otherwise NotFound.
+        #   The server must belong to the account now; otherwise NotFound.
         vendor_zone_token => $value,       # string - vendor_zone_token optionally returns only the entries about the vendor
- zone with this id_token. The zone must belong to the account; otherwise
- NotFound.
+        #   zone with this id_token. The zone must belong to the account; otherwise
+        #   NotFound.
         monitor_tls_name => $value,       # string - monitor_tls_name optionally returns only the entries about the monitors
- (IPv4 and IPv6) with this TLS name. At least one must belong to the
- account; otherwise NotFound.
+        #   (IPv4 and IPv6) with this TLS name. At least one must belong to the
+        #   account; otherwise NotFound.
         since => $value,       # string - since optionally returns only entries created at or after this time
- (RFC 3339, for example "2026-11-20T10:00:00+01:00"). Other formats are
- InvalidArgument.
+        #   (RFC 3339, for example "2026-11-20T10:00:00+01:00"). Other formats are
+        #   InvalidArgument.
     );
 
 B<Returns:>
@@ -173,7 +184,7 @@ Hashref with structure:
                 changes => ...,  # hashref (FieldChange) - changes is the list of field changes (parsed from JSON)
                 vendor_zone => ...,  # hashref (RelatedVendorZone) - vendor_zone is the related vendor zone (if vendor_zone_id is set)
                 monitor => ...,  # hashref (RelatedMonitor) - monitor is the related monitor (if monitor_id is set). When the monitor
- no longer exists, only monitor_id is filled.
+                #   no longer exists, only monitor_id is filled.
             },
             # ... more items
         ],  # arrayref[hashref (AuditLogEntry)] - logs is the list of audit log entries
@@ -183,7 +194,7 @@ Hashref with structure:
                 offset => ...,  # int - offset is the starting position in the result set
                 has_more => ...,  # bool - has_more indicates if there are more results beyond this page
             },  # hashref (PaginationInfo) - pagination contains information about the result set. It counts only
- the entries visible to the caller.
+            #   the entries visible to the caller.
             hidden => [
             {
                 type => ...,  # string - type is the log type. Entries with no type are counted as "".
@@ -191,8 +202,8 @@ Hashref with structure:
             },
             # ... more items
         ],  # arrayref[hashref (HiddenEntries)] - hidden counts, per log type, the entries that match the request but
- that the caller's roles hide. Types with none are left out, so it is
- empty for a caller with all three staff roles. Sorted by type.
+            #   that the caller's roles hide. Types with none are left out, so it is
+            #   empty for a caller with all three staff roles. Sorted by type.
         },
         error        => undef,       # Error message (if any)
         trace_id     => "...",       # OpenTelemetry trace ID
@@ -212,14 +223,14 @@ logs is the list of audit log entries
 =item * B<pagination> (hashref (PaginationInfo))
 
 pagination contains information about the result set. It counts only
- the entries visible to the caller.
+the entries visible to the caller.
 
 
 =item * B<hidden> (arrayref[hashref (HiddenEntries)])
 
 hidden counts, per log type, the entries that match the request but
- that the caller's roles hide. Types with none are left out, so it is
- empty for a caller with all three staff roles. Sorted by type.
+that the caller's roles hide. Types with none are left out, so it is
+empty for a caller with all three staff roles. Sorted by type.
 
 
 =back
@@ -233,6 +244,15 @@ B<Example:>
     my $result = get_account_audit_logs(
         $self->api_auth_params,           # Provides auth and context
         account => $account->{id_token},  # Account from hashref
+        types => $types,
+        limit => $limit,
+        offset => $offset,
+        sort_by => $sort_by,
+        sort_order => $sort_order,
+        server_id => $server_id,
+        vendor_zone_token => $vendor_zone_token,
+        monitor_tls_name => $monitor_tls_name,
+        since => $since,
     );
 
     if ($result->{error}) {

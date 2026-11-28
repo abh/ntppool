@@ -24,6 +24,8 @@ use constant {
     ENTITY_TYPE_SERVER => 'ENTITY_TYPE_SERVER',
 };
 
+=encoding utf8
+
 =head1 NAME
 
 NP::CAPI::Search - ConnectRPC client for SearchService
@@ -32,23 +34,28 @@ NP::CAPI::Search - ConnectRPC client for SearchService
 
     use NP::CAPI::Search qw(search search_entities);
     # Search dispatches a query across accounts, users, servers, and monitors.
-The query is interpreted by prefix/shape: an IP address searches
-servers/monitors by IP; "id:N" looks up an account by numeric ID;
-"monitors:" lists accounts that have monitors; "zone:NAME" lists
-accounts with servers in that zone; anything else is a pattern search
-across account/user/server/monitor fields.
-Authentication: Required via session middleware.
-Authorization: Any staff role (support_staff, vendor_admin, or monitor_admin).
+    # The query is interpreted by prefix/shape: an IP address searches
+    # servers/monitors by IP; "id:N" looks up an account by numeric ID;
+    # "monitors:" lists accounts that have monitors; "zone:NAME" lists
+    # accounts with servers in that zone; anything else is a pattern search
+    # across account/user/server/monitor fields.
+    # Authentication: Required via session middleware.
+    # Authorization: Any staff role (support_staff, vendor_admin, or monitor_admin).
     my $result = search(
         $self->api_auth_params,      # Provides auth and context
         account => $account->{id_token},
+        query => $query,
+        include_deleted => $include_deleted,
     );
 
     # SearchEntities returns bounded matches for a single entity type.
-User searches require support_staff. Server searches allow any staff role.
+    # User searches require support_staff. Server searches allow any staff role.
     my $result = search_entities(
         $self->api_auth_params,      # Provides auth and context
         account => $account->{id_token},
+        entity => $entity,
+        query => $query,
+        limit => $limit,
     );
 
 
@@ -138,7 +145,7 @@ B<Arguments:>
         $self->api_auth_params,      # Provides auth (user/session token) and context (X-Forwarded-For)
         account => $account->{id_token},  # Optional: Account selection token
         query => $value,       # string - query is the raw search string (IP, "id:N", "monitors:", "zone:NAME",
- or a free-text pattern). Required, must be non-empty after trimming.
+        #   or a free-text pattern). Required, must be non-empty after trimming.
         include_deleted => $value,       # bool - include_deleted includes servers/monitors that have a deletion_on set.
     );
 
@@ -161,14 +168,14 @@ Hashref with structure:
             },
             # ... more items
         ],  # arrayref[hashref (Account)] - accounts is the list of matched accounts with their nested users,
- servers, and monitors. Empty (not an error) when nothing matches.
+            #   servers, and monitors. Empty (not an error) when nothing matches.
             filter_context => {
                 search_type => ...,  # string - search_type is one of "monitors", "zone", "pattern", "ip", "id".
                 zone_name => ...,  # string - zone_name is the zone searched, set only when search_type is "zone".
                 show_monitors_only => ...,  # bool - show_monitors_only hints the UI to highlight the monitors section.
                 show_zone_servers_only => ...,  # bool - show_zone_servers_only hints the UI to highlight servers in zone_name.
             },  # hashref (FilterContext) - filter_context provides UI hints for "monitors:"/"zone:" searches
- (e.g. which section to highlight). Absent for other query types.
+            #   (e.g. which section to highlight). Absent for other query types.
         },
         error        => undef,       # Error message (if any)
         trace_id     => "...",       # OpenTelemetry trace ID
@@ -183,13 +190,13 @@ The C<data> field contains:
 =item * B<accounts> (arrayref[hashref (Account)])
 
 accounts is the list of matched accounts with their nested users,
- servers, and monitors. Empty (not an error) when nothing matches.
+servers, and monitors. Empty (not an error) when nothing matches.
 
 
 =item * B<filter_context> (hashref (FilterContext))
 
 filter_context provides UI hints for "monitors:"/"zone:" searches
- (e.g. which section to highlight). Absent for other query types.
+(e.g. which section to highlight). Absent for other query types.
 
 
 =back
@@ -203,6 +210,8 @@ B<Example:>
     my $result = search(
         $self->api_auth_params,           # Provides auth and context
         account => $account->{id_token},  # Account from hashref
+        query => $query,
+        include_deleted => $include_deleted,
     );
 
     if ($result->{error}) {
@@ -277,7 +286,7 @@ Hashref with structure:
                 ip_version => ...,  # int - ip_version is 4 or 6
                 url => ...,  # string - url is the relative URL to the server scores page (e.g., "/scores/192.0.2.1")
                 account => ...,  # hashref (AccountInfo) - account contains account information (conditionally included)
- Included if: account.public_profile=true OR authenticated user owns server OR user is staff
+                #   Included if: account.public_profile=true OR authenticated user owns server OR user is staff
                 zones => ...,  # hashref (ZoneReference) - zones this server is assigned to (excludes root '.' zone)
                 stratum => ...,  # int - stratum is the NTP stratum level
                 in_pool => ...,  # bool - in_pool indicates if the server is active in the pool
@@ -286,18 +295,18 @@ Hashref with structure:
                 user_urls => ...,  # string - user_urls are user-provided traffic/stats URLs
                 verification => ...,  # hashref (ServerVerification) - verification contains verification status
                 deletion_on => ...,  # string - deletion_on is when the server is/was scheduled for deletion (ISO 8601)
- Empty if not scheduled for deletion
+                #   Empty if not scheduled for deletion
                 deleted => ...,  # bool - deleted is true once deletion_on has passed (deletion_on <= today, UTC)
                 history_hidden => ...,  # bool - history_hidden is true once the server has been deleted for more than
- 6 months; clients should hide score history and graphs
+                #   6 months; clients should hide score history and graphs
                 netspeed_options => ...,  # hashref (NetspeedOption) - netspeed_options are the netspeed settings this server can be set to,
- ascending. Set only when the caller can edit the server (GetServer with
- require_edit_permission, GetAccountServers by id_token, UpdateServer).
+                #   ascending. Set only when the caller can edit the server (GetServer with
+                #   require_edit_permission, GetAccountServers by id_token, UpdateServer).
                 score_updated_at => ...,  # hashref (Timestamp) - score_updated_at is set by GetServer when the server has a recorded score.
             },
             # ... more items
         ],  # arrayref[hashref (Server)] - Server summaries include hostname, score, pool and deletion state, zones,
- the scores URL, and the owning account token when known.
+            #   the scores URL, and the owning account token when known.
             truncated => ...,  # bool
         },
         error        => undef,       # Error message (if any)
@@ -316,7 +325,7 @@ The C<data> field contains:
 =item * B<servers> (arrayref[hashref (Server)])
 
 Server summaries include hostname, score, pool and deletion state, zones,
- the scores URL, and the owning account token when known.
+the scores URL, and the owning account token when known.
 
 
 =item * B<truncated> (bool)
@@ -333,6 +342,9 @@ B<Example:>
     my $result = search_entities(
         $self->api_auth_params,           # Provides auth and context
         account => $account->{id_token},  # Account from hashref
+        entity => $entity,
+        query => $query,
+        limit => $limit,
     );
 
     if ($result->{error}) {

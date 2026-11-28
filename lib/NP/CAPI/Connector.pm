@@ -16,6 +16,8 @@ our @EXPORT_OK = qw(
     revoke_grant
 );
 
+=encoding utf8
+
 =head1 NAME
 
 NP::CAPI::Connector - ConnectRPC client for ConnectorService
@@ -27,12 +29,15 @@ NP::CAPI::Connector - ConnectRPC client for ConnectorService
     my $result = check_authorization(
         $self->api_auth_params,      # Provides auth and context
         account => $account->{id_token},
+        query => $query,
     );
 
     # DecideAuthorization returns the client redirect. Any signed-in user may deny; approving requires active staff.
     my $result = decide_authorization(
         $self->api_auth_params,      # Provides auth and context
         account => $account->{id_token},
+        query => $query,
+        approve => $approve,
     );
 
     # Call ListGrants RPC method
@@ -45,6 +50,7 @@ NP::CAPI::Connector - ConnectRPC client for ConnectorService
     my $result = revoke_grant(
         $self->api_auth_params,      # Provides auth and context
         account => $account->{id_token},
+        grant_id => $grant_id,
     );
 
 
@@ -159,6 +165,7 @@ B<Example:>
     my $result = check_authorization(
         $self->api_auth_params,           # Provides auth and context
         account => $account->{id_token},  # Account from hashref
+        query => $query,
     );
 
     if ($result->{error}) {
@@ -226,6 +233,8 @@ B<Example:>
     my $result = decide_authorization(
         $self->api_auth_params,           # Provides auth and context
         account => $account->{id_token},  # Account from hashref
+        query => $query,
+        approve => $approve,
     );
 
     if ($result->{error}) {
@@ -376,6 +385,7 @@ B<Example:>
     my $result = revoke_grant(
         $self->api_auth_params,           # Provides auth and context
         account => $account->{id_token},  # Account from hashref
+        grant_id => $grant_id,
     );
 
     if ($result->{error}) {
