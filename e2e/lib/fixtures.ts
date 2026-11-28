@@ -52,15 +52,30 @@ export interface MonitorFamilySeed {
 export type MonitorSeed = Partial<Record<MonitorFamilyName, MonitorFamilySeed>>;
 
 /**
- * One live subscription on the fixture account (status active). quantity and
- * tiered are what the item bought: set both for a synced row, or neither for
+ * One live subscription on the fixture account (status active unless the seed
+ * sets one). quantity and tiered are what the item bought: set both for a synced row, or neither for
  * a row not synced since they were added.
  */
+const SUBSCRIPTION_STATUSES = ["active", "trialing", "incomplete", "past_due", "unpaid"] as const;
+export type SubscriptionStatus = (typeof SUBSCRIPTION_STATUSES)[number];
+
 export interface SubscriptionSeed {
   maxZones: number;
   maxDevices: number;
   quantity?: number;
   tiered?: boolean;
+  /**
+   * The row's status. All of them are live, so the subscription still covers
+   * zones and the vendor overview lists it. Defaults to active.
+   */
+  status?: SubscriptionStatus;
+  /**
+   * Seeds overdue_since as this many days before now, so the vendor overview
+   * shows "Overdue · N days" (0 shows "Overdue · today"). An integer of at
+   * least 0, and only with a status of past_due or unpaid. Left out, the row
+   * has no overdue date and the label is just "Overdue".
+   */
+  overdueDays?: number;
   /**
    * Makes the subscription an invoiced one: a created agreement whose first
    * invoice is in the given state. A negotiated agreement starts with no
@@ -124,7 +139,11 @@ export interface FixtureSubscription {
   subscriptionId: string;
   /** e2e_<attemptId>, which is how cleanup finds the row. */
   stripeSubscriptionId: string;
-  status: "active";
+  status: SubscriptionStatus;
+  /** null unless the seed set overdueDays. */
+  overdueDays: number | null;
+  /** The stored overdue_since in RFC 3339; null unless the seed set overdueDays. */
+  overdueSince: string | null;
   maxZones: number;
   maxDevices: number;
   /** null when the seed left it unset. */
@@ -222,6 +241,17 @@ function normalizeSubscription(seed: SubscriptionSeed | undefined): Subscription
   if (seed.quantity !== undefined && (!Number.isInteger(seed.quantity) || seed.quantity < 1)) {
     throw new Error("subscription seed quantity must be an integer of at least 1");
   }
+  if (seed.status !== undefined && !(SUBSCRIPTION_STATUSES as readonly string[]).includes(seed.status)) {
+    throw new Error("subscription seed has unsupported status");
+  }
+  if (seed.overdueDays !== undefined) {
+    if (!Number.isInteger(seed.overdueDays) || seed.overdueDays < 0) {
+      throw new Error("subscription seed overdueDays must be an integer of at least 0");
+    }
+    if (seed.status !== "past_due" && seed.status !== "unpaid") {
+      throw new Error("subscription seed overdueDays needs a status of past_due or unpaid");
+    }
+  }
   const agreement = seed.agreement;
   if (agreement !== undefined) {
     if (!(AGREEMENT_TERMS as readonly string[]).includes(agreement.terms)) {
@@ -240,6 +270,8 @@ function normalizeSubscription(seed: SubscriptionSeed | undefined): Subscription
     maxDevices: seed.maxDevices,
     quantity: seed.quantity,
     tiered: seed.tiered,
+    status: seed.status,
+    overdueDays: seed.overdueDays,
     agreement,
     stripeCustomer: customer,
   };
@@ -320,10 +352,19 @@ function parseSubscription(value: unknown, attemptId: string, want: Subscription
     return null;
   }
   const item = record(value, label);
-  if (item.status !== "active") throw new Error(`${label} status is not active`);
+  const status = want.status ?? "active";
+  if (item.status !== status) throw new Error(`${label} status is not ${status}`);
   const stripeSubscriptionId = stringField(item.stripe_subscription_id, `${label} stripe_subscription_id`);
   if (stripeSubscriptionId !== `e2e_${attemptId}`) {
     throw new Error(`${label} stripe_subscription_id did not match the attempt`);
+  }
+  const overdueDays = item.overdue_days == null ? null : intField(item.overdue_days, `${label} overdue_days`);
+  if (overdueDays !== (want.overdueDays ?? null)) {
+    throw new Error(`${label} overdue_days mismatched`);
+  }
+  const overdueSince = item.overdue_since == null ? null : stringField(item.overdue_since, `${label} overdue_since`);
+  if ((overdueSince === null) !== (overdueDays === null)) {
+    throw new Error(`${label} overdue_since and overdue_days go together`);
   }
   const maxZones = intField(item.max_zones, `${label} max_zones`);
   const maxDevices = intField(item.max_devices, `${label} max_devices`);
@@ -339,7 +380,9 @@ function parseSubscription(value: unknown, attemptId: string, want: Subscription
   return {
     subscriptionId: idField(item.subscription_id, `${label} subscription_id`),
     stripeSubscriptionId,
-    status: "active",
+    status,
+    overdueDays,
+    overdueSince,
     maxZones,
     maxDevices,
     quantity,
@@ -429,6 +472,13 @@ async function createFixture(attemptId: string, seed: FixtureSeed): Promise<Fixt
     if (subscription.quantity !== undefined) {
       seeded.quantity = subscription.quantity;
       seeded.tiered = subscription.tiered;
+    }
+    // Only a non-default status is sent, for the same reason.
+    if (subscription.status !== undefined && subscription.status !== "active") {
+      seeded.status = subscription.status;
+    }
+    if (subscription.overdueDays !== undefined) {
+      seeded.overdue_days = subscription.overdueDays;
     }
     if (subscription.agreement) {
       seeded.agreement = {

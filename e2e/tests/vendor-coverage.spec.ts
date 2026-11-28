@@ -1,6 +1,6 @@
 import type { BrowserContext, Page } from "@playwright/test";
 import { installSession, loginAs, uniqueTestEmail } from "../lib/auth";
-import { expect, test, type Fixture, type StripeCustomerSeed } from "../lib/fixtures";
+import { expect, test, type Fixture, type StripeCustomerSeed, type SubscriptionStatus } from "../lib/fixtures";
 import { resolveDefaultAccountToken } from "../lib/accounts";
 import { realStripe } from "../lib/stripe";
 import { bust, errorAlerts, expectCleanPage, expectNoErrorBleed } from "../lib/helpers";
@@ -477,5 +477,87 @@ test.describe("billing contact", () => {
     await expect(errorAlerts(page)).toHaveCount(0);
     await expect(billingEmailLine(page)).toHaveText(`Billing email: ${FIXTURE_BILLING_EMAIL}`);
     await expect(BILLING_BUTTON(page)).toBeVisible();
+  });
+});
+
+// The subscription status label on the plan card (billing.html). Every seeded
+// status is live, so the overview lists the subscription. past_due and unpaid
+// show one badge with the API's overdue_display text, incomplete shows
+// "Payment pending", and active and trialing show no label.
+test.describe("subscription status label", () => {
+  // /manage/vendor sends an account with no zones to the new-zone form, so
+  // every test creates one first.
+  const signIn = async (page: Page, context: BrowserContext, fixture: Fixture) => {
+    await installSession(context, fixture.sessionToken);
+    await createNewZone(page, freshZoneData("ss"));
+  };
+  const seed = (status: SubscriptionStatus, overdueDays?: number) => ({
+    subscription: { maxZones: 1, maxDevices: 10000, status, overdueDays },
+  });
+  const BADGE = (page: Page) => page.locator(".subscription-status");
+
+  const overdueCases = [
+    { name: "past due 23 days", status: "past_due", days: 23, label: "Overdue · 23 days" },
+    { name: "unpaid 1 day", status: "unpaid", days: 1, label: "Overdue · 1 day" },
+    { name: "past due 0 days", status: "past_due", days: 0, label: "Overdue · today" },
+    { name: "past due with no overdue date", status: "past_due", days: undefined, label: "Overdue" },
+    { name: "unpaid with no overdue date", status: "unpaid", days: undefined, label: "Overdue" },
+  ] as const;
+
+  for (const c of overdueCases) {
+    test(`${c.name} shows one overdue badge`, async ({ page, context, fixtures }) => {
+      const fixture = await fixtures.create(seed(c.status, c.days));
+      expect(fixture.subscription?.overdueDays ?? undefined).toBe(c.days);
+      await signIn(page, context, fixture);
+
+      await expectCleanPage(page, bust("/manage/vendor"));
+      const card = await currentPlanCard(page);
+      await expect(card.locator(".subscription-status")).toHaveCount(1);
+      await expect(card.locator(".subscription-status")).toHaveText(c.label);
+      await expect(card.locator(".subscription-status")).toHaveClass(/text-bg-warning/);
+      await expect(page.locator(".subscription-status-note")).toHaveCount(0);
+      await expect(page.locator("body")).not.toContainText("Past due");
+      await expect(page.locator("body")).not.toContainText("Unpaid");
+    });
+  }
+
+  test("incomplete shows payment pending", async ({ page, context, fixtures }) => {
+    const fixture = await fixtures.create(seed("incomplete"));
+    await signIn(page, context, fixture);
+
+    await expectCleanPage(page, bust("/manage/vendor"));
+    const card = await currentPlanCard(page);
+    await expect(card.locator(".subscription-status")).toHaveText("Payment pending");
+    await expect(page.locator("body")).not.toContainText("Overdue");
+  });
+
+  for (const status of ["active", "trialing"] as const) {
+    test(`${status} shows no badge`, async ({ page, context, fixtures }) => {
+      const fixture = await fixtures.create(seed(status));
+      await signIn(page, context, fixture);
+
+      await expectCleanPage(page, bust("/manage/vendor"));
+      await currentPlanCard(page);
+      await expect(BADGE(page)).toHaveCount(0);
+      await expect(page.locator("body")).not.toContainText("Overdue");
+      await expect(page.locator("body")).not.toContainText("Payment pending");
+    });
+  }
+
+  test("a vendor admin viewing the account sees the same badge", async ({ page, context, browser, fixtures }) => {
+    const fixture = await fixtures.create(seed("past_due", 23));
+    await signIn(page, context, fixture);
+    await expectCleanPage(page, bust("/manage/vendor"));
+    await expect(BADGE(page), "the owner sees it").toHaveText("Overdue · 23 days");
+
+    const admin = await loginAsVendorAdmin(browser, uniqueTestEmail("vendor-status-admin"));
+    try {
+      await expectCleanPage(admin.page, bust(`/manage/vendor?a=${fixture.accountToken}`));
+      const card = await currentPlanCard(admin.page);
+      await expect(card.locator(".subscription-status")).toHaveText("Overdue · 23 days");
+      await expect(admin.page.locator(".subscription-status-note")).toHaveCount(0);
+    } finally {
+      await admin.context.close();
+    }
   });
 });

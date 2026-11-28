@@ -15,6 +15,12 @@
       <b>
         [% plan.name %]
       </b>
+      [%# The API's overdue_display is the text; nothing is formatted here. active and trialing show no label. %]
+      [% IF plan.status == 'past_due' || plan.status == 'unpaid' %]
+        <span class="badge text-bg-warning subscription-status">[% plan.overdue_display || 'Overdue' %]</span>
+      [% ELSIF plan.status == 'incomplete' %]
+        <span class="badge text-bg-info subscription-status">Payment pending</span>
+      [% END %]
 
       <ul class="product-details">
         <li>Up to [% plan.max_zones %] DNS zones</li>

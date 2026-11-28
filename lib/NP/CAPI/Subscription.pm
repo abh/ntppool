@@ -43,6 +43,8 @@ use constant {
     AGREEMENT_TERMS_NEGOTIATED => 'AGREEMENT_TERMS_NEGOTIATED',
 };
 
+=encoding utf8
+
 =head1 NAME
 
 NP::CAPI::Subscription - ConnectRPC client for SubscriptionService
@@ -54,54 +56,76 @@ NP::CAPI::Subscription - ConnectRPC client for SubscriptionService
     my $result = process_stripe_webhook(
         $self->api_auth_params,      # Provides auth and context
         account => $account->{id_token},
+        stripe_subscription_id => $stripe_subscription_id,
+        stripe_customer_id => $stripe_customer_id,
+        status => $status,
+        created_on_unix => $created_on_unix,
+        ended_on_unix => $ended_on_unix,
+        name => $name,
+        max_zones => $max_zones,
+        max_devices => $max_devices,
+        quantity => $quantity,
+        tiered => $tiered,
+        overdue_since_unix => $overdue_since_unix,
     );
 
     # ProcessStripeInvoice records the state of an invoice stripe-gw saw. Only
-the first invoice of an agreement is tracked: any other invoice ID gets
-matched = false and changes nothing, so a renewal never affects approval.
-A paid first invoice is never moved back to another status.
-Authorization: stripe-gw service key only.
+    # the first invoice of an agreement is tracked: any other invoice ID gets
+    # matched = false and changes nothing, so a renewal never affects approval.
+    # A paid first invoice is never moved back to another status.
+    # Authorization: stripe-gw service key only.
     my $result = process_stripe_invoice(
         $self->api_auth_params,      # Provides auth and context
         account => $account->{id_token},
+        stripe_invoice_id => $stripe_invoice_id,
+        stripe_subscription_id => $stripe_subscription_id,
+        status => $status,
+        paid_at_unix => $paid_at_unix,
+        number => $number,
+        hosted_invoice_url => $hosted_invoice_url,
+        due_date_unix => $due_date_unix,
     );
 
     # ProcessStripeCustomer records the primary email of a Stripe customer as
-the display copy on the account that owns the customer. email is the
-customer's current email, so an empty email means the customer has none
-and clears the copy. An unknown customer gets matched = false.
-Authorization: stripe-gw service key only.
+    # the display copy on the account that owns the customer. email is the
+    # customer's current email, so an empty email means the customer has none
+    # and clears the copy. An unknown customer gets matched = false.
+    # Authorization: stripe-gw service key only.
     my $result = process_stripe_customer(
         $self->api_auth_params,      # Provides auth and context
         account => $account->{id_token},
+        stripe_customer_id => $stripe_customer_id,
+        email => $email,
     );
 
     # Call UpdateAccountStripeCustomer RPC method
     my $result = update_account_stripe_customer(
         $self->api_auth_params,      # Provides auth and context
         account => $account->{id_token},
+        stripe_customer_id => $stripe_customer_id,
+        billing_email => $billing_email,
     );
 
     # RefreshStripeBillingEmail reads the selected account's Stripe customer
-through stripe-gw and saves its primary email, for the website to call
-after the billing portal returns. It is the only call that makes a Stripe
-request on behalf of a page: ValidateSession reads the saved copy.
-Authorization: members and vendor_admin, on a writable account, as for
-UpdateAccountStripeCustomer. FAILED_PRECONDITION when the account has no
-Stripe customer. UNAVAILABLE when the billing gateway is not configured or
-does not answer.
+    # through stripe-gw and saves its primary email, for the website to call
+    # after the billing portal returns. It is the only call that makes a Stripe
+    # request on behalf of a page: ValidateSession reads the saved copy.
+    # Authorization: members and vendor_admin, on a writable account, as for
+    # UpdateAccountStripeCustomer. FAILED_PRECONDITION when the account has no
+    # Stripe customer. UNAVAILABLE when the billing gateway is not configured or
+    # does not answer.
     my $result = refresh_stripe_billing_email(
         $self->api_auth_params,      # Provides auth and context
         account => $account->{id_token},
     );
 
     # GetStripeCustomerEmail returns the email address for the selected
-account's new Stripe customer. Stripe sends the account's receipts there,
-so it is a member's: the caller's own when they are a member, otherwise
-(for vendor_admin) the only member not scheduled for deletion.
-Authorization: members and vendor_admin, on a writable account, as for
-UpdateAccountStripeCustomer. FAILED_PRECONDITION, with a message for the
-user, when the account has no such member or several.
+    # account's new Stripe customer. Stripe sends the account's receipts there,
+    # so it is a member's: the caller's own when they are a member, otherwise
+    # (for vendor_admin) the only member not scheduled for deletion.
+    # Authorization: members and vendor_admin, on a writable account, as for
+    # UpdateAccountStripeCustomer. FAILED_PRECONDITION, with a message for the
+    # user, when the account has no such member or several.
     my $result = get_stripe_customer_email(
         $self->api_auth_params,      # Provides auth and context
         account => $account->{id_token},
@@ -111,6 +135,8 @@ user, when the account has no such member or several.
     my $result = get_account_subscription_status(
         $self->api_auth_params,      # Provides auth and context
         account => $account->{id_token},
+        account_token => $account_token,
+        device_count => $device_count,
     );
 
     # Call GetAccountSubscriptions RPC method
@@ -120,48 +146,56 @@ user, when the account has no such member or several.
     );
 
     # PreviewInvoicedSubscription asks Stripe what the first invoice of an
-agreed subscription for the selected account would be, after checking the
-terms against the account's zones. It stores nothing. Each preview gets a
-new request_id, which CreateInvoicedSubscription confirms.
-Authorization: vendor_admin only, on a writable account. FAILED_PRECONDITION
-when the account already has a live subscription or an invoice being
-created, or when Stripe refuses the terms (for example an unknown
-promotion code). UNAVAILABLE when the billing gateway is not configured or
-does not answer.
+    # agreed subscription for the selected account would be, after checking the
+    # terms against the account's zones. It stores nothing. Each preview gets a
+    # new request_id, which CreateInvoicedSubscription confirms.
+    # Authorization: vendor_admin only, on a writable account. FAILED_PRECONDITION
+    # when the account already has a live subscription or an invoice being
+    # created, or when Stripe refuses the terms (for example an unknown
+    # promotion code). UNAVAILABLE when the billing gateway is not configured or
+    # does not answer.
     my $result = preview_invoiced_subscription(
         $self->api_auth_params,      # Provides auth and context
         account => $account->{id_token},
+        terms => $terms,
     );
 
     # CreateInvoicedSubscription confirms a preview: it creates the
-subscription in Stripe and has Stripe issue its first invoice, unless the
-price changed since the preview, in which case it returns fresh_preview
-and creates nothing. The same request_id again returns the same answer.
-An earlier attempt that never got its answer from Stripe is finished with
-its stored terms (resumed), whatever terms and request_id this call has.
-Authorization: vendor_admin only, on a writable account. FAILED_PRECONDITION
-when the account has a live subscription or another invoice being created,
-when the billing email change needs confirming, or when Stripe refuses
-(the agreement is then failed). ABORTED when another attempt is running.
-UNAVAILABLE when Stripe didn't answer; submitting again finishes the same
-invoice.
+    # subscription in Stripe and has Stripe issue its first invoice, unless the
+    # price changed since the preview, in which case it returns fresh_preview
+    # and creates nothing. The same request_id again returns the same answer.
+    # An earlier attempt that never got its answer from Stripe is finished with
+    # its stored terms (resumed), whatever terms and request_id this call has.
+    # Authorization: vendor_admin only, on a writable account. FAILED_PRECONDITION
+    # when the account has a live subscription or another invoice being created,
+    # when the billing email change needs confirming, or when Stripe refuses
+    # (the agreement is then failed). ABORTED when another attempt is running.
+    # UNAVAILABLE when Stripe didn't answer; submitting again finishes the same
+    # invoice.
     my $result = create_invoiced_subscription(
         $self->api_auth_params,      # Provides auth and context
         account => $account->{id_token},
+        request_id => $request_id,
+        terms => $terms,
+        reviewed_amount_due => $reviewed_amount_due,
+        reviewed_recurring_amount => $reviewed_recurring_amount,
+        reviewed_currency => $reviewed_currency,
+        confirm_billing_email_change => $confirm_billing_email_change,
     );
 
     # AddAgreementZone adds a zone of the selected account to the account's live
-negotiated agreement, so that the zone can be approved. It changes no
-price and makes no Stripe call: a change in commercial terms is a separate
-step. A zone can't be removed from an agreement. The response lists every
-zone the agreement covers.
-Authorization: vendor_admin only, on a writable account. PERMISSION_DENIED
-when the zone doesn't exist or belongs to another account (the same answer
-for both). FAILED_PRECONDITION when the account has no live negotiated
-agreement. ALREADY_EXISTS when the zone is in the agreement.
+    # negotiated agreement, so that the zone can be approved. It changes no
+    # price and makes no Stripe call: a change in commercial terms is a separate
+    # step. A zone can't be removed from an agreement. The response lists every
+    # zone the agreement covers.
+    # Authorization: vendor_admin only, on a writable account. PERMISSION_DENIED
+    # when the zone doesn't exist or belongs to another account (the same answer
+    # for both). FAILED_PRECONDITION when the account has no live negotiated
+    # agreement. ALREADY_EXISTS when the zone is in the agreement.
     my $result = add_agreement_zone(
         $self->api_auth_params,      # Provides auth and context
         account => $account->{id_token},
+        vendor_zone_token => $vendor_zone_token,
     );
 
 
@@ -252,8 +286,11 @@ B<Arguments:>
         max_zones => $value,       # int
         max_devices => $value,       # int
         quantity => $value,       # int - quantity is the subscription item's quantity. It and tiered are
- required whenever name, max_zones or max_devices is sent.
+        #   required whenever name, max_zones or max_devices is sent.
         tiered => $value,       # bool - tiered is whether the item's price has tiers.
+        overdue_since_unix => $value,       # int - overdue_since_unix is when the subscription's oldest unpaid invoice became
+        #   overdue: its due date, or its finalization time when it has no due date.
+        #   Unset when nothing is overdue, which clears a stored date.
     );
 
 B<Returns:>
@@ -279,11 +316,14 @@ Hashref with structure:
                 created_on => ...,  # string
                 ended_on => ...,  # string
                 stripe_dashboard_link => ...,  # string
+                overdue_display => ...,  # string - overdue_display is the text the website shows: "Overdue", U+00B7 with a
+                #   space on each side, then "N days", "1 day" or "today" (under a day). Set
+                #   only when status is past_due or unpaid and the overdue date is known.
             },  # hashref (AccountSubscription) - subscription is the row as saved, including live_subscription. Unset when
- success is false.
+            #   success is false.
             pending_first_invoice_id => ...,  # string - pending_first_invoice_id is set when the subscription's agreement has a
- first invoice that is neither paid nor void. stripe-gw then retrieves that
- invoice and reports it with ProcessStripeInvoice.
+            #   first invoice that is neither paid nor void. stripe-gw then retrieves that
+            #   invoice and reports it with ProcessStripeInvoice.
         },
         error        => undef,       # Error message (if any)
         trace_id     => "...",       # OpenTelemetry trace ID
@@ -307,14 +347,14 @@ The C<data> field contains:
 =item * B<subscription> (hashref (AccountSubscription))
 
 subscription is the row as saved, including live_subscription. Unset when
- success is false.
+success is false.
 
 
 =item * B<pending_first_invoice_id> (string)
 
 pending_first_invoice_id is set when the subscription's agreement has a
- first invoice that is neither paid nor void. stripe-gw then retrieves that
- invoice and reports it with ProcessStripeInvoice.
+first invoice that is neither paid nor void. stripe-gw then retrieves that
+invoice and reports it with ProcessStripeInvoice.
 
 
 =back
@@ -328,6 +368,17 @@ B<Example:>
     my $result = process_stripe_webhook(
         $self->api_auth_params,           # Provides auth and context
         account => $account->{id_token},  # Account from hashref
+        stripe_subscription_id => $stripe_subscription_id,
+        stripe_customer_id => $stripe_customer_id,
+        status => $status,
+        created_on_unix => $created_on_unix,
+        ended_on_unix => $ended_on_unix,
+        name => $name,
+        max_zones => $max_zones,
+        max_devices => $max_devices,
+        quantity => $quantity,
+        tiered => $tiered,
+        overdue_since_unix => $overdue_since_unix,
     );
 
     if ($result->{error}) {
@@ -357,6 +408,7 @@ sub process_stripe_webhook {
     $request{'max_devices'} = delete $args{'max_devices'} if exists $args{'max_devices'};
     $request{'quantity'} = delete $args{'quantity'} if exists $args{'quantity'};
     $request{'tiered'} = delete $args{'tiered'} if exists $args{'tiered'};
+    $request{'overdue_since_unix'} = delete $args{'overdue_since_unix'} if exists $args{'overdue_since_unix'};
 
     return connect_rpc(
         service     => 'ntppool.subscription.v1.SubscriptionService',
@@ -385,7 +437,7 @@ B<Arguments:>
         status => $value,       # string - status is draft, open, paid, void or uncollectible.
         paid_at_unix => $value,       # int - paid_at_unix is when the invoice was paid. Only read for status paid.
         number => $value,       # string - number, hosted_invoice_url and due_date_unix replace the stored values
- when sent. A draft has none of them until it is finalized.
+        #   when sent. A draft has none of them until it is finalized.
         hosted_invoice_url => $value,       # string
         due_date_unix => $value,       # int
     );
@@ -400,7 +452,7 @@ Hashref with structure:
         connect_code => undef,       # ConnectRPC error code (or undef)
         data         => {            # Response data
             matched => ...,  # bool - matched is false when the invoice is not the first invoice of an
- agreement.
+            #   agreement.
         },
         error        => undef,       # Error message (if any)
         trace_id     => "...",       # OpenTelemetry trace ID
@@ -415,6 +467,13 @@ B<Example:>
     my $result = process_stripe_invoice(
         $self->api_auth_params,           # Provides auth and context
         account => $account->{id_token},  # Account from hashref
+        stripe_invoice_id => $stripe_invoice_id,
+        stripe_subscription_id => $stripe_subscription_id,
+        status => $status,
+        paid_at_unix => $paid_at_unix,
+        number => $number,
+        hosted_invoice_url => $hosted_invoice_url,
+        due_date_unix => $due_date_unix,
     );
 
     if ($result->{error}) {
@@ -466,7 +525,7 @@ B<Arguments:>
         account => $account->{id_token},  # Optional: Account selection token
         stripe_customer_id => $value,       # string
         email => $value,       # string - email is the customer's primary email as Stripe has it now. Empty when
- the customer has none.
+        #   the customer has none.
     );
 
 B<Returns:>
@@ -493,6 +552,8 @@ B<Example:>
     my $result = process_stripe_customer(
         $self->api_auth_params,           # Provides auth and context
         account => $account->{id_token},  # Account from hashref
+        stripe_customer_id => $stripe_customer_id,
+        email => $email,
     );
 
     if ($result->{error}) {
@@ -535,7 +596,7 @@ B<Arguments:>
         account => $account->{id_token},  # Optional: Account selection token
         stripe_customer_id => $value,       # string
         billing_email => $value,       # string - billing_email is the new customer's email, from the customer stripe-gw
- created. Unset leaves the saved copy as it is; an empty value is refused.
+        #   created. Unset leaves the saved copy as it is; an empty value is refused.
     );
 
 B<Returns:>
@@ -562,6 +623,8 @@ B<Example:>
     my $result = update_account_stripe_customer(
         $self->api_auth_params,           # Provides auth and context
         account => $account->{id_token},  # Account from hashref
+        stripe_customer_id => $stripe_customer_id,
+        billing_email => $billing_email,
     );
 
     if ($result->{error}) {
@@ -621,7 +684,7 @@ Hashref with structure:
         connect_code => undef,       # ConnectRPC error code (or undef)
         data         => {            # Response data
             stripe_billing_email => ...,  # string - stripe_billing_email is the account's billing email after the refresh.
- Unset when the customer has no email.
+            #   Unset when the customer has no email.
         },
         error        => undef,       # Error message (if any)
         trace_id     => "...",       # OpenTelemetry trace ID
@@ -766,14 +829,14 @@ Hashref with structure:
             max_zones => ...,  # int
             submit_state => ...,  # string (enum: SubmitState)
             required_devices => ...,  # int - required_devices is the approved devices on the account plus the
- requested device_count: the number the device limit is checked against.
- Set in every state.
+            #   requested device_count: the number the device limit is checked against.
+            #   Set in every state.
             upgrade => {
                 stripe_subscription_id => ...,  # string
                 quantity => ...,  # int - quantity is the new quantity: the response's required_devices.
             },  # hashref (SubscriptionUpgrade) - upgrade is set only when the account is over its device limit (its zone
- count fits) on exactly one live subscription, and that subscription is
- tiered with a known quantity.
+            #   count fits) on exactly one live subscription, and that subscription is
+            #   tiered with a known quantity.
         },
         error        => undef,       # Error message (if any)
         trace_id     => "...",       # OpenTelemetry trace ID
@@ -812,15 +875,15 @@ The C<data> field contains:
 =item * B<required_devices> (int)
 
 required_devices is the approved devices on the account plus the
- requested device_count: the number the device limit is checked against.
- Set in every state.
+requested device_count: the number the device limit is checked against.
+Set in every state.
 
 
 =item * B<upgrade> (hashref (SubscriptionUpgrade))
 
 upgrade is set only when the account is over its device limit (its zone
- count fits) on exactly one live subscription, and that subscription is
- tiered with a known quantity.
+count fits) on exactly one live subscription, and that subscription is
+tiered with a known quantity.
 
 
 =back
@@ -834,6 +897,8 @@ B<Example:>
     my $result = get_account_subscription_status(
         $self->api_auth_params,           # Provides auth and context
         account => $account->{id_token},  # Account from hashref
+        account_token => $account_token,
+        device_count => $device_count,
     );
 
     if ($result->{error}) {
@@ -897,6 +962,9 @@ Hashref with structure:
                 created_on => ...,  # string
                 ended_on => ...,  # string
                 stripe_dashboard_link => ...,  # string
+                overdue_display => ...,  # string - overdue_display is the text the website shows: "Overdue", U+00B7 with a
+                #   space on each side, then "N days", "1 day" or "today" (under a day). Set
+                #   only when status is past_due or unpaid and the overdue date is known.
             },
             # ... more items
         ],  # arrayref[hashref (AccountSubscription)]
@@ -1036,6 +1104,7 @@ B<Example:>
     my $result = preview_invoiced_subscription(
         $self->api_auth_params,           # Provides auth and context
         account => $account->{id_token},  # Account from hashref
+        terms => $terms,
     );
 
     if ($result->{error}) {
@@ -1168,6 +1237,12 @@ B<Example:>
     my $result = create_invoiced_subscription(
         $self->api_auth_params,           # Provides auth and context
         account => $account->{id_token},  # Account from hashref
+        request_id => $request_id,
+        terms => $terms,
+        reviewed_amount_due => $reviewed_amount_due,
+        reviewed_recurring_amount => $reviewed_recurring_amount,
+        reviewed_currency => $reviewed_currency,
+        confirm_billing_email_change => $confirm_billing_email_change,
     );
 
     if ($result->{error}) {
@@ -1266,6 +1341,7 @@ B<Example:>
     my $result = add_agreement_zone(
         $self->api_auth_params,           # Provides auth and context
         account => $account->{id_token},  # Account from hashref
+        vendor_zone_token => $vendor_zone_token,
     );
 
     if ($result->{error}) {
