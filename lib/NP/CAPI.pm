@@ -79,6 +79,12 @@ my %UA_FOR_METHOD = (
     'ntppool.server.v1.ServerManagementService/AddServerPrecheck' => $NP::UA::ua_long,
     'ntppool.server.v1.ServerManagementService/AddServer'         => $NP::UA::ua_long,
 
+    # API deadline 55s; several Stripe calls through stripe-gw
+    'ntppool.subscription.v1.SubscriptionService/PreviewInvoicedSubscription' =>
+      $NP::UA::ua_long,
+    'ntppool.subscription.v1.SubscriptionService/CreateInvoicedSubscription' =>
+      $NP::UA::ua_long,
+
     # API default deadline 15s; these send the invite email synchronously
     'ntppool.account.v1.AccountService/CreateAccountInvite' => $NP::UA::ua_medium,
     'ntppool.account.v1.AccountService/ResendAccountInvite' => $NP::UA::ua_medium,
