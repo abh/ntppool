@@ -125,6 +125,12 @@ Hashref with structure:
             },
             # ... more items
         ],  # arrayref[hashref (Setting)] - settings contains all key-value pairs from the system_settings table.
+            server_deletion => {
+                history_hidden_days => ...,  # int - history_hidden_days is the cutoff for score history and graphs. They
+                #   are hidden after more than this many days, compared as UTC dates.
+                public_hidden_days => ...,  # int - public_hidden_days is the cutoff for public server visibility. The server
+                #   is hidden after more than this many days, compared as UTC dates.
+            },  # hashref (ServerDeletion) - server_deletion contains the cutoffs for deleted servers.
         },
         error        => undef,       # Error message (if any)
         trace_id     => "...",       # OpenTelemetry trace ID
@@ -139,6 +145,11 @@ The C<data> field contains:
 =item * B<settings> (arrayref[hashref (Setting)])
 
 settings contains all key-value pairs from the system_settings table.
+
+
+=item * B<server_deletion> (hashref (ServerDeletion))
+
+server_deletion contains the cutoffs for deleted servers.
 
 
 =back
