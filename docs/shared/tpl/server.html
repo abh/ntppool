@@ -43,8 +43,18 @@ IP <input type="text" name="ip">
 [% END %]
 
 [% IF server_data.account %]
-Account: <a href="[% server_data.account.public_url | html %]"
->[% server_data.account.display_name | html %]</a> (#[% server_data.account.id_token | html %])
+[% score_account = server_data.account;
+   links = manage_site ? combust.score_account_links(score_account) : { name_url => score_account.public_url };
+%]
+Account: [% IF links.name_url OR !manage_site %]
+<a href="[% links.name_url | html %]">[% score_account.display_name | html %]</a>
+[% ELSE %]
+[% score_account.display_name | html %]
+[% END %]
+(#[% score_account.id_token | html %])
+[% IF links.manage_url %]
+<a href="[% links.manage_url | html %]">Manage account</a>
+[% END %]
 <br/>
 [% END %]
 <span id="zones">
