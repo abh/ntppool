@@ -33,16 +33,40 @@
           <input class="form-check-input" type="radio" name="terms" id="terms_standard" value="standard"
             [% IF f.terms != 'negotiated' %]checked[% END %]>
           <label class="form-check-label" for="terms_standard">
-            Standard: the published price, for the account's approved zones
-            [% IF origin %]and this zone[% END %]
+            Standard: the plan's published price for the account's approved
+            zones[% IF origin %] and this zone[% END %]. The plan's zone and
+            device limits apply.
           </label>
         </div>
         <div class="form-check">
           <input class="form-check-input" type="radio" name="terms" id="terms_negotiated" value="negotiated"
             [% IF f.terms == 'negotiated' %]checked[% END %]>
           <label class="form-check-label" for="terms_negotiated">
-            Negotiated: the zones and quantity agreed with the vendor
+            Negotiated: the plan's price for the zones and device quantity
+            agreed with the vendor. The plan's limits aren't checked.
           </label>
+        </div>
+        <div class="ms-4 mt-2">
+          <p class="form-text mb-1">Negotiated terms only: the zones the agreement covers.</p>
+          [% FOR zone = zones %]
+          <div class="form-check">
+            <input class="form-check-input" type="checkbox" name="zone" id="zone_[% loop.index %]"
+              value="[% zone.id_token | html %]"[% IF zone.checked %] checked[% END %]>
+            <label class="form-check-label" for="zone_[% loop.index %]">
+              [% zone.zone_name | html %] ([% zone.device_count | format_number %] devices)
+            </label>
+          </div>
+          [% END %]
+          <div class="mt-2">
+            <label class="form-label" for="quantity">Quantity (devices)</label>
+            <input class="form-control" type="text" inputmode="numeric" name="quantity" id="quantity"
+              value="[% f.quantity | html %]" aria-describedby="quantity_help">
+            <div class="form-text" id="quantity_help">
+              The device count the plan is priced for. Leave blank for the
+              chosen zones' device total. It changes the price only on plans
+              priced per device.
+            </div>
+          </div>
         </div>
       </fieldset>
 
@@ -52,11 +76,18 @@
           [% FOR product_group = product_group_list %]
             [% FOR pr = products_by_group.$product_group %]
               [% FOR plan = pr.Plans %]
-          <option value="[% plan.ID | html %]"[% IF f.price_id == plan.ID %] selected[% END %]>[% pr.Name | html %] ([% plan.period_text | html %])</option>
+          <option value="[% plan.ID | html %]"[% IF f.price_id == plan.ID %] selected[% END %]>[% pr.Name | html %] ([% plan.period_text | html %]): $[% plan.Cost / 100 | format_number | html %][% UNLESS plan.Available %], over the plan's limits[% END %]</option>
               [% END %]
             [% END %]
           [% END %]
         </select>
+        <div class="form-text">
+          Prices are for standard terms: [% price_zones | format_number %]
+          [% IF price_zones == 1 %]zone[% ELSE %]zones[% END %] and
+          [% price_devices | format_number %] devices. On negotiated terms a
+          per-device plan is priced for the quantity. The preview shows the
+          exact amount.
+        </div>
       </div>
 
       <div class="mb-3">
@@ -80,7 +111,11 @@
       <div class="mb-3">
         <label class="form-label" for="promotion_code"><b>Promotion code</b> (optional)</label>
         <input class="form-control" type="text" name="promotion_code" id="promotion_code"
-          value="[% f.promotion_code | html %]" autocomplete="off">
+          value="[% f.promotion_code | html %]" autocomplete="off" aria-describedby="promotion_code_help">
+        <div class="form-text" id="promotion_code_help">
+          A Stripe promotion code is the way to give a lower price. Custom
+          prices aren't supported yet.
+        </div>
       </div>
 
       <fieldset class="mb-3">
@@ -94,26 +129,6 @@
           <input class="form-check-input" type="radio" name="save_as_draft" id="save_as_draft_yes" value="1"
             [% IF f.save_as_draft %]checked[% END %]>
           <label class="form-check-label" for="save_as_draft_yes">Save as draft for review in Stripe</label>
-        </div>
-      </fieldset>
-
-      <fieldset class="mb-3">
-        <legend class="fs-6 fw-bold">Negotiated terms only</legend>
-        <p class="form-text">The zones the agreement covers. Standard terms ignore these.</p>
-        [% FOR zone = zones %]
-        <div class="form-check">
-          <input class="form-check-input" type="checkbox" name="zone" id="zone_[% loop.index %]"
-            value="[% zone.id_token | html %]"[% IF zone.checked %] checked[% END %]>
-          <label class="form-check-label" for="zone_[% loop.index %]">
-            [% zone.zone_name | html %] ([% zone.device_count | format_number %] devices)
-          </label>
-        </div>
-        [% END %]
-        <div class="mt-2">
-          <label class="form-label" for="quantity">Quantity (devices)</label>
-          <input class="form-control" type="text" inputmode="numeric" name="quantity" id="quantity"
-            value="[% f.quantity | html %]" aria-describedby="quantity_help">
-          <div class="form-text" id="quantity_help">Leave blank for the zones' device total.</div>
         </div>
       </fieldset>
 

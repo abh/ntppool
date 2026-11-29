@@ -326,6 +326,11 @@ test("negotiated preview preselects approved zones and the origin zone", async (
     }
     await expect(ap.locator("#quantity")).toHaveValue("");
 
+    // The plans show their price for standard terms: the stub's Production
+    // yearly plan is $250, for the approved zones and the origin zone.
+    expect(await planLabel(ap)).toBe("Production (per year): $250");
+    await expect(ap.locator("#price_id + .form-text")).toContainText("3 zones and 17,500 devices");
+
     // Leave the origin zone checked, drop the first zone and agree a quantity.
     await ap.locator(`input[name="zone"][value="${account.approved[0].token}"]`).uncheck();
     await fillTerms(ap, { terms: "negotiated", email: STUB_CUSTOMER_EMAIL, days: "45", quantity: "20000" });

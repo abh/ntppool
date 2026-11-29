@@ -1519,9 +1519,13 @@ sub render_invoice_form {
     $self->tpl_param('zones', $zones);
 
     # Every plan, whatever the zone and device counts: the API checks the
-    # plan against the account for standard terms.
+    # plan against the account for standard terms. The prices shown are for
+    # what standard terms cover: the approved zones and the origin zone.
+    # required_devices already counts the origin zone's devices.
+    my $price_zones   = $status->{existing_zones} + ($origin ? 1 : 0);
+    my $price_devices = $status->{required_devices};
     my ($products, $groups, $group_list) =
-      NP::Stripe::product_groups($status->{existing_zones}, $status->{required_devices});
+      NP::Stripe::product_groups($price_zones, $price_devices);
     if ($products->{error}) {
         $errors ||= {general => "The plans are temporarily unavailable."};
         $self->tpl_param('form_unavailable', 1);
@@ -1529,6 +1533,8 @@ sub render_invoice_form {
     else {
         $self->tpl_param('products_by_group',  $groups);
         $self->tpl_param('product_group_list', $group_list);
+        $self->tpl_param('price_zones',        $price_zones);
+        $self->tpl_param('price_devices',      $price_devices);
     }
 
     $self->tpl_param('errors', $errors) if $errors;
