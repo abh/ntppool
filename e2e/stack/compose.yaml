@@ -244,6 +244,7 @@ services:
       E2E_STACK_ID:
       API_URL: http://api:4211/int/rpc
       NAMESPACE: e2e
+      DEPLOYMENT_MODE: devel
       OTEL_EXPORTER_OTLP_ENDPOINT: http://otelcol:4318
     volumes:
       - ./:/stack:ro
