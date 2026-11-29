@@ -49,7 +49,9 @@ NP::CAPI::Search - ConnectRPC client for SearchService
     use NP::CAPI::Search qw(search search_entities);
     # Search dispatches a query across accounts, users, servers, and monitors.
     # The query is interpreted by prefix/shape: an IP address searches
-    # servers/monitors by IP; "id:N" looks up an account by numeric ID;
+    # servers/monitors by IP; a CIDR block (IPv4 /16 or longer, IPv6 /32 or
+    # longer; a wider prefix is InvalidArgument) searches servers/monitors
+    # with an IP in the block; "id:N" looks up an account by numeric ID;
     # "monitors:" lists accounts that have monitors; "zone:NAME" lists
     # accounts with servers in that zone; anything else is a pattern search
     # across account/user/server/monitor fields.
@@ -146,7 +148,9 @@ OpenTelemetry trace ID for request tracing and debugging. Include this when repo
 
 Search dispatches a query across accounts, users, servers, and monitors.
 The query is interpreted by prefix/shape: an IP address searches
-servers/monitors by IP; "id:N" looks up an account by numeric ID;
+servers/monitors by IP; a CIDR block (IPv4 /16 or longer, IPv6 /32 or
+longer; a wider prefix is InvalidArgument) searches servers/monitors
+with an IP in the block; "id:N" looks up an account by numeric ID;
 "monitors:" lists accounts that have monitors; "zone:NAME" lists
 accounts with servers in that zone; anything else is a pattern search
 across account/user/server/monitor fields.
@@ -158,8 +162,8 @@ B<Arguments:>
     my $result = search(
         $self->api_auth_params,      # Provides auth (user/session token) and context (X-Forwarded-For)
         account => $account->{id_token},  # Optional: Account selection token
-        query => $value,       # string - query is the raw search string (IP, "id:N", "monitors:", "zone:NAME",
-        #   or a free-text pattern). Required, must be non-empty after trimming.
+        query => $value,       # string - query is the raw search string (IP, CIDR block, "id:N", "monitors:",
+        #   "zone:NAME", or a free-text pattern). Required, must be non-empty after trimming.
         include_deleted => $value,       # bool - include_deleted includes servers/monitors that have a deletion_on set.
     );
 
@@ -184,11 +188,11 @@ Hashref with structure:
         ],  # arrayref[hashref (Account)] - accounts is the list of matched accounts with their nested users,
             #   servers, and monitors. Empty (not an error) when nothing matches.
             filter_context => {
-                search_type => ...,  # string - search_type is one of "monitors", "zone", "pattern", "ip", "id".
+                search_type => ...,  # string - search_type is one of "monitors", "zone", "cidr", "pattern", "ip", "id".
                 zone_name => ...,  # string - zone_name is the zone searched, set only when search_type is "zone".
                 show_monitors_only => ...,  # bool - show_monitors_only hints the UI to highlight the monitors section.
                 show_zone_servers_only => ...,  # bool - show_zone_servers_only hints the UI to highlight servers in zone_name.
-            },  # hashref (FilterContext) - filter_context provides UI hints for "monitors:"/"zone:" searches
+            },  # hashref (FilterContext) - filter_context provides UI hints for "monitors:"/"zone:"/CIDR searches
             #   (e.g. which section to highlight). Absent for other query types.
         },
         error        => undef,       # Error message (if any)
@@ -209,7 +213,7 @@ servers, and monitors. Empty (not an error) when nothing matches.
 
 =item * B<filter_context> (hashref (FilterContext))
 
-filter_context provides UI hints for "monitors:"/"zone:" searches
+filter_context provides UI hints for "monitors:"/"zone:"/CIDR searches
 (e.g. which section to highlight). Absent for other query types.
 
 

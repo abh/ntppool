@@ -10,7 +10,7 @@
       <input type="hidden" name="auth_token" value="[% combust.auth_token %]">
       <input class="form-group form-control form-control col-md-6 search-query"
         id="q" type="text" name="q"
-        placeholder="email, ip or user name">
+        placeholder="email, user name, IP, CIDR block, hostname">
 
       <div class="form-check">
         <input class="form-check-input" type="checkbox"
@@ -25,7 +25,20 @@
           <small>Searching...</small>
       </span>
       &nbsp;
-      <small>Search by IP address, email address, user name or id:123</small>
+      <details class="mt-2">
+        <summary><small>Search syntax</small></summary>
+        <ul class="small mb-0">
+          <li><code>192.0.2.1</code> or <code>2001:db8::1</code>: servers and monitors with that IP address</li>
+          <li><code>192.0.2.0/24</code> or <code>2001:db8::/48</code>: servers and monitors in that network
+            (at most /16 for IPv4 and /32 for IPv6)</li>
+          <li><code>id:123</code>: the account with that numeric ID</li>
+          <li><code>zone:de</code>: accounts with servers in that zone</li>
+          <li><code>monitors:</code>: accounts with monitors that aren't deleted</li>
+          <li>Anything else matches the start of a user name, or part of an email address,
+            user or account name, user or account ID token, server hostname, or a
+            monitor's hostname, TLS name, ID token or location</li>
+        </ul>
+      </details>
     </form>
 
     <div id="users">

@@ -543,11 +543,22 @@ sub staff_search {
         $self->api_auth_params,
         query           => $q,
         include_deleted => $include_deleted ? JSON::XS::true : JSON::XS::false,
+        expected_codes  => ['invalid_argument'],
     );
 
     my $results = {};
     if (!$data->{error}) {
         $results = $data->{data} || {};
+    }
+    elsif (($data->{connect_code} // '') eq 'invalid_argument') {
+
+        # The query can't be searched as written (a CIDR block wider
+        # than /16 or /32, "zone:" without a name); the API's message
+        # says why.
+        $results = {
+            accounts => [],
+            error    => $data->{error},
+        };
     }
     else {
         # API error - log and return empty results for degraded experience
