@@ -178,7 +178,9 @@ Hashref with structure:
         data         => {            # Response data
             accounts => [
             {
-                id_token => ...,  # string - id_token is the account's public identifier token.
+                id_token => ...,  # string - id_token is the account's public identifier token. It is empty for
+                #   the entry named "(no account)", which holds the matched servers and
+                #   monitors that have no account.
                 name => ...,  # string
                 users => ...,  # hashref (User)
                 servers => ...,  # hashref (Server)
