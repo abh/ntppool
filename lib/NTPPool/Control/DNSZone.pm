@@ -3,6 +3,7 @@ use strict;
 use parent            qw(NTPPool::Control);
 use Combust::Constant qw(OK);
 use NP::DNSZone::Root;
+use NP::ServiceGrants qw(service_has_grant);
 use NP::CAPI::Account qw(who_am_i AUTH_TYPE_SERVICE);
 use NP::CAPI::Zone    qw(get_dns_zone_data);
 
@@ -16,7 +17,7 @@ sub render {
       if ($self->request->header_in("Authorization") || '') =~ /^\s*Bearer\s+(.+)/i;
     return 403 unless $token;
 
-    # Authenticate via API - require service with type=dns
+    # Authenticate via API - require a service holding the dns-zone-read grant
     my $auth_result = who_am_i(auth => $token);
     if ($auth_result->{error}) {
         warn "DNSZone auth error: $auth_result->{error}";
@@ -29,10 +30,8 @@ sub render {
         return 403;
     }
 
-    my $services = $auth_result->{data}{services} || [];
-    my $has_dns  = grep { ($_->{type} || '') eq 'dns' } @$services;
-    unless ($has_dns) {
-        warn "DNSZone: no dns service found in services";
+    unless (service_has_grant($auth_result->{data}{services}, 'dns-zone-read')) {
+        warn "DNSZone: no service holds the dns-zone-read grant";
         return 403;
     }
 

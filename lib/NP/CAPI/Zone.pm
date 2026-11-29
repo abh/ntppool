@@ -47,7 +47,7 @@ NP::CAPI::Zone - ConnectRPC client for ZoneService
 
     # GetZoneActiveServers returns active servers for DNS zone generation.
     # Used by GeoDNS to build weighted server lists per zone.
-    # Requires service API key with type=dns.
+    # Requires a service API key with the dns-zone-read grant.
     my $result = get_zone_active_servers(
         $self->api_auth_params,      # Provides auth and context
         account => $account->{id_token},
@@ -56,7 +56,7 @@ NP::CAPI::Zone - ConnectRPC client for ZoneService
     );
 
     # GetDnsZoneData returns zone configuration data for DNS zone generation.
-    # Requires service API key with type=dns.
+    # Requires a service API key with the dns-zone-read grant.
     # Used by GeoDNS to build zone files with server lists and vendor zones.
     my $result = get_dns_zone_data(
         $self->api_auth_params,      # Provides auth and context
@@ -337,7 +337,7 @@ sub get_zone {
 
 GetZoneActiveServers returns active servers for DNS zone generation.
 Used by GeoDNS to build weighted server lists per zone.
-Requires service API key with type=dns.
+Requires a service API key with the dns-zone-read grant.
 
 B<Arguments:>
 
@@ -428,7 +428,7 @@ sub get_zone_active_servers {
 =head2 get_dns_zone_data
 
 GetDnsZoneData returns zone configuration data for DNS zone generation.
-Requires service API key with type=dns.
+Requires a service API key with the dns-zone-read grant.
 Used by GeoDNS to build zone files with server lists and vendor zones.
 
 B<Arguments:>

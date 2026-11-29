@@ -73,7 +73,7 @@ NP::CAPI::Subscription - ConnectRPC client for SubscriptionService
     # the first invoice of an agreement is tracked: any other invoice ID gets
     # matched = false and changes nothing, so a renewal never affects approval.
     # A paid first invoice is never moved back to another status.
-    # Authorization: stripe-gw service key only.
+    # Authorization: a service key with the subscription-api grant.
     my $result = process_stripe_invoice(
         $self->api_auth_params,      # Provides auth and context
         account => $account->{id_token},
@@ -90,7 +90,7 @@ NP::CAPI::Subscription - ConnectRPC client for SubscriptionService
     # the display copy on the account that owns the customer. email is the
     # customer's current email, so an empty email means the customer has none
     # and clears the copy. An unknown customer gets matched = false.
-    # Authorization: stripe-gw service key only.
+    # Authorization: a service key with the subscription-api grant.
     my $result = process_stripe_customer(
         $self->api_auth_params,      # Provides auth and context
         account => $account->{id_token},
@@ -425,7 +425,7 @@ ProcessStripeInvoice records the state of an invoice stripe-gw saw. Only
 the first invoice of an agreement is tracked: any other invoice ID gets
 matched = false and changes nothing, so a renewal never affects approval.
 A paid first invoice is never moved back to another status.
-Authorization: stripe-gw service key only.
+Authorization: a service key with the subscription-api grant.
 
 B<Arguments:>
 
@@ -516,7 +516,7 @@ ProcessStripeCustomer records the primary email of a Stripe customer as
 the display copy on the account that owns the customer. email is the
 customer's current email, so an empty email means the customer has none
 and clears the copy. An unknown customer gets matched = false.
-Authorization: stripe-gw service key only.
+Authorization: a service key with the subscription-api grant.
 
 B<Arguments:>
 

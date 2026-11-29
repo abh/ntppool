@@ -2947,6 +2947,7 @@ Hashref with structure:
                 hostname => ...,  # string
                 status => ...,  # string
                 ips => ...,  # hashref (ServiceIP)
+                grants => ...,  # string
             },
             # ... more items
         ],  # arrayref[hashref (WhoAmIService)] - services is populated for service API keys only.
