@@ -77,6 +77,13 @@ fi
 
 wait_healthy api 120
 
+# The website's API key, for the ntppool container (capi_service_key). In
+# every stack, unlike stripe-gw's. --no-deps: see below.
+if ! compose run --rm --no-deps seed website-key; then
+    echo "creating the website's API key failed" >&2
+    exit 1
+fi
+
 # --no-deps throughout: stripe-gw-app needs api, and a dependency on it would
 # start the finished seed jobs again.
 if [ "$STRIPE_MODE" = real ]; then

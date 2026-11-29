@@ -17,7 +17,7 @@ BEGIN {
 }
 
 use Exporter 'import';
-our @EXPORT_OK = qw(connect_rpc result_http_status);
+our @EXPORT_OK = qw(connect_rpc result_http_status service_auth);
 
 our $VERSION = '0.1.0';
 
@@ -103,6 +103,48 @@ my %SENSITIVE_RPC = map { $_ => 1 } qw(
 sub ua {
     my ($service, $method) = @_;
     return $UA_FOR_METHOD{"$service/$method"} // $NP::UA::ua;
+}
+
+# service_auth returns the credential this process presents as a service
+# (the website), for RPCs that accept a service credential in place of a user
+# session. It never returns a user's token.
+#
+# Production reads capi_service_token_file, a projected Kubernetes token that
+# the kubelet rotates, so the file is read on every call. Local and e2e runs
+# set capi_service_key, a static API key, instead. Setting both is a
+# configuration error. Setting neither returns '' (and warns once per
+# process): connect_rpc then sends no Authorization header, which the API
+# counts as an unauthenticated call. An empty variable counts as unset.
+my $service_auth_warned = 0;
+
+sub service_auth {
+    my $token_file = $ENV{capi_service_token_file};
+    my $key        = $ENV{capi_service_key};
+    my $have_file  = defined $token_file && length $token_file;
+    my $have_key   = defined $key        && length $key;
+
+    die "capi_service_token_file and capi_service_key are both set; set only one\n"
+      if $have_file && $have_key;
+
+    if ($have_key) {
+        return $key;
+    }
+
+    if ($have_file) {
+        open(my $fh, '<', $token_file)
+          or die "cannot read capi_service_token_file $token_file: $!\n";
+        my $token = do { local $/; <$fh> };
+        close($fh);
+        $token //= '';
+        $token =~ s/^\s+|\s+$//g;
+        die "capi_service_token_file $token_file is empty\n" unless length $token;
+        return $token;
+    }
+
+    warn "NP::CAPI: neither capi_service_token_file nor capi_service_key is set; "
+      . "service RPCs are sent without a credential\n"
+      unless $service_auth_warned++;
+    return '';
 }
 
 =head2 connect_rpc
@@ -258,7 +300,7 @@ sub connect_rpc {
     if ($debug) {
         warn "CAPI: calling connect rpc: $url\n";
         warn "CAPI: http_method = $http_method\n";
-        warn "CAPI: auth = " .    ($auth // 'UNDEF') . "\n";
+        warn "CAPI: auth = " .    ($auth            ? 'set'        : 'UNDEF') . "\n";
         warn "CAPI: account = " . (defined $account ? "'$account'" : 'UNDEF') . "\n";
         warn "CAPI: account is "
           . ($account ? "TRUTHY" : "FALSY")
@@ -315,7 +357,8 @@ sub connect_rpc {
     if ($debug) {
         warn "CAPI: Request headers:\n";
         for my $h ($req->headers->header_field_names) {
-            warn "  $h: " . $req->header($h) . "\n";
+            my $value = lc($h) eq 'authorization' ? '[redacted]' : $req->header($h);
+            warn "  $h: $value\n";
         }
         warn "CAPI: Full URL: $url\n";
     }

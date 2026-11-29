@@ -1,6 +1,7 @@
 package NP::Settings;
 use strict;
 use warnings;
+use NP::CAPI         ();
 use NP::CAPI::System qw(get_settings);
 use JSON::XS;
 
@@ -62,7 +63,7 @@ sub get_all_settings {
         return $_cache;
     }
 
-    my $result = get_settings();
+    my $result = get_settings(auth => NP::CAPI::service_auth());
 
     if ($result->{error}) {
         warn "Failed to get system settings: $result->{error}\n";

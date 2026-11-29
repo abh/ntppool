@@ -33,7 +33,10 @@ The API comes from the image pinned in `e2e/stack/api-image` (and, for CI, in
 `.woodpecker/e2e.yaml`; the two must match). It has to be
 `harbor.ntppool.org/ntporg/api-e2e`, the API's E2E fixtures build, at a
 `sha-…` (main) or `x.y.z` (release) tag. The `api` and `api-dev` images don't
-have the `api e2e` commands, and `api-e2e` is never deployed.
+have the `api e2e` commands, and `api-e2e` is never deployed. The pinned image
+must also know the `website` service type: every stack creates an `e2e-website`
+service (`seed website-key`) and starts the Perl app with its key as
+`capi_service_key`, which it sends with `SystemService/GetSettings`.
 
 The Compose stack can run the connector OAuth browser tests with a test-only
 Auth0 server. Start the stack with an `API_IMAGE` build that includes

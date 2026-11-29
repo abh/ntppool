@@ -131,7 +131,16 @@ services:
     volumes:
       - ../test-logs:/test-logs
       - ./run-logged:/e2e/run-logged:ro
-    command: ["/bin/sh", "/e2e/run-logged", "/test-logs/connector-web.log", "./docker-run"]
+      - ./ntppool-start:/e2e/ntppool-start:ro
+      # The website service's API key (seed website-key), read by ntppool-start.
+      - apibin:/apibin:ro
+    command:
+      - /bin/sh
+      - /e2e/run-logged
+      - /test-logs/connector-web.log
+      - /bin/sh
+      - /e2e/ntppool-start
+      - ./docker-run
     environment:
       <<: *site-env
       api-internal: http://api:4211/

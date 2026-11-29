@@ -184,6 +184,16 @@ steps:
       - export STACK_DIR="$PWD/e2e/stack"
       - /bin/sh e2e/stack/seed sql
 
+  # The website service's API key, for the ntppool step (capi_service_key).
+  # Before ntppool starts; every run needs it, unlike stripe-gw's.
+  - name: seed-website-key
+    image: *api_image
+    environment:
+      <<: [*db_env, *site_env]
+    commands:
+      - export APIBIN="$PWD/apibin"
+      - /bin/sh e2e/stack/seed website-key
+
   # stripe-gw's API key, for its webhooks and syncs.
   - name: seed-service-key
     image: *api_image
@@ -258,9 +268,10 @@ steps:
       - -c
       - |
         ws="$PWD"
+        export APIBIN="$ws/apibin"
         cd /ntppool
         trap 'exit 0' TERM INT
-        ./docker/entrypoint ./docker-run 2>&1 | tee "$ws/logs/ntppool.log" &
+        ./docker/entrypoint /bin/sh "$ws/e2e/stack/ntppool-start" ./docker-run 2>&1 | tee "$ws/logs/ntppool.log" &
         wait
 
   # Real Stripe: forwards the sandbox's webhooks to stripe-gw-app, after

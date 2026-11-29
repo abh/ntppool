@@ -1,0 +1,20 @@
+#!/bin/sh
+# Starts the Perl app (compose service and CI step ntppool) with the website
+# service's API key (seed website-key) as capi_service_key, which
+# NP::CAPI::service_auth sends with SystemService/GetSettings.
+#
+# Usage: ntppool-start COMMAND [ARGS...]
+# Environment: APIBIN (default /apibin) holds website-api-key. The key must
+# exist already: up and the CI seed step create it before this one starts.
+set -eu
+
+APIBIN=${APIBIN:-/apibin}
+
+if [ ! -s "$APIBIN/website-api-key" ]; then
+    echo "$APIBIN/website-api-key is missing or empty: run seed website-key first" >&2
+    exit 1
+fi
+
+capi_service_key=$(cat "$APIBIN/website-api-key")
+export capi_service_key
+exec "$@"
