@@ -17,7 +17,7 @@
     Moved from
     <a href="[% combust.manage_url('/manage/servers', a => old_account.id_token) %]">[% old_account.name | html %]</a>
     to
-    <a href="[% combust.manage_url('/manage/servers', a => new_account.id_token) %]">[% new_account.name | html %]</a>
+    <a href="[% combust.manage_url('/manage/servers', a => new_account.id_token) %]">[% IF new_account.display_name %][% new_account.display_name | html %][% ELSE %]#[% new_account.id_token | html %][% END %]</a>
 
     <ul>
         [% FOR s = servers_moved %]

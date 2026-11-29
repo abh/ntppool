@@ -1109,6 +1109,13 @@ Hashref with structure:
         ],  # arrayref[hashref (ServerMoveResult)] - results contains move result for each requested server
             servers_moved_count => ...,  # int - servers_moved_count is count of successfully moved servers
             servers_failed_count => ...,  # int - servers_failed_count is count of failed moves
+            target_account => {
+                id_token => ...,  # string - id_token is the public account identifier
+                display_name => ...,  # string - display_name is the account's display name
+                public_url => ...,  # string - public_url is the URL to the account's public profile page
+                public_profile => ...,  # bool - public_profile indicates if the account profile is publicly visible
+            },  # hashref (AccountInfo) - target_account is the account the servers were moved to. Only
+            #   id_token and display_name (the account name) are set.
         },
         error        => undef,       # Error message (if any)
         trace_id     => "...",       # OpenTelemetry trace ID
@@ -1133,6 +1140,12 @@ servers_moved_count is count of successfully moved servers
 =item * B<servers_failed_count> (int)
 
 servers_failed_count is count of failed moves
+
+
+=item * B<target_account> (hashref (AccountInfo))
+
+target_account is the account the servers were moved to. Only
+id_token and display_name (the account name) are set.
 
 
 =back

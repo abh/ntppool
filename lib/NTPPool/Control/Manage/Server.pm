@@ -663,17 +663,38 @@ sub handle_move {
         }
         $self->tpl_param('selected', \%selected);
 
-        my $new_account_code = $self->req_param('new_account');
-        my ($new_account) =
-          grep { $new_account_code eq $_->{id_token} } @$accounts;
-        unless ($new_account) {
+        my $new_account_code = $self->req_param('new_account') // '';
+
+        # Support staff can move servers to any account, not only the
+        # related ones in the list, so they can also type an account ID.
+        # The API checks access to the target account.
+        if ($self->user_is_support_staff) {
+            my $typed_code = $self->req_param('new_account_id') // '';
+            $typed_code =~ s/^\s+|\s+$//g;
+            $self->tpl_param('new_account_id', $typed_code);
+            if (length $typed_code) {
+                if (length $new_account_code && $new_account_code ne $typed_code) {
+                    $errors->{new_account} =
+                      'Select an account from the list or enter an account ID, not both';
+                    return OK, $self->evaluate_template('tpl/manage/move.html');
+                }
+                $new_account_code = $typed_code;
+            }
+        }
+        elsif (length $new_account_code
+            && !grep { $new_account_code eq $_->{id_token} } @$accounts)
+        {
+            $new_account_code = '';
+        }
+
+        unless (length $new_account_code) {
             $errors->{new_account} =
               'Please select the account you are transferring the servers to';
             return OK, $self->evaluate_template('tpl/manage/move.html');
         }
 
         warn "current account: ", $self->current_account->{id_token};
-        warn "new     account: ", $new_account->{id_token};
+        warn "new     account: ", $new_account_code;
 
         my @servers_to_move;
         for my $server (@$servers) {
@@ -708,11 +729,8 @@ sub handle_move {
                 $self->tpl_param('failed_servers', \@failed);
             }
 
-            # Get new account details for success page
-            my ($new_account_obj) =
-              grep { $new_account_code eq $_->{id_token} } @$accounts;
             $self->tpl_param('old_account',   $self->current_account);
-            $self->tpl_param('new_account',   $new_account_obj);
+            $self->tpl_param('new_account',   $data->{target_account});
             $self->tpl_param('servers_moved', \@servers_to_move);       # IPs, not objects
             return OK, $self->evaluate_template('tpl/manage/move_done.html');
         }
