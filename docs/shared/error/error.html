@@ -1,0 +1,28 @@
+[%# Keep the HTTP status separate from the exception bound to error in CATCH. %]
+[% error_status = error;
+   page.title = "Error " _ error_status;
+   page.error = 1;
+   page.style = "default.html";
+   IF error_status == 429;
+       error_header = "Too Many Requests";
+   END;
+   error_template = "error/" _ error_status _ ".html";
+%]
+<h3>[% error_status %][% IF error_header %] - [% error_header %][% END %]</h3>
+
+[% TRY %]
+    [% PROCESS $error_template %]
+[% CATCH file %]
+    [% IF error.info != "${error_template}: not found" %]
+        [% THROW file error.info %]
+    [% END %]
+    [% IF error_status >= 400 && error_status < 500 %]
+        <p>[% PROCESS "error/4xx.html" %]</p>
+    [% ELSIF error_status >= 500 %]
+        <p>[% PROCESS "error/5xx.html" %]</p>
+    [% ELSE %]
+        <p>Error [% error_status %].</p>
+    [% END %]
+[% END %]
+
+[% PROCESS "error/debug_ids.html" %]

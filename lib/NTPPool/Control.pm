@@ -632,8 +632,11 @@ sub post_process {
         $self->request->header_out($h->[0], $h->[1]);
     }
 
-    if (my $cache = $self->cache_control) {
-        my $req = $self->request;
+    my $req = $self->request;
+    if (($req->response->status // 0) == 429) {
+        $req->header_out('Cache-Control', 'no-store');
+    }
+    elsif (my $cache = $self->cache_control) {
         $req->header_out('Cache-Control', $cache);
     }
 
