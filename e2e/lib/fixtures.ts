@@ -612,24 +612,47 @@ export const test = base.extend<{ fixtures: Fixtures; stripeCustomers: StripeCus
 
     // A test.skip() in the body sets both statuses to "skipped".
     const passed = testInfo.status === testInfo.expectedStatus && testInfo.status !== "skipped";
+    // Every account and customer is tried before anything throws, so one
+    // failure neither strands the rest nor drops the annotations that say
+    // which customers are still in the sandbox.
+    const errors: string[] = [];
     const customers: string[] = [];
     for (const { sessionToken, accountToken } of accounts) {
-      const id = await getAccountStripeCustomerId(sessionToken, accountToken);
-      if (id) {
-        customers.push(id);
-      } else if (passed) {
-        throw new Error(`account ${accountToken} has no Stripe customer, but the test passed and registered it`);
+      try {
+        const id = await getAccountStripeCustomerId(sessionToken, accountToken);
+        if (id) {
+          customers.push(id);
+        } else if (passed) {
+          errors.push(`account ${accountToken} has no Stripe customer, but the test passed and registered it`);
+        }
+      } catch (error) {
+        errors.push(`account ${accountToken}: ${error instanceof Error ? error.message : String(error)}`);
       }
     }
-    if (!passed) {
-      if (customers.length) {
-        testInfo.annotations.push({ type: "stripe customers kept", description: customers.join(", ") });
+
+    const deleted: string[] = [];
+    const kept: string[] = [];
+    for (const id of customers) {
+      if (!passed) {
+        kept.push(id);
+        continue;
       }
-      return;
+      try {
+        await deleteStackCustomer(id);
+        deleted.push(id);
+      } catch (error) {
+        kept.push(id);
+        errors.push(error instanceof Error ? error.message : String(error));
+      }
     }
-    for (const id of customers) await deleteStackCustomer(id);
-    if (customers.length) {
-      testInfo.annotations.push({ type: "stripe customers deleted", description: customers.join(", ") });
+    if (deleted.length) {
+      testInfo.annotations.push({ type: "stripe customers deleted", description: deleted.join(", ") });
+    }
+    if (kept.length) {
+      testInfo.annotations.push({ type: "stripe customers kept", description: kept.join(", ") });
+    }
+    if (errors.length) {
+      throw new Error(`Stripe customer teardown failed:\n${errors.join("\n")}`);
     }
   }, { timeout: 60_000 }],
 
