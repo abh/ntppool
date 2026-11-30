@@ -49,7 +49,9 @@ sub get_setting {
 =head2 get_all_settings()
 
 Retrieve all system settings as a hashref. Keys are setting names,
-values are the decoded JSON values. Returns undef if an error occurred.
+values are the decoded JSON values. Returns undef if an error occurred,
+including a missing or broken service credential (see
+NP::CAPI::service_auth); GetSettings is never called without one.
 
 Warnings are emitted on errors including trace IDs for debugging.
 
@@ -63,7 +65,15 @@ sub get_all_settings {
         return $_cache;
     }
 
-    my $result = get_settings(auth => NP::CAPI::service_auth());
+    # A missing or broken service credential hides the settings-driven
+    # features, like a failed RPC does, instead of failing the page.
+    my $auth = eval { NP::CAPI::service_auth() };
+    if (my $err = $@) {
+        warn "Failed to get system settings: $err";
+        return undef;
+    }
+
+    my $result = get_settings(auth => $auth);
 
     if ($result->{error}) {
         warn "Failed to get system settings: $result->{error}\n";

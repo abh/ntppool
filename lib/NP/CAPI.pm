@@ -111,11 +111,10 @@ sub ua {
 #
 # Production reads capi_service_token_file, a projected Kubernetes token that
 # the kubelet rotates, so the file is read on every call. Local and e2e runs
-# set capi_service_key, a static API key, instead. Setting both is a
-# configuration error. Setting neither returns '' (and warns once per
-# process): connect_rpc then sends no Authorization header, which the API
-# counts as an unauthenticated call. An empty variable counts as unset.
-my $service_auth_warned = 0;
+# set capi_service_key, a static API key, instead. Setting both, or neither,
+# is a configuration error, and so is a token file that can't be read or is
+# empty; each dies, so no service RPC goes out without a credential. An empty
+# variable counts as unset.
 
 sub service_auth {
     my $token_file = $ENV{capi_service_token_file};
@@ -141,10 +140,7 @@ sub service_auth {
         return $token;
     }
 
-    warn "NP::CAPI: neither capi_service_token_file nor capi_service_key is set; "
-      . "service RPCs are sent without a credential\n"
-      unless $service_auth_warned++;
-    return '';
+    die "neither capi_service_token_file nor capi_service_key is set\n";
 }
 
 =head2 connect_rpc
