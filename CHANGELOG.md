@@ -4,12 +4,16 @@ All notable changes to the NTP Pool Project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
-## Unreleased
+## prod-2026.11.5
 
 ### 🌐 User Interface & Experience
 
+- The server score page and the public profile page say when a server
+  is out of the pool because its score is too low
 - A deleted server's score page hides its history after 30 days
-  (previously 6 months), when the history graphs stop having data.
+  (previously 6 months), when the history graphs stop having data
+- Fix: the public profile page marks a server with a zero netspeed as
+  "monitoring only"
 
 ## prod-2026.11.4
 
