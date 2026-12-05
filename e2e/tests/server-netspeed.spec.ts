@@ -1,5 +1,5 @@
-import type { Page } from "@playwright/test";
-import { installSession } from "../lib/auth";
+import type { BrowserContext, Page } from "@playwright/test";
+import { installSession, loginAs, uniqueTestEmail } from "../lib/auth";
 import { bust } from "../lib/helpers";
 import { expect, test, type Fixture } from "../lib/fixtures";
 import { NETSPEED_UPDATE_PATH, getServer, humanDate, serverListUrl, swapNetspeed } from "../lib/servers";
@@ -170,4 +170,67 @@ test("scheduled deletion date stays a long date after an HTMX netspeed swap", as
   const fragment = await swapNetspeed(page, fixture.servers[0], "1500");
   await expect(fragment).toContainText(longDeletion(fixture));
   await expect(fragment).not.toContainText("T00");
+});
+
+// A server whose owner set 3 Gbit and which the netspeed controller holds at
+// 1.2 Gbit because of the prefix budget.
+const HELD = {
+  ipVersion: 4,
+  verified: true,
+  netspeed: 3_000_000,
+  publishedNetspeed: 1_200_000,
+  netspeedLimit: "prefix",
+} as const;
+
+// The netspeed line of the HTMX fragment the netspeed route returns for the
+// server, the response a swap would insert. Without a netspeed parameter the
+// route re-renders the server block from a fresh read.
+async function rerenderedNetspeed(page: Page, context: BrowserContext, fixture: Fixture): Promise<string> {
+  const server = fixture.servers[0];
+  const csrf = await page.locator(`#server_${server.serverId} input[name="auth_token"]`).inputValue();
+  const response = await page.request.post(NETSPEED_UPDATE_PATH, {
+    form: { auth_token: csrf, server: server.serverId, a: fixture.accountToken },
+    headers: { "HX-Request": "true" }, maxRedirects: 0,
+  });
+  expect(response.status()).toBe(200);
+  const body = await response.text();
+  const disposable = await context.newPage();
+  try {
+    await disposable.setContent(body);
+    return (await disposable.locator(`#netspeed_${server.serverId}`).innerText()).replace(/\s+/g, " ").trim();
+  } finally {
+    await disposable.close();
+  }
+}
+
+test("support staff see the published weight, the target and the limit", async ({ page, context, fixtures }) => {
+  const fixture = await fixtures.create({ servers: [HELD] });
+  const staff = await loginAs(context, uniqueTestEmail("netspeed-staff"), { grantStaff: true });
+  await openServer(page, fixture);
+  const line = page.locator(`#netspeed_${fixture.servers[0].serverId}`);
+  await expect(line).toHaveText("1.2 Gbit (target 3 Gbit, limited by prefix budget)");
+
+  expect(await rerenderedNetspeed(page, context, fixture)).toBe("1.2 Gbit (target 3 Gbit, limited by prefix budget)");
+
+  const read = await getServer(staff.sessionToken, fixture.accountToken, fixture.servers[0].ip);
+  expect(read.netspeed).toBe(1_200_000);
+  expect(read.netspeedTarget).toBe(3_000_000);
+  expect(read.netspeedLimit).toBe("NETSPEED_LIMIT_PREFIX_BUDGET");
+});
+
+test("a member sees the target and no limit", async ({ page, context, fixtures }) => {
+  const fixture = await fixtures.create({ servers: [HELD] });
+  await installSession(context, fixture.sessionToken);
+  await openServer(page, fixture);
+  const line = page.locator(`#netspeed_${fixture.servers[0].serverId}`);
+  await expect(line).toHaveText("3 Gbit");
+  await expect(line).not.toContainText("target");
+  await expect(line).not.toContainText("limited");
+
+  expect(await rerenderedNetspeed(page, context, fixture)).toBe("3 Gbit");
+
+  const read = await getServer(fixture.sessionToken, fixture.accountToken, fixture.servers[0].ip);
+  expect(read.netspeed).toBe(3_000_000);
+  expect(read.netspeedTarget).toBeUndefined();
+  expect(read.netspeedLimit).toBeUndefined();
 });

@@ -35,6 +35,16 @@
 
         <a href="#netspeed">Net speed</a>:
         <span id="netspeed_[% server.id %]">[% combust.netspeed_human(server.netspeed) %]
+        [%# Only support staff get netspeed_target; the API sends everyone else the target as the netspeed. %]
+        [% IF server.netspeed_target.defined AND server.netspeed_target != server.netspeed %]
+        [% limit_names = {
+            NETSPEED_LIMIT_RAMP => 'ramp',
+            NETSPEED_LIMIT_PREFIX_BUDGET => 'prefix budget',
+            NETSPEED_LIMIT_PHASE_IN => 'phase-in',
+        }; %]
+        [% limit_reason = limit_names.item(server.netspeed_limit || '') %]
+        <small>(target [% combust.netspeed_human(server.netspeed_target) %][% IF limit_reason %], limited by [% limit_reason %][% END %])</small>
+        [% END %]
         </span>
         [% IF can_edit_server %]
         <input type="hidden" name="server" value="[% server.id %]">

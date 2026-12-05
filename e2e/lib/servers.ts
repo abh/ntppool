@@ -9,6 +9,10 @@ export interface ServerRead {
   ip: string;
   hostname: string;
   netspeed: number;
+  /** Set only for support_staff callers, with netspeedLimit. */
+  netspeedTarget?: number;
+  /** The NetspeedLimit enum name, for support_staff callers. */
+  netspeedLimit?: string;
   deletionOn: string;
   verification: { verified: boolean };
   /** Zone names, excluding the root '.' zone. */
@@ -83,6 +87,12 @@ export async function getServer(
     verification: { verified: boolField(verification.verified, "GetServer verification.verified") },
     zones: zones.map((zone, index) => stringField(record(zone, `GetServer zone ${index}`).name, `GetServer zone ${index} name`)),
   };
+  if (server.netspeed_target !== undefined) {
+    result.netspeedTarget = intField(server.netspeed_target, "GetServer server.netspeed_target");
+  }
+  if (server.netspeed_limit !== undefined) {
+    result.netspeedLimit = stringField(server.netspeed_limit, "GetServer server.netspeed_limit");
+  }
   if (server.account !== undefined) {
     const account = record(server.account, "GetServer account");
     result.account = {

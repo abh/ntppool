@@ -19,6 +19,11 @@ our @EXPORT_OK = qw(
     SERVER_STATUS_MONITORING_ONLY
     SERVER_STATUS_LOW_SCORE
     SERVER_STATUS_IN_DNS
+    NETSPEED_LIMIT_UNSPECIFIED
+    NETSPEED_LIMIT_NONE
+    NETSPEED_LIMIT_RAMP
+    NETSPEED_LIMIT_PREFIX_BUDGET
+    NETSPEED_LIMIT_PHASE_IN
 );
 
 # Enum constants
@@ -29,6 +34,13 @@ use constant {
     SERVER_STATUS_MONITORING_ONLY => 'SERVER_STATUS_MONITORING_ONLY',
     SERVER_STATUS_LOW_SCORE => 'SERVER_STATUS_LOW_SCORE',
     SERVER_STATUS_IN_DNS => 'SERVER_STATUS_IN_DNS',
+};
+use constant {
+    NETSPEED_LIMIT_UNSPECIFIED => 'NETSPEED_LIMIT_UNSPECIFIED',
+    NETSPEED_LIMIT_NONE => 'NETSPEED_LIMIT_NONE',
+    NETSPEED_LIMIT_RAMP => 'NETSPEED_LIMIT_RAMP',
+    NETSPEED_LIMIT_PREFIX_BUDGET => 'NETSPEED_LIMIT_PREFIX_BUDGET',
+    NETSPEED_LIMIT_PHASE_IN => 'NETSPEED_LIMIT_PHASE_IN',
 };
 
 =encoding utf8
@@ -187,8 +199,10 @@ Hashref with structure:
                 #   server. It doesn't tell whether DNS serves the server; use status
                 #   for that.
                 score_raw => ...,  # number - score_raw is the current raw score
-                netspeed => ...,  # int - netspeed is the current DNS weight in Kbit/s, at most
-                #   netspeed_target. 0 means monitoring only.
+                netspeed => ...,  # int - netspeed is the DNS weight in Kbit/s. 0 means monitoring only. For
+                #   support_staff it is the published weight, which the netspeed
+                #   controller can hold below netspeed_target; for everyone else it is
+                #   the owner's target.
                 user_urls => ...,  # arrayref[string] - user_urls are user-provided traffic/stats URLs
                 verification => ...,  # hashref (ServerVerification) - verification contains verification status
                 deletion_on => ...,  # string - deletion_on is when the server is/was scheduled for deletion (ISO 8601)
@@ -202,7 +216,13 @@ Hashref with structure:
                 score_updated_at => ...,  # hashref (Timestamp) - score_updated_at is set by GetServer when the server has a recorded score.
                 status => ...,  # string (enum: ServerStatus) - status is whether DNS serves the server, and if not, why.
                 netspeed_target => ...,  # int - netspeed_target is the maximum netspeed in Kbit/s, set by the owner.
-                #   Set only for staff callers.
+                #   Set only for support_staff callers, with netspeed_limit and
+                #   netspeed_ramp; other callers see the target in netspeed.
+                netspeed_limit => ...,  # string (enum: NetspeedLimit) - netspeed_limit is why the published netspeed is below netspeed_target.
+                #   Set only for support_staff callers.
+                netspeed_ramp => ...,  # string - netspeed_ramp is the kind of the server's current ramp: "new", "slow",
+                #   "recovery" or "increase", or empty without one. Set only for
+                #   support_staff callers.
             },  # hashref (Server) - server contains the complete server information
         },
         error        => undef,       # Error message (if any)
@@ -312,8 +332,10 @@ Hashref with structure:
                 #   server. It doesn't tell whether DNS serves the server; use status
                 #   for that.
                 score_raw => ...,  # number - score_raw is the current raw score
-                netspeed => ...,  # int - netspeed is the current DNS weight in Kbit/s, at most
-                #   netspeed_target. 0 means monitoring only.
+                netspeed => ...,  # int - netspeed is the DNS weight in Kbit/s. 0 means monitoring only. For
+                #   support_staff it is the published weight, which the netspeed
+                #   controller can hold below netspeed_target; for everyone else it is
+                #   the owner's target.
                 user_urls => ...,  # string - user_urls are user-provided traffic/stats URLs
                 verification => ...,  # hashref (ServerVerification) - verification contains verification status
                 deletion_on => ...,  # string - deletion_on is when the server is/was scheduled for deletion (ISO 8601)
@@ -327,7 +349,13 @@ Hashref with structure:
                 score_updated_at => ...,  # hashref (Timestamp) - score_updated_at is set by GetServer when the server has a recorded score.
                 status => ...,  # string (enum: ServerStatus) - status is whether DNS serves the server, and if not, why.
                 netspeed_target => ...,  # int - netspeed_target is the maximum netspeed in Kbit/s, set by the owner.
-                #   Set only for staff callers.
+                #   Set only for support_staff callers, with netspeed_limit and
+                #   netspeed_ramp; other callers see the target in netspeed.
+                netspeed_limit => ...,  # string (enum: NetspeedLimit) - netspeed_limit is why the published netspeed is below netspeed_target.
+                #   Set only for support_staff callers.
+                netspeed_ramp => ...,  # string - netspeed_ramp is the kind of the server's current ramp: "new", "slow",
+                #   "recovery" or "increase", or empty without one. Set only for
+                #   support_staff callers.
             },
             # ... more items
         ],  # arrayref[hashref (Server)] - servers contains all active servers for this account

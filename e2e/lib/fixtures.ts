@@ -23,6 +23,14 @@ export interface ServerSeed {
   /** Already deleted: deletion date 2020-01-01. Not combinable with scheduledDeletion. */
   deleted?: boolean;
   netspeed?: number;
+  /**
+   * The weight the netspeed controller published, below `netspeed` (the
+   * owner's target). Sent only when seeded, so specs without it keep working
+   * against an older api-e2e image.
+   */
+  publishedNetspeed?: number;
+  /** Why the published weight is below the target; needs publishedNetspeed. */
+  netspeedLimit?: "ramp" | "prefix" | "phase_in";
   /** Joins this zone and its parents, for example "de". */
   zone?: string;
 }
@@ -205,6 +213,13 @@ function normalizeServers(seeds: ServerSeed[]): NormalizedServer[] {
     const netspeed = seed.netspeed ?? 512;
     if (!Number.isInteger(netspeed) || netspeed < 0) {
       throw new Error(`server seed ${index} has invalid netspeed`);
+    }
+    if (seed.publishedNetspeed !== undefined
+      && (!Number.isInteger(seed.publishedNetspeed) || seed.publishedNetspeed < 0 || seed.publishedNetspeed >= netspeed)) {
+      throw new Error(`server seed ${index} has a publishedNetspeed that is not below its netspeed`);
+    }
+    if (seed.netspeedLimit && seed.publishedNetspeed === undefined) {
+      throw new Error(`server seed ${index} has a netspeedLimit without a publishedNetspeed`);
     }
     return { ...seed, netspeed };
   });
@@ -457,6 +472,8 @@ async function createFixture(attemptId: string, seed: FixtureSeed): Promise<Fixt
       scheduled_deletion: server.scheduledDeletion ?? false,
       deleted: server.deleted ?? false,
       netspeed: server.netspeed,
+      ...(server.publishedNetspeed !== undefined ? { published_netspeed: server.publishedNetspeed } : {}),
+      ...(server.netspeedLimit ? { netspeed_limit: server.netspeedLimit } : {}),
       ...(server.zone ? { zone: server.zone } : {}),
     })),
     monitors: monitors.map((monitor) => Object.fromEntries(
