@@ -79,8 +79,13 @@ variables:
     manage_tls: "yes"
     # The proxy also answers as stripe-gw; there are no aliases here.
     stripe_gw_service: http://proxy
-    # The otelcol step discards what it receives.
     OTEL_EXPORTER_OTLP_ENDPOINT: http://otelcol:4318
+
+  # The Auth0 stub answers as the proxy (see e2e/stack/Caddyfile).
+  - &auth0_env
+    auth0_domain: proxy
+    auth0_client: ntppool-e2e
+    auth0_secret: ntppool-e2e-secret
 
   - &s3_settings
     access_key:
@@ -108,8 +113,14 @@ steps:
       RUN_API_IMAGE: *api_image
     commands:
       # The api, ntppool and stripe-gw-app steps run as non-root users.
-      - mkdir -p logs apibin caddydata stripe-shared
-      - chmod 777 logs apibin caddydata stripe-shared
+      - mkdir -p logs apibin caddydata caddytrust stripe-shared e2e/test-logs
+      - chmod 777 logs apibin caddydata caddytrust stripe-shared e2e/test-logs
+      # Read by the connector OAuth spec, written by otelcol, api and ntppool.
+      - |
+        for name in traces.json connector-api.log connector-web.log; do
+          : > "e2e/test-logs/$name"
+          chmod a+w "e2e/test-logs/$name"
+        done
       # The default in the &api_image anchor, read from this file as committed.
       - pin=$(sed -n 's/^  - &api_image .*API_IMAGE:-\(.*\)}$/\1/p' .woodpecker/e2e.yaml)
       - filepin=$(cat e2e/stack/api-image)
@@ -158,12 +169,29 @@ steps:
         echo "postgres was not ready after 120s" >&2
         exit 1
 
-  # Takes the traces, metrics and logs of the API and the Perl app and drops
-  # them. No health check: an exporter that starts first just retries.
+  # Takes the traces, metrics and logs of the API and the Perl app; keeps the
+  # traces for the connector OAuth spec and drops the rest. No health check:
+  # an exporter that starts first just retries.
   - name: otelcol
-    image: otel/opentelemetry-collector:0.162.0
+    image: otel/opentelemetry-collector-contrib:0.162.0
     detach: true
-    entrypoint: ["/otelcol", "--config=e2e/stack/otelcol.yaml"]
+    environment:
+      E2E_TRACES_FILE: e2e/test-logs/traces.json
+    entrypoint: ["/otelcol-contrib", "--config=e2e/stack/otelcol.yaml"]
+
+  # The test-only Auth0 server; the proxy serves it as https://proxy.
+  - name: auth0-stub
+    image: node:24-alpine
+    detach: true
+    environment:
+      <<: *auth0_env
+    entrypoint:
+      - /bin/sh
+      - -c
+      - |
+        trap 'exit 0' TERM INT
+        node e2e/stack/auth0-stub/server.mjs 2>&1 | tee logs/auth0-stub.log &
+        wait
 
   # The API image has no root and no psql, so the seed script runs in three
   # parts: setup and publish here, the SQL in the postgres image.
@@ -214,13 +242,29 @@ steps:
     image: *api_image
     detach: true
     environment:
-      <<: [*db_env, *site_env]
+      <<: [*db_env, *site_env, *auth0_env]
+      API_HOST: https://api.ntppool.test
+      CONNECTOR_RESOURCE: https://mcp.ntppool.test/mcp
     entrypoint:
       - /bin/sh
       - -c
       - |
+        export CONNECTOR_CLIENTS_FILE="$PWD/e2e/stack/connector-clients.json"
+        # The API calls the Auth0 stub through the proxy, so it trusts
+        # Caddy's root, which the proxy step publishes in caddytrust/. Go
+        # reads SSL_CERT_DIR once, so wait for it first.
+        export SSL_CERT_DIR="/etc/ssl/certs:$PWD/caddytrust"
+        for i in $(seq 1 90); do
+          [ -s caddytrust/root.crt ] && break
+          sleep 2
+        done
+        if [ ! -s caddytrust/root.crt ]; then
+          echo "the proxy did not publish its root certificate in caddytrust/" >&2
+          exit 1
+        fi
         trap 'exit 0' TERM INT
-        /app/api internal 2>&1 | tee logs/api.log &
+        # connector-api.log is for the connector OAuth spec.
+        /app/api internal 2>&1 | tee logs/api.log e2e/test-logs/connector-api.log &
         wait
 
   - name: proxy
@@ -242,6 +286,20 @@ steps:
         export XDG_DATA_HOME="$PWD/caddydata"
         trap 'exit 0' TERM INT
         caddy run --config e2e/stack/Caddyfile --adapter caddyfile 2>&1 | tee logs/proxy.log &
+        # Publish the root for the api step: Caddy keeps caddydata/ private
+        # to its own user, and the API runs as another.
+        root=caddydata/caddy/pki/authorities/local/root.crt
+        for i in $(seq 1 90); do
+          [ -s "$root" ] && break
+          sleep 1
+        done
+        if [ -s "$root" ]; then
+          cp "$root" caddytrust/root.crt.tmp
+          chmod 644 caddytrust/root.crt.tmp
+          mv caddytrust/root.crt.tmp caddytrust/root.crt
+        else
+          echo "caddy did not create $root" >&2
+        fi
         wait
 
   - name: ntppool
@@ -252,6 +310,8 @@ steps:
       api-internal: http://api:4211/
       static_base: /static/
       httpd_maxclients: "6"
+      # Perl's batch processor only exports when its queue reaches this size.
+      OTEL_BSP_MAX_EXPORT_BATCH_SIZE: "1"
       email_default: support@ntppool.test
       email_support: support@ntppool.test
       email_help: help@ntppool.test
@@ -271,7 +331,8 @@ steps:
         export APIBIN="$ws/apibin"
         cd /ntppool
         trap 'exit 0' TERM INT
-        ./docker/entrypoint /bin/sh "$ws/e2e/stack/ntppool-start" ./docker-run 2>&1 | tee "$ws/logs/ntppool.log" &
+        # connector-web.log is for the connector OAuth spec.
+        ./docker/entrypoint /bin/sh "$ws/e2e/stack/ntppool-start" ./docker-run 2>&1 | tee "$ws/logs/ntppool.log" "$ws/e2e/test-logs/connector-web.log" &
         wait
 
   # Real Stripe: forwards the sandbox's webhooks to stripe-gw-app, after
@@ -342,6 +403,7 @@ steps:
         echo "$ip web.ntppool.test manage.ntppool.test" >> /etc/hosts
         wait_for proxy curl -fsS --max-time 5 -k -o /dev/null https://manage.ntppool.test/
         wait_for caddy-root-ca test -s caddydata/caddy/pki/authorities/local/root.crt
+        wait_for auth0-stub curl -fsS --max-time 5 -k -o /dev/null https://proxy/.well-known/jwks.json
         if [ -f stripe-shared/enabled ]; then
           wait_for stripe-gw-app curl -fsS --max-time 5 -o /dev/null http://stripe-gw-app:1323/__healthz
         fi
@@ -364,7 +426,7 @@ steps:
       - export NTP_API_CLI="$PWD/apibin/api"
       - export NODE_EXTRA_CA_CERTS="$PWD/caddydata/caddy/pki/authorities/local/root.crt"
       - ip=$(getent hosts proxy | awk '{print $1}')
-      - echo "$ip web.ntppool.test manage.ntppool.test stripe-gw" >> /etc/hosts
+      - echo "$ip web.ntppool.test manage.ntppool.test connector.ntppool.test stripe-gw" >> /etc/hosts
       - cd e2e
       - npm ci
       # Playwright defaults to one worker per two node CPUs; 28 Chromium
@@ -435,7 +497,7 @@ steps:
           tail -n 200 "$f"
         done
       - |
-        for name in postgres api proxy ntppool stripe-listen stripe-gw-app; do
+        for name in postgres api proxy ntppool auth0-stub otelcol stripe-listen stripe-gw-app; do
           echo "=== $name resolves to: $(getent hosts $name | head -1)"
         done
       - curl -fsS --max-time 5 http://api:4290/health/ready || echo "api health check failed"

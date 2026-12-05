@@ -1,10 +1,12 @@
 import { createServer } from "node:http";
 import { generateKeyPairSync, randomUUID, sign } from "node:crypto";
 
-const issuer = "https://auth0.ntppool.test/";
+const domain = process.env.auth0_domain;
 const clientId = process.env.auth0_client;
 const clientSecret = process.env.auth0_secret;
-if (!clientId || !clientSecret) throw new Error("Missing Auth0 fixture config");
+if (!domain || !clientId || !clientSecret) throw new Error("Missing Auth0 fixture config");
+// The API checks the ID token's issuer against https://<auth0_domain>/.
+const issuer = `https://${domain}/`;
 
 const { privateKey, publicKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
 const kid = randomUUID();

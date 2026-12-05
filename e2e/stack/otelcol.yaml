@@ -1,6 +1,7 @@
-# Accepts OTLP from the API and the Perl app and throws it away, so the
-# exporters in both have somewhere to send to. To keep the data, add a real
-# exporter and list it under each pipeline.
+# Accepts OTLP from the API and the Perl app. Traces go to a file for the
+# connector OAuth spec's assertions (E2E_TRACES_FILE, set by compose and by
+# CI's otelcol step); metrics and logs are thrown away. The file exporter is
+# only in the contrib image.
 receivers:
   otlp:
     protocols:
@@ -11,12 +12,14 @@ receivers:
 
 exporters:
   nop:
+  file:
+    path: ${env:E2E_TRACES_FILE}
 
 service:
   pipelines:
     traces:
       receivers: [otlp]
-      exporters: [nop]
+      exporters: [file]
     metrics:
       receivers: [otlp]
       exporters: [nop]

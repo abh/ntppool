@@ -17,8 +17,9 @@ x-site-env: &site-env
   stripe_gw_service: http://stripe-gw
   OTEL_EXPORTER_OTLP_ENDPOINT: http://otelcol:4318
 
+# The Auth0 stub answers as the proxy (see the Caddyfile).
 x-auth0-env: &auth0-env
-  auth0_domain: auth0.ntppool.test
+  auth0_domain: proxy
   auth0_client: ntppool-e2e
   auth0_secret: ntppool-e2e-secret
 
@@ -32,10 +33,11 @@ services:
   # Keep traces for assertions and drop metrics and logs.
   otelcol:
     image: otel/opentelemetry-collector-contrib:0.162.0
-    command: ["--config=/etc/otelcol.yaml", "--config=/etc/otelcol-file.yaml"]
+    command: ["--config=/etc/otelcol.yaml"]
+    environment:
+      E2E_TRACES_FILE: /test-logs/traces.json
     volumes:
       - ./otelcol.yaml:/etc/otelcol.yaml:ro
-      - ./otelcol-file.yaml:/etc/otelcol-file.yaml:ro
       - ../test-logs:/test-logs
 
   auth0-stub:
@@ -191,7 +193,6 @@ services:
         aliases:
           - web.ntppool.test
           - manage.ntppool.test
-          - auth0.ntppool.test
           - connector.ntppool.test
           - stripe-gw
     healthcheck:
@@ -199,7 +200,7 @@ services:
         - CMD-SHELL
         - >-
           test -s /data/caddy/pki/authorities/local/root.crt &&
-          wget --no-check-certificate -qO /dev/null https://auth0.ntppool.test/.well-known/jwks.json &&
+          wget --no-check-certificate -qO /dev/null https://proxy/.well-known/jwks.json &&
           { test -s /caddy-trust/root.crt ||
           (cp /data/caddy/pki/authorities/local/root.crt /caddy-trust/root.crt.tmp &&
           chmod 644 /caddy-trust/root.crt.tmp &&
@@ -281,7 +282,6 @@ services:
       # Set explicitly so a local e2e/.env cannot win: dotenv never overrides
       # variables that are already set.
       E2E_TARGET: stack
-      E2E_CONNECTOR: ${E2E_CONNECTOR:-0}
       NTP_BASE_URL: https://web.ntppool.test
       NTP_MANAGE_URL: https://manage.ntppool.test
       NTP_INTERNAL_API_URL: http://api:4211/int/rpc

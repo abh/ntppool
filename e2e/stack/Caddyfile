@@ -9,7 +9,11 @@ web.ntppool.test, manage.ntppool.test {
 	}
 }
 
-auth0.ntppool.test {
+# The Auth0 stub (auth0_domain), under this proxy's own name. The API
+# exchanges codes and fetches the JWKS here itself, and in CI it can only
+# resolve step names: there are no network aliases, and the API runs as a
+# user that cannot add to /etc/hosts.
+proxy {
 	tls internal
 	reverse_proxy auth0-stub:8080
 }

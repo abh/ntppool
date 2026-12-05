@@ -38,11 +38,11 @@ must also know the `website` service type: every stack creates an `e2e-website`
 service (`seed website-key`) and starts the Perl app with its key as
 `capi_service_key`, which it sends with `SystemService/GetSettings`.
 
-The Compose stack can run the connector OAuth browser tests with a test-only
-Auth0 server. Start the stack with an `API_IMAGE` build that includes
-`ConnectorService`, then run
-`E2E_CONNECTOR=1 e2e/stack/test tests/connector-oauth.spec.ts`. The tests check
-the API and Perl logs and collected traces under `e2e/test-logs/` for OAuth data.
+The stack also runs the connector OAuth browser tests, against a test-only
+Auth0 server (`stack/auth0-stub`) that answers under the proxy's name,
+`https://proxy`. They check the API and Perl logs and collected traces under
+`e2e/test-logs/` for OAuth data, so they run only against the stack (local
+and CI), not with another `E2E_TARGET`.
 
 ## Real Stripe on the stack
 

@@ -8,7 +8,8 @@ import { connectRpc, loginAs, uniqueTestEmail } from "../lib/auth";
 
 const authorize = "/manage/oauth/authorize";
 const apps = "/manage/oauth/apps";
-const auth0 = "https://auth0.ntppool.test";
+// The stack's Auth0 stub answers under the proxy's name (e2e/stack/Caddyfile).
+const auth0 = "https://proxy";
 const clientName = "Connector <A>";
 const callback = "https://connector.ntppool.test/callback?existing=value";
 const callbackUrl = new URL(callback);
@@ -83,7 +84,11 @@ function containsTraceSpan(traces: string, traceId: string, attribute: string, e
 }
 
 test.describe("connector OAuth", () => {
-  test.skip(process.env.E2E_CONNECTOR !== "1", "Requires the Compose connector fixtures");
+  // playwright.config.ts resolves E2E_TARGET (default "stack") before this loads.
+  test.skip(
+    process.env.E2E_TARGET !== "stack",
+    "needs the stack's Auth0 stub, connector clients and log files",
+  );
 
   test("signed-out staff member returns to consent after login", async ({ page }) => {
     const analyticsRequests: string[] = [];
