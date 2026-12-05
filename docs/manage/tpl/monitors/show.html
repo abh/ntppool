@@ -16,6 +16,18 @@
           <input type="submit" class="btn btn-primary btn-sm" value="Update">
           </form>
 [% END %]
+[% BLOCK delete_button %]
+          <button hx-get="/manage/monitors/monitor/confirm-delete?name=[% mon.tls_name | uri %]&id=[% del_id | uri %]"
+                  hx-target="#modal-container"
+                  hx-swap="innerHTML"
+                  hx-indicator="#[% del_spinner | html %]"
+                  class="btn btn-outline-danger btn-sm">
+              [% del_label | html %][% IF del_ip %] <span class="monitor-ip">[% del_ip | html %]</span>[% END %]
+              <div id="[% del_spinner | html %]" class="htmx-indicator spinner-border spinner-border-sm ms-2" role="status">
+                  <span class="visually-hidden">Loading...</span>
+              </div>
+          </button>
+[% END %]
 <div class="row">
     <div class="col-md-8">
 
@@ -81,21 +93,30 @@
         </div>
         [% END %]
 
+        [% split_delete = mon.can_delete AND mon.display.addresses.size > 1 %]
         <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
           <a href="[% combust.manage_url('/manage/monitors/') %]">Back to list</a>
           [% IF mon.can_delete %]
-          <button hx-get="/manage/monitors/monitor/confirm-delete?name=[% mon.tls_name | uri %]&id=[% mon.id_token | uri %]"
-                  hx-target="#modal-container"
-                  hx-swap="innerHTML"
-                  hx-indicator="#delete-loading"
-                  class="btn btn-outline-danger btn-sm">
-              Delete Monitor
-              <div id="delete-loading" class="htmx-indicator spinner-border spinner-border-sm ms-2" role="status">
-                  <span class="visually-hidden">Loading...</span>
-              </div>
-          </button>
+          <div class="d-flex flex-wrap align-items-center gap-2">
+            [% IF split_delete %]
+            <button type="button" class="btn btn-link btn-sm"
+              data-toggle-class="hidden" data-toggle-target=".monitor-delete-address">Delete IPv4 or IPv6 only</button>
+            [% END %]
+            [% INCLUDE delete_button del_id = mon.id_token, del_label = 'Delete Monitor', del_spinner = 'delete-loading' %]
+          </div>
           [% END %]
         </div>
+
+        [% IF split_delete %]
+        <div class="monitor-delete-address hidden">
+          <div class="d-flex flex-wrap justify-content-end gap-2 mb-3">
+            [% FOR a = mon.display.addresses %]
+            [% INCLUDE delete_button del_id = a.id_token, del_label = "Delete $a.family", del_ip = a.ip,
+               del_spinner = "delete-loading-$a.key" %]
+            [% END %]
+          </div>
+        </div>
+        [% END %]
 
         <!-- Modal Container for HTMX-loaded content -->
         <div id="modal-container"></div>

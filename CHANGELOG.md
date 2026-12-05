@@ -4,6 +4,31 @@ All notable changes to the NTP Pool Project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
+## prod-2026.12.0
+
+### 🖥️ Monitor Management
+
+- A monitor with both an IPv4 and an IPv6 address can have one of them
+  deleted from its page ("Delete IPv4 or IPv6 only"). The monitor keeps
+  running on the other address
+
+### 🧙🏼‍♀️ Admin features
+
+- The vendor invoice form shows each plan's price and marks the plans
+  the account is over the limits for. The standard and negotiated terms
+  each say what they cover, and the zones and quantity for negotiated
+  terms are under that option
+- The staff search has a "Search syntax" list of what a query can match,
+  including CIDR blocks (/16 or longer for IPv4, /32 or longer for IPv6),
+  `zone:` and `monitors:`. A query the API can't search, like a CIDR
+  block that's too wide, shows why instead of "Search temporarily
+  unavailable"
+- The staff search lists matching servers and monitors that have no
+  account under "(no account)"
+- When the netspeed a server is published with is below the one set
+  for it, the server page shows staff both and what holds it back, like
+  "1.2 Gbit (target 3 Gbit, limited by prefix budget)"
+
 ## prod-2026.11.5
 
 ### 🌐 User Interface & Experience

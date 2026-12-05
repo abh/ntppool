@@ -1,14 +1,22 @@
 <!-- Delete Confirmation Modal (HTMX Fragment) -->
+[% delete_label = delete_address ? "Delete $delete_address.family" : 'Delete Monitor' %]
 <div class="modal fade" id="delete-modal" tabindex="-1" aria-hidden="true" data-htmx-modal>
     <div class="modal-dialog modal-dialog-centered">
         <div class="modal-content">
             <div class="modal-header">
-                <h5 class="modal-title">Delete Monitor</h5>
+                <h5 class="modal-title">[% delete_label | html %]</h5>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
             <div class="modal-body">
+                [% IF delete_address %]
+                <p>Are you sure you want to delete the [% delete_address.family | html %] address
+                   <strong class="monitor-ip">[% delete_address.ip | html %]</strong>
+                   of monitor <strong>[% monitor.name | html %]</strong>?</p>
+                <p class="text-muted">The monitor keeps running on its other address. This action cannot be undone.</p>
+                [% ELSE %]
                 <p>Are you sure you want to delete monitor <strong>[% monitor.name | html %]</strong>?</p>
                 <p class="text-muted">This action cannot be undone.</p>
+                [% END %]
                 <div id="delete-result"></div>
             </div>
             <div class="modal-footer">
@@ -20,8 +28,8 @@
                       hx-swap="innerHTML">
                     <input type="hidden" name="auth_token" value="[% combust.auth_token %]">
                     <input type="hidden" name="name" value="[% monitor.tls_name | html %]">
-                    <input type="hidden" name="id" value="[% monitor.id_token | html %]">
-                    <button type="submit" class="btn btn-danger">Delete Monitor</button>
+                    <input type="hidden" name="id" value="[% (delete_address ? delete_address.id_token : monitor.id_token) | html %]">
+                    <button type="submit" class="btn btn-danger">[% delete_label | html %]</button>
                 </form>
             </div>
         </div>

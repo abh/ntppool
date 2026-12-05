@@ -445,6 +445,8 @@ Hashref with structure:
         connect_code => undef,       # ConnectRPC error code (or undef)
         data         => {            # Response data
             deleted => ...,  # bool
+            monitor_remains => ...,  # bool - true when the monitor still has an address that isn't deleted, as after
+            #   deleting one address of a dual-stack monitor
         },
         error        => undef,       # Error message (if any)
         trace_id     => "...",       # OpenTelemetry trace ID

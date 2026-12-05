@@ -344,8 +344,9 @@ sub render_admin_status {
         return $self->_handle_capi_error($result);
     }
 
-    # deletion returns to the admin list; other status changes to the monitor page
-    if ($result->{data}->{deleted}) {
+    # A deletion that left no address returns to the admin list; other
+    # changes, deleting one address included, to the monitor page.
+    if ($result->{data}->{deleted} && !$result->{data}->{monitor_remains}) {
         return $self->redirect($self->manage_url('/manage/monitors/admin'));
     }
 
@@ -716,7 +717,16 @@ sub render_confirm_delete {
     my ($mon, $error_code) = $self->_fetch_monitor_details($name);
     return $error_code if $error_code;
 
-    $self->tpl_param('monitor', $mon);
+    # The id is the whole monitor or one address of a dual-stack monitor.
+    my $address;
+    if ($id ne $mon->{id_token}) {
+        ($address) =
+          grep { $_->{id_token} eq $id } @{monitor_display($mon)->{addresses}};
+        return NOT_FOUND unless $address;
+    }
+
+    $self->tpl_param('monitor',        $mon);
+    $self->tpl_param('delete_address', $address);
     return OK, $self->evaluate_template('tpl/monitors/confirm_delete_modal.html');
 }
 
@@ -748,15 +758,18 @@ sub render_delete_monitor {
 
     if ($result->{code} < 300) {
 
-        # Successful deletion - redirect to monitor list
-        if ($self->is_htmx) {
+        # Deleting one address of a dual-stack monitor leaves the monitor,
+        # so go back to it; once no address is left, go to the list.
+        my $redirect =
+            $result->{data}->{monitor_remains}
+          ? $self->manage_url('/manage/monitors/monitor', {name => $name})
+          : $self->manage_url('/manage/monitors/');
 
-            # HTMX redirect header
-            $self->request->header_out('HX-Redirect',
-                $self->manage_url('/manage/monitors/'));
+        if ($self->is_htmx) {
+            $self->request->header_out('HX-Redirect', $redirect);
             return OK, '';
         }
-        return $self->redirect($self->manage_url('/manage/monitors/'));
+        return $self->redirect($redirect);
     }
     else {
         # Error case - use actual API error message
