@@ -3,7 +3,7 @@ import { renameAccount, uniqueAccountName } from "../lib/accounts";
 import { installSession, mintSession, uniqueTestEmail } from "../lib/auth";
 import { bust, expectNoErrorBleed } from "../lib/helpers";
 import { expect, test, type Fixture } from "../lib/fixtures";
-import { getServer } from "../lib/servers";
+import { getServer, serverListUrl } from "../lib/servers";
 
 // Moving servers to another account.
 //
@@ -157,6 +157,13 @@ test("staff roles that can't change an account's servers don't get the move page
   const source = await fixtures.create({ servers: [{ ipVersion: 4, verified: true }] });
   const vendorSession = await mintSession(uniqueTestEmail("server-move-vendor"), { grantVendorAdmin: true });
   await installSession(context, vendorSession);
+
+  // The account and its server list are open to this session, so the 403
+  // below comes from the move page's own check.
+  const list = await page.goto(bust(serverListUrl(source.accountToken)));
+  expect(list?.status()).toBe(200);
+  await expectNoErrorBleed(page);
+  await expect(page.getByText(source.servers[0].ip).first()).toBeVisible();
 
   const response = await page.goto(bust(movePath(source.accountToken)));
   expect(response?.status()).toBe(403);

@@ -1090,10 +1090,12 @@ B<Arguments:>
         target_account_id_token => $value,       # string - target_account_id_token is the destination account (required). The
         #   user must be a member of it, or support_staff.
         source_account_id_token => $value,       # string - source_account_id_token, when set, is the account the caller expects
-        #   the servers to be in. Each server is checked against it under the row
-        #   lock, for support_staff too, so a server that moved after the caller
-        #   listed it fails instead of moving out of another account. Unset,
-        #   support_staff can move a server from any account.
+        #   the servers to be in. All the servers are locked and checked against
+        #   it first, for support_staff too, and if any isn't there (for example
+        #   because it was moved after the caller listed it) none of them move.
+        #   For anyone but support_staff it must be the selected account. Unset,
+        #   each server moves or fails on its own, and support_staff can move a
+        #   server from any account.
     );
 
 B<Returns:>

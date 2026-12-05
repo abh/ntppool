@@ -726,9 +726,9 @@ sub handle_move {
         # get_account_servers above already checked it in this request
         # (can_edit), so these codes are about the target.
         #
-        # source_account_id_token has the API check, under the row lock,
-        # that each server is still in this account, so a server moved
-        # elsewhere since the list above was loaded isn't taken from there.
+        # source_account_id_token has the API lock the servers and check
+        # that they're all still in this account. If one was moved elsewhere
+        # since the list above was loaded, none of them move.
         my $result = move_server(
             auth                    => $self->plain_cookie($self->user_cookie_name),
             context                 => $self->_get_request_context(),
