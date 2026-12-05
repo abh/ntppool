@@ -127,3 +127,26 @@ test("staff typing the source account ID move nothing", async ({ page, context, 
   await expect(page.locator("#moved-servers")).toHaveCount(0);
   expect(await serverAccountToken(staffSession, source, server.ip)).toBe(source.accountToken);
 });
+
+test("a selected server that isn't in the account stops the move", async ({ page, context, fixtures }) => {
+  const source = await fixtures.create({ servers: [{ ipVersion: 4, verified: true }, { ipVersion: 4, verified: true }] });
+  const [kept, stale] = source.servers;
+  const staffSession = await mintSession(uniqueTestEmail("server-move-stale"), { grantStaff: true });
+  await installSession(context, staffSession);
+
+  const form = await openMoveAsStaff(page, source.accountToken);
+  await form.locator(`#selected_server_${kept.serverId}`).check();
+  // Stands in for a server that left the account after the form was shown.
+  const staleBox = form.locator(`#selected_server_${stale.serverId}`);
+  await staleBox.check();
+  await staleBox.evaluate((box) => { (box as HTMLInputElement).value = "999999999"; });
+  // Never reaches the API if the check works; a same-account move would
+  // be refused there and move nothing either.
+  await form.locator('input[name="new_account_id"]').fill(source.accountToken);
+  await submitMove(page, form);
+
+  await expect(page.locator("#move-servers-error")).toContainText("no longer in this account");
+  await expect(form.locator(`#selected_server_${kept.serverId}`)).toBeChecked();
+  await expect(form.locator(`#selected_server_${stale.serverId}`)).not.toBeChecked();
+  expect(await serverAccountToken(staffSession, source, kept.ip)).toBe(source.accountToken);
+});

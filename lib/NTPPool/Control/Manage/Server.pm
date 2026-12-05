@@ -696,11 +696,19 @@ sub handle_move {
         warn "current account: ", $self->current_account->{id_token};
         warn "new     account: ", $new_account_code;
 
-        my @servers_to_move;
-        for my $server (@$servers) {
-            next unless $selected{$server->id};
-            push @servers_to_move, $server->ip;    # Collect IPs not objects
+        my %listed = map { $_->id => $_->ip } @$servers;
+
+        # A selected server that left the account after the form was shown
+        # isn't on the list we just loaded. Rather than move the others
+        # without it, show the current list and let the user submit again.
+        if (grep { !exists $listed{$_} } keys %selected) {
+            $errors->{selected_servers} =
+              'Some of the selected servers are no longer in this account.'
+              . ' Check the selection and submit again.';
+            return OK, $self->evaluate_template('tpl/manage/move.html');
         }
+
+        my @servers_to_move = map { $listed{$_} } sort keys %selected;
 
         unless (@servers_to_move) {
             $errors->{selected_servers} = 'Please select the servers to move';
@@ -709,6 +717,10 @@ sub handle_move {
 
         # A target account that doesn't exist, can't be used or is frozen
         # is an answer about the form input, so it's shown on the form.
+        # MoveServer also checks access to the source account, but
+        # get_account_servers above already made the same check in this
+        # request and sent a failure to _handle_capi_error, so these codes
+        # are about the target.
         my $result = move_server(
             auth                    => $self->plain_cookie($self->user_cookie_name),
             context                 => $self->_get_request_context(),
