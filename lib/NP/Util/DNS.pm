@@ -21,7 +21,7 @@ sub find_dns_servers {
         my @ips  = host_to_ips($name);
         for my $ip (@ips) {
             unless ($servers{$ip}) {
-                $servers{$ip} = {names => []};
+                $servers{$ip} = {ip => $ip, family => ($ip =~ m/:/ ? 6 : 4), names => []};
             }
             push @{$servers{$ip}->{names}}, $name;
         }
@@ -157,28 +157,48 @@ sub get_dns_info {
 
     alarm(0);
 
-    my @servers = sort { $a->{names}->[0] cmp $b->{names}->[0] } values %servers;
+    # group the IPv4 and IPv6 addresses of each server; status is per
+    # address, the lag is shown once from the freshest answer
+    my %by_names;
+    for my $d (values %servers) {
+        my $key = join ' ', @{$d->{names}};
+        $by_names{$key} ||= {names => $d->{names}, addresses => []};
+        push @{$by_names{$key}->{addresses}}, $d;
+    }
+
+    for my $server (values %by_names) {
+        my @addresses = sort { $a->{family} <=> $b->{family} || $a->{ip} cmp $b->{ip} }
+          @{$server->{addresses}};
+        $server->{addresses} = \@addresses;
+
+        my ($freshest) = sort { ($b->{serial} || 0) <=> ($a->{serial} || 0) } @addresses;
+        $server->{$_} = $freshest->{$_} for qw(lag_text lag_css_class);
+    }
+
+    my @servers = sort { $a->{names}->[0] cmp $b->{names}->[0] } values %by_names;
     my $master  = first { $_->{serial} && $_->{serial} == $max_serial } values %servers;
 
     return ($master, \@servers);
 }
 
 sub host_to_ips {
-    my $host  = shift;
-    my $res   = _res();
-    my $query = $res->query($host);
+    my $host = shift;
+    my $res  = _res();
 
-    my @ips;
+    my (@ips, @errors);
 
-    if ($query) {
-        for my $rr ($query->answer) {
-            next unless $rr->type eq "A";
-            push @ips, $rr->address;
+    for my $type (qw(A AAAA)) {
+        if (my $query = $res->query($host, $type)) {
+            push @ips, map { $_->address } grep { $_->type eq $type } $query->answer;
+        }
+        else {
+            push @errors, "$type: " . $res->errorstring;
         }
     }
-    else {
-        warn "query for '$host' failed: ", $res->errorstring, "\n";
-    }
+
+    # an IPv4-only or IPv6-only host has no answer for the other type
+    warn "query for '$host' failed: ", join(", ", @errors), "\n" unless @ips;
+
     return @ips;
 }
 

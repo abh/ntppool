@@ -26,22 +26,30 @@ The DNS data was updated
 <td valign="top">
 [% ns.names.join("<br>")  %]
 </td>
-<td>
+<td valign="top">
 <span class="[% ns.lag_css_class %]">[% ns.lag_text %]</span>
-[% IF ns.status %]
-<br/>
-[% ns.status.id %], [% ns.status.v | html %]<br>
-uptime: [% time_dur.duration(ns.status.up) | html %]<br>
-[% END %]
-
-[% IF ns.version %]
-<br/>
-[% ns.version | html %]
-[% END %]
-
-
 </td>
 </tr>
+[% FOR addr = ns.addresses %]
+<tr>
+<td class="dns-family" valign="top">
+IPv[% addr.family %]
+</td>
+<td>
+[% IF addr.status %]
+[% addr.status.id %], [% addr.status.v | html %]<br>
+uptime: [% time_dur.duration(addr.status.up) | html %]<br>
+[% ELSIF !addr.serial %]
+<span class="bg-danger">No response</span>
+[% END %]
+
+[% IF addr.version %]
+<br/>
+[% addr.version | html %]
+[% END %]
+</td>
+</tr>
+[% END %]
 [% END %]
 </table>
 
