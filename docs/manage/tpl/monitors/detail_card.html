@@ -12,6 +12,7 @@
   [% END %]
 [% END %]
 [% d = mon.display %]
+[% paused_by_family = metrics.data.monitors.item(mon.tls_name).local_check_paused %]
 <div class="card monitor-detail">
   <div class="monitor-card-head">
     <div>
@@ -30,6 +31,9 @@
         <span class="monitor-family">[% a.family %]</span>
         <span class="monitor-ip">[% a.ip | html %]</span>
         [% PROCESS status_badges s = a %]
+        [% IF paused_by_family.item(a.key) %]
+          <span class="badge rounded-pill text-bg-warning">Paused by local clock check</span>
+        [% END %]
         <span class="monitor-ids">#[% a.id | html %] &middot; [% a.id_token | html %]</span>
       </div>
       [% END %]
