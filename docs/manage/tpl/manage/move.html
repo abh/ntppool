@@ -23,7 +23,7 @@ another account, you must be a member of that account too.
 <select class="form-control" name="new_account" id="new_account">
 <option value="">Select an account ...</option>
 [% FOR acct = move_accounts %]
-<option value="[% acct.id_token %]">[% acct.name | html %] (#[% acct.id_token %])</option>
+<option value="[% acct.id_token | html %]"[% IF acct.id_token == selected_account %] selected[% END %]>[% acct.name | html %] (#[% acct.id_token | html %])</option>
 [% END %]
 </select>
 [% END %]
@@ -55,6 +55,10 @@ another account, you must be a member of that account too.
         [% server.ip %] (#[% server.id %])
     </label>
 </div>
+[% END %]
+
+[% IF errors.selected_servers %]
+<div class="text-danger" id="move-servers-error">[% errors.selected_servers | html %]</div>
 [% END %]
 
 <div class="form-row"><div class="col">

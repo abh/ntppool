@@ -629,11 +629,10 @@ sub handle_move {
     # Get servers for current account via CAPI
     my $servers_result = get_account_servers($self->api_auth_params,
         id_token => $self->current_account->{id_token},);
-    my $servers = [];
-    if (!$servers_result->{error} && $servers_result->{data}{servers}) {
-        $servers =
-          [map { NP::Data::Server->new(%$_) } @{$servers_result->{data}{servers}}];
-    }
+    my $servers_code = $self->_handle_capi_error($servers_result);
+    return $servers_code if $servers_code != 200;
+    my $servers = [map { NP::Data::Server->new(%$_) }
+          @{$servers_result->{data}{servers} || []}];
     $self->tpl_param('servers', $servers);
 
     my $errors = {};
@@ -664,6 +663,7 @@ sub handle_move {
         $self->tpl_param('selected', \%selected);
 
         my $new_account_code = $self->req_param('new_account') // '';
+        $self->tpl_param('selected_account', $new_account_code);
 
         # Support staff can move servers to any account, not only the
         # related ones in the list, so they can also type an account ID.
@@ -702,38 +702,40 @@ sub handle_move {
             push @servers_to_move, $server->ip;    # Collect IPs not objects
         }
 
-        if ($new_account_code && @servers_to_move) {
-
-            # Move servers via CAPI
-            my $result = move_server(
-                auth                    => $self->plain_cookie($self->user_cookie_name),
-                context                 => $self->_get_request_context(),
-                account                 => $self->current_account->{id_token},
-                server_ips              => \@servers_to_move,
-                target_account_id_token => $new_account_code,
-            );
-
-            my $http_code = $self->_handle_capi_error($result);
-            return $http_code if $http_code != 200;
-
-            my $data = $result->{data};
-            if ($data->{servers_failed_count} > 0) {
-
-                # Some servers failed to move
-                $self->tpl_param('partial_failure', 1);
-                $self->tpl_param('failed_count',    $data->{servers_failed_count});
-                $self->tpl_param('moved_count',     $data->{servers_moved_count});
-
-                # Show which servers failed
-                my @failed = grep { !$_->{success} } @{$data->{results}};
-                $self->tpl_param('failed_servers', \@failed);
-            }
-
-            $self->tpl_param('old_account',   $self->current_account);
-            $self->tpl_param('new_account',   $data->{target_account});
-            $self->tpl_param('servers_moved', \@servers_to_move);       # IPs, not objects
-            return OK, $self->evaluate_template('tpl/manage/move_done.html');
+        unless (@servers_to_move) {
+            $errors->{selected_servers} = 'Please select the servers to move';
+            return OK, $self->evaluate_template('tpl/manage/move.html');
         }
+
+        # A target account that doesn't exist, can't be used or is frozen
+        # is an answer about the form input, so it's shown on the form.
+        my $result = move_server(
+            auth                    => $self->plain_cookie($self->user_cookie_name),
+            context                 => $self->_get_request_context(),
+            account                 => $self->current_account->{id_token},
+            server_ips              => \@servers_to_move,
+            target_account_id_token => $new_account_code,
+            expected_codes => ['not_found', 'permission_denied', 'failed_precondition'],
+        );
+
+        my $connect_code = $result->{connect_code} // '';
+        if (grep { $connect_code eq $_ }
+            qw(not_found permission_denied failed_precondition))
+        {
+            $errors->{new_account} = $result->{error};
+            return OK, $self->evaluate_template('tpl/manage/move.html');
+        }
+
+        my $http_code = $self->_handle_capi_error($result);
+        return $http_code if $http_code != 200;
+
+        my $data = $result->{data};
+        $self->tpl_param('moved_count',  $data->{servers_moved_count}  || 0);
+        $self->tpl_param('failed_count', $data->{servers_failed_count} || 0);
+        $self->tpl_param('move_results', $data->{results} || []);
+        $self->tpl_param('old_account',  $self->current_account);
+        $self->tpl_param('new_account',  $data->{target_account});
+        return OK, $self->evaluate_template('tpl/manage/move_done.html');
     }
 
     return OK, $self->evaluate_template('tpl/manage/move.html');

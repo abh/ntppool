@@ -1,6 +1,8 @@
+import type { Locator, Page } from "@playwright/test";
+import { renameAccount, uniqueAccountName } from "../lib/accounts";
 import { installSession, mintSession, uniqueTestEmail } from "../lib/auth";
 import { bust, expectNoErrorBleed } from "../lib/helpers";
-import { expect, test } from "../lib/fixtures";
+import { expect, test, type Fixture } from "../lib/fixtures";
 import { getServer } from "../lib/servers";
 
 // Moving servers to another account.
@@ -12,11 +14,34 @@ import { getServer } from "../lib/servers";
 // has only the fixture account, so the list is empty for them, and for staff
 // on a fixture account (no other account shares its user). Staff can still
 // type an account ID. Fixture cleanup accepts a server that ended up in
-// another fixture account of the same run, so the staff test moves a server
-// between two fixture accounts.
+// another fixture account of the same run, so the staff tests only move
+// servers between fixture accounts.
+
+const MOVE_FORM = 'form[action="/manage/servers/move"]';
 
 function movePath(accountToken: string): string {
   return `/manage/servers/move?a=${encodeURIComponent(accountToken)}`;
+}
+
+async function openMoveAsStaff(page: Page, accountToken: string): Promise<Locator> {
+  const response = await page.goto(bust(movePath(accountToken)));
+  expect(response?.status()).toBe(200);
+  await expectNoErrorBleed(page);
+  const form = page.locator(MOVE_FORM);
+  await expect(form).toBeVisible();
+  return form;
+}
+
+async function submitMove(page: Page, form: Locator): Promise<void> {
+  await Promise.all([
+    page.waitForNavigation({ waitUntil: "load" }),
+    form.getByRole("button", { name: "Move servers" }).click(),
+  ]);
+  await expectNoErrorBleed(page);
+}
+
+async function serverAccountToken(staffSession: string, fixture: Fixture, ip: string): Promise<string | undefined> {
+  return (await getServer(staffSession, fixture.accountToken, ip)).account?.idToken;
 }
 
 test("a user with no other accounts sees a message instead of the move form", async ({ page, context, fixtures }) => {
@@ -28,7 +53,7 @@ test("a user with no other accounts sees a message instead of the move form", as
   await expectNoErrorBleed(page);
 
   await expect(page.locator("#move-no-accounts")).toBeVisible();
-  await expect(page.locator('form[action="/manage/servers/move"]')).toHaveCount(0);
+  await expect(page.locator(MOVE_FORM)).toHaveCount(0);
   await expect(page.locator('select[name="new_account"]')).toHaveCount(0);
 });
 
@@ -37,41 +62,68 @@ test("staff move a server to an account typed in by ID", async ({ page, context,
   const target = await fixtures.create({ servers: [{ ipVersion: 4, verified: true }] });
   const server = source.servers[0];
 
+  // A known name, so the done page can be checked for the target's label.
+  const targetName = uniqueAccountName("e2e-move-target");
+  await installSession(context, target.sessionToken);
+  await renameAccount(page, target.accountToken, targetName);
+
   const staffSession = await mintSession(uniqueTestEmail("server-move"), { grantStaff: true });
   await installSession(context, staffSession);
 
-  const response = await page.goto(bust(movePath(source.accountToken)));
-  expect(response?.status()).toBe(200);
-  await expectNoErrorBleed(page);
-
-  const form = page.locator('form[action="/manage/servers/move"]');
-  await expect(form).toBeVisible();
+  const form = await openMoveAsStaff(page, source.accountToken);
   await expect(form.locator('select[name="new_account"]')).toHaveCount(0);
+  const checkbox = form.locator(`#selected_server_${server.serverId}`);
 
-  // Submitting without a target account shows the error on the form.
-  await form.locator(`#selected_server_${server.serverId}`).check();
-  await Promise.all([
-    page.waitForNavigation({ waitUntil: "load" }),
-    form.getByRole("button", { name: "Move servers" }).click(),
-  ]);
+  // Without a target account, the form shows the error and nothing moves.
+  await checkbox.check();
+  await submitMove(page, form);
   await expect(page.locator("#move-account-error")).toBeVisible();
-  expect((await getServer(staffSession, source.accountToken, server.ip)).account?.idToken)
-    .toBe(source.accountToken);
+  expect(await serverAccountToken(staffSession, source, server.ip)).toBe(source.accountToken);
 
   await form.locator('input[name="new_account_id"]').fill(target.accountToken);
-  await expect(form.locator(`#selected_server_${server.serverId}`)).toBeChecked();
-  await Promise.all([
-    page.waitForNavigation({ waitUntil: "load" }),
-    form.getByRole("button", { name: "Move servers" }).click(),
-  ]);
-  await expectNoErrorBleed(page);
+  await expect(checkbox).toBeChecked();
+  await submitMove(page, form);
 
   await expect(page.getByRole("heading", { name: "Server move completed" })).toBeVisible();
-  const targetLink = page.locator(`a[href*="a=${target.accountToken}"]`);
-  await expect(targetLink).toHaveCount(1);
-  await expect(targetLink).not.toHaveText(/^\s*$/);
-  await expect(page.locator("li", { hasText: server.ip })).toBeVisible();
+  await expect(page.locator("#move-failures")).toHaveCount(0);
+  await expect(page.locator("#move-target-account")).toHaveText(targetName);
+  await expect(page.locator("#move-target-account")).toHaveAttribute("href", new RegExp(`a=${target.accountToken}`));
+  await expect(page.locator("#moved-servers li")).toHaveText([server.ip]);
 
-  expect((await getServer(staffSession, target.accountToken, server.ip)).account?.idToken)
-    .toBe(target.accountToken);
+  expect(await serverAccountToken(staffSession, target, server.ip)).toBe(target.accountToken);
+});
+
+test("staff typing an unknown account ID stay on the form", async ({ page, context, fixtures }) => {
+  const source = await fixtures.create({ servers: [{ ipVersion: 4, verified: true }] });
+  const server = source.servers[0];
+  const staffSession = await mintSession(uniqueTestEmail("server-move-unknown"), { grantStaff: true });
+  await installSession(context, staffSession);
+
+  const form = await openMoveAsStaff(page, source.accountToken);
+  const unknownToken = `nonexistent-${Date.now()}`;
+  await form.locator(`#selected_server_${server.serverId}`).check();
+  await form.locator('input[name="new_account_id"]').fill(unknownToken);
+  await submitMove(page, form);
+
+  await expect(page.locator("#move-account-error")).toContainText("not found");
+  await expect(form.locator('input[name="new_account_id"]')).toHaveValue(unknownToken);
+  await expect(form.locator(`#selected_server_${server.serverId}`)).toBeChecked();
+  expect(await serverAccountToken(staffSession, source, server.ip)).toBe(source.accountToken);
+});
+
+test("staff typing the source account ID move nothing", async ({ page, context, fixtures }) => {
+  const source = await fixtures.create({ servers: [{ ipVersion: 4, verified: true }] });
+  const server = source.servers[0];
+  const staffSession = await mintSession(uniqueTestEmail("server-move-same"), { grantStaff: true });
+  await installSession(context, staffSession);
+
+  const form = await openMoveAsStaff(page, source.accountToken);
+  await form.locator(`#selected_server_${server.serverId}`).check();
+  await form.locator('input[name="new_account_id"]').fill(source.accountToken);
+  await submitMove(page, form);
+
+  await expect(page.getByRole("heading", { name: "No servers were moved" })).toBeVisible();
+  await expect(page.locator("#move-failures li")).toHaveText([`${server.ip}: server is already in the target account`]);
+  await expect(page.locator("#moved-servers")).toHaveCount(0);
+  expect(await serverAccountToken(staffSession, source, server.ip)).toBe(source.accountToken);
 });
