@@ -36,6 +36,7 @@ The DNS data was updated
 IPv[% addr.family %]
 </td>
 <td>
+[% FOR t = addr.transports %]<span class="[% t.css_class %]">[% t.name %]: [% t.text | html %]</span> [% END %]<br>
 [% IF addr.status %]
 [% addr.status.id %], [% addr.status.v | html %]<br>
 uptime: [% time_dur.duration(addr.status.up) | html %]<br>
