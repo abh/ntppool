@@ -155,6 +155,7 @@ NP::CAPI::ServerManagement - ConnectRPC client for ServerManagementService
         account => $account->{id_token},
         server_ips => $server_ips,
         target_account_id_token => $target_account_id_token,
+        source_account_id_token => $source_account_id_token,
     );
 
 
@@ -1088,6 +1089,11 @@ B<Arguments:>
         server_ips => $value,       # arrayref[string] - server_ips is the list of server IPs to move (required, at least 1)
         target_account_id_token => $value,       # string - target_account_id_token is the destination account (required). The
         #   user must be a member of it, or support_staff.
+        source_account_id_token => $value,       # string - source_account_id_token, when set, is the account the caller expects
+        #   the servers to be in. Each server is checked against it under the row
+        #   lock, for support_staff too, so a server that moved after the caller
+        #   listed it fails instead of moving out of another account. Unset,
+        #   support_staff can move a server from any account.
     );
 
 B<Returns:>
@@ -1161,6 +1167,7 @@ B<Example:>
         account => $account->{id_token},  # Account from hashref
         server_ips => $server_ips,
         target_account_id_token => $target_account_id_token,
+        source_account_id_token => $source_account_id_token,
     );
 
     if ($result->{error}) {
@@ -1182,6 +1189,7 @@ sub move_server {
     my %request = ();
     $request{'server_ips'} = delete $args{'server_ips'} if exists $args{'server_ips'};
     $request{'target_account_id_token'} = delete $args{'target_account_id_token'} if exists $args{'target_account_id_token'};
+    $request{'source_account_id_token'} = delete $args{'source_account_id_token'} if exists $args{'source_account_id_token'};
 
     return connect_rpc(
         service     => 'ntppool.server.v1.ServerManagementService',

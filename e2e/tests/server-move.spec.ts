@@ -130,6 +130,7 @@ test("staff typing the source account ID move nothing", async ({ page, context, 
 
 test("a selected server that isn't in the account stops the move", async ({ page, context, fixtures }) => {
   const source = await fixtures.create({ servers: [{ ipVersion: 4, verified: true }, { ipVersion: 4, verified: true }] });
+  const target = await fixtures.create({ servers: [{ ipVersion: 4, verified: true }] });
   const [kept, stale] = source.servers;
   const staffSession = await mintSession(uniqueTestEmail("server-move-stale"), { grantStaff: true });
   await installSession(context, staffSession);
@@ -140,13 +141,24 @@ test("a selected server that isn't in the account stops the move", async ({ page
   const staleBox = form.locator(`#selected_server_${stale.serverId}`);
   await staleBox.check();
   await staleBox.evaluate((box) => { (box as HTMLInputElement).value = "999999999"; });
-  // Never reaches the API if the check works; a same-account move would
-  // be refused there and move nothing either.
-  await form.locator('input[name="new_account_id"]').fill(source.accountToken);
+  // A real target, so a move that got through would show in the
+  // ownership check below. Both are fixture accounts of this run, which
+  // cleanup accepts if it did.
+  await form.locator('input[name="new_account_id"]').fill(target.accountToken);
   await submitMove(page, form);
 
   await expect(page.locator("#move-servers-error")).toContainText("no longer in this account");
   await expect(form.locator(`#selected_server_${kept.serverId}`)).toBeChecked();
   await expect(form.locator(`#selected_server_${stale.serverId}`)).not.toBeChecked();
   expect(await serverAccountToken(staffSession, source, kept.ip)).toBe(source.accountToken);
+});
+
+test("staff roles that can't change an account's servers don't get the move page", async ({ page, context, fixtures }) => {
+  const source = await fixtures.create({ servers: [{ ipVersion: 4, verified: true }] });
+  const vendorSession = await mintSession(uniqueTestEmail("server-move-vendor"), { grantVendorAdmin: true });
+  await installSession(context, vendorSession);
+
+  const response = await page.goto(bust(movePath(source.accountToken)));
+  expect(response?.status()).toBe(403);
+  await expect(page.locator(MOVE_FORM)).toHaveCount(0);
 });

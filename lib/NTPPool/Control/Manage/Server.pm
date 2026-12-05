@@ -631,6 +631,11 @@ sub handle_move {
         id_token => $self->current_account->{id_token},);
     my $servers_code = $self->_handle_capi_error($servers_result);
     return $servers_code if $servers_code != 200;
+
+    # Staff roles that can list any account's servers but not change them
+    # don't get the move page.
+    return 403 unless $servers_result->{data}{can_edit};
+
     my $servers = [map { NP::Data::Server->new(%$_) }
           @{$servers_result->{data}{servers} || []}];
     $self->tpl_param('servers', $servers);
@@ -718,15 +723,19 @@ sub handle_move {
         # A target account that doesn't exist, can't be used or is frozen
         # is an answer about the form input, so it's shown on the form.
         # MoveServer also checks access to the source account, but
-        # get_account_servers above already made the same check in this
-        # request and sent a failure to _handle_capi_error, so these codes
-        # are about the target.
+        # get_account_servers above already checked it in this request
+        # (can_edit), so these codes are about the target.
+        #
+        # source_account_id_token has the API check, under the row lock,
+        # that each server is still in this account, so a server moved
+        # elsewhere since the list above was loaded isn't taken from there.
         my $result = move_server(
             auth                    => $self->plain_cookie($self->user_cookie_name),
             context                 => $self->_get_request_context(),
             account                 => $self->current_account->{id_token},
             server_ips              => \@servers_to_move,
             target_account_id_token => $new_account_code,
+            source_account_id_token => $self->current_account->{id_token},
             expected_codes => ['not_found', 'permission_denied', 'failed_precondition'],
         );
 

@@ -331,6 +331,10 @@ Hashref with structure:
             },
             # ... more items
         ],  # arrayref[hashref (Server)] - servers contains all active servers for this account
+            can_edit => ...,  # bool - can_edit is true when the caller may change the account's servers (a
+            #   member, or support_staff), as for the netspeed options. Other staff
+            #   roles can list any account's servers but not change them. Always false
+            #   for a url_slug lookup.
         },
         error        => undef,       # Error message (if any)
         trace_id     => "...",       # OpenTelemetry trace ID
@@ -350,6 +354,14 @@ account contains the account information
 =item * B<servers> (arrayref[hashref (Server)])
 
 servers contains all active servers for this account
+
+
+=item * B<can_edit> (bool)
+
+can_edit is true when the caller may change the account's servers (a
+member, or support_staff), as for the netspeed options. Other staff
+roles can list any account's servers but not change them. Always false
+for a url_slug lookup.
 
 
 =back
