@@ -4,7 +4,7 @@
 
 <div class="row">
     <div class="col-md-12">
-        For help or questions, email <a href="mailto:vendors@ntppool.org?subject=Vendor%20DNS%20Zone%20(account%20[% vz.account_token | html %])">vendors@ntppool.org</a>.
+        For help or questions, email <a href="mailto:[% "vendors" | email %]?subject=Vendor%20DNS%20Zone%20(account%20[% vz.account_token | uri %])">[% "vendors" | email %]</a>.
     </div>
 </div>
 
@@ -72,7 +72,7 @@
         [% ELSIF switch_back_locked %]
         <p id="switch-back-note">
             To switch back to one name, email
-            <a href="mailto:vendors@ntppool.org?subject=Vendor%20zone%20[% vz.zone_name | uri %]%20switch%20to%20one%20name">vendors@ntppool.org</a>.
+            <a href="mailto:[% "vendors" | email %]?subject=Vendor%20zone%20[% vz.zone_name | uri %]%20switch%20to%20one%20name">[% "vendors" | email %]</a>.
         </p>
         [% END %]
 

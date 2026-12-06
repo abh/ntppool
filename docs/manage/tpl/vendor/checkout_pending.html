@@ -1,0 +1,25 @@
+[%# A return from Checkout that didn't end in a paid subscription for this
+    account (Vendor.pm _update_subscription). checkout_state is
+    other_account, pending (with checkout_retry_url) or ended (with
+    checkout_back_url). checkout_status is unset when the checkout has no
+    subscription. %]
+[% IF checkout_state == 'other_account' %]
+<h2>Checkout for another account</h2>
+<div class="alert alert-warning" role="alert">
+  This checkout isn't for the account selected here, so nothing was changed on it.
+</div>
+[% ELSIF checkout_state == 'pending' %]
+<h2>Payment not confirmed yet</h2>
+<div class="alert alert-warning" role="alert">
+  Stripe hasn't confirmed the payment for this subscription yet (status: [% checkout_status | html %]).
+  Some payment methods take a while to confirm.
+</div>
+<p><a href="[% checkout_retry_url | html %]">Check again</a>.</p>
+[% ELSE %]
+<h2>Checkout not completed</h2>
+<div class="alert alert-warning" role="alert">
+  This checkout didn't start a subscription[% IF checkout_status %] (status: [% checkout_status | html %])[% END %].
+</div>
+<p><a href="[% checkout_back_url | html %]">Go back</a> to start a new checkout.</p>
+[% END %]
+<p>If you have questions about your payment, please email <a href="mailto:[% "vendors" | email %]">[% "vendors" | email %]</a>.</p>

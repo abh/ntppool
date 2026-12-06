@@ -333,6 +333,18 @@ sub _purchase_status {
     return undef;
 }
 
+# _zone_purchase_status is _purchase_status for pricing $zone, or no zone,
+# together with the account's approved zones. It returns the status and the
+# number of zones to price, or nothing. An Approved zone is in existing_zones
+# and required_devices already, so it isn't counted again.
+sub _zone_purchase_status {
+    my ($self, $account, $zone) = @_;
+    my $add    = $zone && $zone->{status} ne 'Approved';
+    my $status = $self->_purchase_status($account, $add ? $zone->{device_count} : 0)
+      or return;
+    return ($status, ($status->{existing_zones} // 0) + ($add ? 1 : 0));
+}
+
 sub _existing_plan_error {
     my ($status) = @_;
     if (my $error =
@@ -536,9 +548,12 @@ sub render_zone {
         # there is nothing to price, so the picker lists no plans; the
         # open-source form below it still renders. Only those who can bill
         # the zone see the picker (products.html), so skip it for the rest.
+        # The zone count is the approved zones plus this one, as on the
+        # invoice form, so a plan too small for the account isn't listed.
         if ($can_bill_zone && defined $sub_data->{required_devices}) {
             my ($products, $groups, $group_list) =
-              NP::Stripe::product_groups(1, $sub_data->{required_devices});
+              NP::Stripe::product_groups(($sub_data->{existing_zones} // 0) + 1,
+                  $sub_data->{required_devices});
             if ($products->{error}) {
                 warn "stripe gw error: ", $products->{error};
 
@@ -940,49 +955,84 @@ sub _update_subscription {
         # Stripe only sends the vendor back here after the payment, so say
         # so. checkout/complete reads the session from Stripe again, so the
         # same return URL can finish it.
-        $self->tpl_param(
-            'checkout_retry_url',
-            $self->manage_url(
-                '/manage/vendor/plan',
-                {   session_id => $session_id,
-                    ($zone_id ? (id => $zone_id) : (existing_zones => 1)),
-                }
-            )
-        );
+        $self->tpl_param('checkout_retry_url',
+            $self->_checkout_return_url($zone_id, $session_id));
         return 500, $self->evaluate_template('tpl/vendor/checkout_unrecorded.html');
     }
 
     my $subscription = $result->{subscription};
+    my $live         = $subscription && $subscription->{live_subscription};
 
-    if ($subscription && $subscription->{live_subscription}) {
-
-        # The gateway saved the subscription to the account Stripe named.
-        # Require that account before redirecting or continuing zone submission.
-        my $token = $result->{account_token} // '';
-        if ($token && $token eq ($account->{id_token} // '')) {
-            if ($zone_id) {
-                my $binding = _checkout_matches_zone($session_id, $token, $zone_id);
-                return $self->render_submit($zone_id) if $binding eq 'match';
-
-                # The subscription is saved, but this session couldn't be
-                # tied to the zone. Show the zone so the vendor can submit
-                # it themselves.
-                if ($binding eq 'unknown') {
-                    $self->tpl_param('checkout_msg',
-                        "Your payment went through. Submit the zone below to finish.");
-                    return $self->render_zone($zone_id);
-                }
-            }
-            return $self->redirect($self->manage_url('/manage/vendor', {a => $token}));
-        }
+    # The gateway saved the subscription to the account Stripe named.
+    # Require that account before redirecting or continuing zone submission.
+    # A subscription that isn't live may come without an account; one that
+    # names another account is refused the same way.
+    my $token = $result->{account_token} // '';
+    if (($live || $token) && $token ne ($account->{id_token} // '')) {
         warn
           "checkout session $session_id belongs to account $token, not $account->{id_token}";
-    }
-    else {
-        warn "sub status: ", ($subscription ? $subscription->{status} : 'none');
+        $self->tpl_param('checkout_state', 'other_account');
+        return 409, $self->evaluate_template('tpl/vendor/checkout_pending.html');
     }
 
-    return 200, "finished processing session";
+    my $status = $subscription ? $subscription->{status} : undef;
+    $self->tpl_param('checkout_status', $status);
+
+    # Some payment methods confirm after Stripe sends the vendor back; the
+    # subscription is incomplete until they do. The API counts an
+    # incomplete subscription as live, so this comes first: the zone waits
+    # for the payment. Loading the same return URL again asks the gateway
+    # again.
+    if (($status // '') eq 'incomplete') {
+        warn "checkout session $session_id: payment not confirmed yet";
+        $self->tpl_param('checkout_state', 'pending');
+        $self->tpl_param('checkout_retry_url',
+            $self->_checkout_return_url($zone_id, $session_id));
+        return OK, $self->evaluate_template('tpl/vendor/checkout_pending.html');
+    }
+
+    if ($live) {
+        if ($zone_id) {
+            my $binding = _checkout_matches_zone($session_id, $token, $zone_id);
+            return $self->render_submit($zone_id) if $binding eq 'match';
+
+            # The subscription is saved, but this session couldn't be
+            # tied to the zone. Show the zone so the vendor can submit
+            # it themselves.
+            if ($binding eq 'unknown') {
+                $self->tpl_param('checkout_msg',
+                    "Your payment went through. Submit the zone below to finish.");
+                return $self->render_zone($zone_id);
+            }
+        }
+        return $self->redirect($self->manage_url('/manage/vendor', {a => $token}));
+    }
+
+    # No subscription (the vendor left Stripe's page without paying: it
+    # sends them back to the same URL either way), or one that won't
+    # become live (incomplete_expired, canceled). The session is done, so
+    # the vendor starts a new checkout.
+    warn "checkout session $session_id: subscription status "
+      . ($status // 'none (no subscription)');
+    $self->tpl_param('checkout_state', 'ended');
+    $self->tpl_param('checkout_back_url',
+          $zone_id
+        ? $self->manage_url('/manage/vendor/zone', {id => $zone_id})
+        : $self->manage_url('/manage/vendor/plan/existing'));
+    return OK, $self->evaluate_template('tpl/vendor/checkout_pending.html');
+}
+
+# _checkout_return_url is the URL Stripe sends the vendor back to after
+# Checkout, for the zone (or the existing zones), with the session when
+# there is one.
+sub _checkout_return_url {
+    my ($self, $zone_id, $session_id) = @_;
+    return $self->manage_url(
+        '/manage/vendor/plan',
+        {   ($session_id ? (session_id => $session_id) : ()),
+            ($zone_id    ? (id         => $zone_id)    : (existing_zones => 1)),
+        }
+    );
 }
 
 # _stripe_customer_email returns the email address for the account's new
@@ -1128,7 +1178,7 @@ sub render_subscription {
                 return FORBIDDEN;
             }
 
-            my $status = $self->_purchase_status($account, $zone->{device_count});
+            (my $status, $zone_count) = $self->_zone_purchase_status($account, $zone);
             $required_devices = $status && $status->{required_devices};
 
             # An answer without the number is not one to price a tiered
@@ -1224,9 +1274,7 @@ sub render_subscription {
             }
 
             my $return_url =
-              $self->manage_url('/manage/vendor/plan',
-                  $existing_zones ? {existing_zones => 1} : {id => $zone->{id_token}},
-              );
+              $self->_checkout_return_url($existing_zones ? undef : $zone->{id_token});
 
             my %args = (
                 price_id => $price_id,
@@ -1543,7 +1591,7 @@ sub render_invoice_form {
 
     # Without the account's status there is nothing to say about it, and an
     # account with a live subscription can't be invoiced.
-    my $status = $self->_purchase_status($account, $origin ? $origin->{device_count} : 0);
+    my ($status, $price_zones) = $self->_zone_purchase_status($account, $origin);
     if (my $unavailable =
         _live_subscription_error($status, "Invoicing is temporarily unavailable."))
     {
@@ -1564,7 +1612,6 @@ sub render_invoice_form {
     # plan against the account for standard terms. The prices shown are for
     # what standard terms cover: the approved zones and the origin zone.
     # required_devices already counts the origin zone's devices.
-    my $price_zones   = $status->{existing_zones} + ($origin ? 1 : 0);
     my $price_devices = $status->{required_devices};
     my ($products, $groups, $group_list) =
       NP::Stripe::product_groups($price_zones, $price_devices);
@@ -1698,8 +1745,18 @@ sub render_billing {
     my $return_url = $self->manage_url('/manage/vendor',
         {a => $account->{id_token}, billing_return => 1});
 
-    return $self->redirect(
-        NP::Stripe::billing_portal_url($account->{stripe_customer_id}, $return_url));
+    # billing_portal_url logs the gateway's error.
+    my $portal_url =
+      NP::Stripe::billing_portal_url($account->{stripe_customer_id}, $return_url);
+    unless ($portal_url) {
+        warn "no billing portal URL for account $account->{id_token}";
+        $self->tpl_param('checkout_error_title', 'Could not open the billing portal');
+        return $self->_render_checkout_error(
+            "The billing portal is temporarily unavailable.",
+            $self->manage_url('/manage/vendor', {a => $account->{id_token}}), 503);
+    }
+
+    return $self->redirect($portal_url);
 }
 
 sub render_admin {

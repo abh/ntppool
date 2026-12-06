@@ -59,11 +59,20 @@ sub _gw_api {
         warn qq[unknown method "$method" for stripe _gw_api];
     }
 
-    my $request_id = $res->header("X-Request-Id") || "";
-    my $response   = eval { $json->decode($res->decoded_content) };
+    my $request_id   = $res->header("X-Request-Id") || "";
+    my $response     = eval { $json->decode($res->decoded_content) };
+    my $decode_error = $@;
 
     if ($res->code != 200 || ref($response) ne 'HASH') {
-        warn "stripe-gw response code $function call: ", $res->status_line;
+        if ($res->code != 200) {
+            warn "stripe-gw response code $function call: ", $res->status_line;
+        }
+        else {
+            chomp $decode_error;
+            warn "stripe-gw $function call: the 200 response (content type ",
+              ($res->content_type || 'none'), ") is not a JSON object",
+              ($decode_error ? ": $decode_error" : ""), "\n";
+        }
         my %r       = ref($response) eq 'HASH' ? %$response : ();
         my $message = $r{message} || "error";
         $r{error} = "Stripe gateway: $message";

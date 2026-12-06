@@ -127,6 +127,44 @@ test("the account picker covers approved commercial and open-source zones", asyn
   }
 });
 
+test("a zone's plan list counts the account's approved zones", async ({ page, context, browser }) => {
+  test.skip(realStripe, "the stripe-gw stub's products answer for zones=2");
+  // The stub's Personal plan covers one zone (MaxZones 1); Production covers four.
+  const personal = { product: "prod_HKAEosLuFsXC7c", price: "price_1K2YDO2ZWuSKvxWMLdJLsrCv" };
+  await loginAs(context, uniqueTestEmail("vendor-zonecount"));
+  const approved = freshZoneData("za");
+  const approvedToken = await createAndSubmitPendingZone(page, approved);
+  const admin = await loginAsVendorAdmin(browser, uniqueTestEmail("vendor-zonecount-admin"));
+  try {
+    expect(await isVendorAdmin(admin.page), VENDOR_ADMIN_REQUIRED).toBe(true);
+    await approveZone(admin.page, approvedToken, approved.zoneName, { grant: false });
+  } finally {
+    await admin.context.close();
+  }
+
+  // A second zone is priced with the approved one: two zones.
+  await createNewZone(page, freshZoneData("zb"));
+  const card = (name: string) => page.locator(".product-group > .col").filter({ has: page.locator("b", { hasText: name }) });
+  await expect(card("Personal")).toContainText("This plan cannot cover this zone together with your approved zones and their devices.");
+  await expect(card("Personal").locator('form[action*="create_session"]')).toHaveCount(0);
+  await expect(card("Production").locator('form[action*="create_session"]').first()).toBeVisible();
+
+  // Checkout prices the same way, so a hand-made POST for the one-zone plan is refused.
+  const purchase = card("Production").locator('form[action*="create_session"]').first();
+  const action = new URL((await purchase.getAttribute("action"))!, page.url());
+  const post = await page.request.post(action.toString(), {
+    form: {
+      a: await purchase.locator('input[name="a"]').inputValue(),
+      auth_token: await purchase.locator('input[name="auth_token"]').inputValue(),
+      product_id: personal.product,
+      price_id: personal.price,
+    },
+    maxRedirects: 0,
+  });
+  expect(post.status()).toBe(200);
+  expect(await post.text()).toContain("That plan is unavailable.");
+});
+
 /**
  * Submit with the covered vendor's plain button on the zone's show page,
  * which `page` must already show, and check the confirmation. `button` is
@@ -584,6 +622,15 @@ test.describe("checkout return", () => {
     return `/manage/vendor/plan?id=${idToken}&a=${fixture.accountToken}&session_id=cs_e2e_${kind}_${fixture.accountToken}`;
   }
 
+  // The `name` link on the page goes to the same checkout return URL again.
+  async function expectReturnLink(page: Page, name: string, fixture: Fixture, idToken: string, kind: string) {
+    const url = new URL((await page.getByRole("link", { name }).getAttribute("href"))!, page.url());
+    expect(url.pathname).toBe("/manage/vendor/plan");
+    expect(url.searchParams.get("session_id")).toBe(`cs_e2e_${kind}_${fixture.accountToken}`);
+    expect(url.searchParams.get("id")).toBe(idToken);
+    expect(url.searchParams.get("a")).toBe(fixture.accountToken);
+  }
+
   for (const [kind, what] of [
     ["sd500", "the session lookup fails"],
     ["nodebug", "the session lookup has no return URL"],
@@ -616,14 +663,56 @@ test.describe("checkout return", () => {
     await expect(
       page.getByRole("alert").filter({ hasText: "Your payment went through, but we couldn't record the subscription yet." }),
     ).toBeVisible();
-    const retry = new URL(
-      (await page.getByRole("link", { name: "Try again" }).getAttribute("href"))!,
-      page.url(),
-    );
-    expect(retry.pathname).toBe("/manage/vendor/plan");
-    expect(retry.searchParams.get("session_id")).toBe(`cs_e2e_fail_${fixture.accountToken}`);
-    expect(retry.searchParams.get("id")).toBe(idToken);
-    expect(retry.searchParams.get("a")).toBe(fixture.accountToken);
+    await expectReturnLink(page, "Try again", fixture, idToken, "fail");
+    expect((await getVendorZone(fixture.sessionToken, idToken)).status).toBe("New");
+  });
+
+  test("a checkout whose payment isn't confirmed yet says so and offers to check again", async ({
+    page,
+    context,
+    fixtures,
+  }) => {
+    const { fixture, idToken } = await newCoveredZone(page, context, fixtures);
+
+    // The stub answers incomplete as live, as the API counts it; the zone
+    // still waits for the payment.
+    await expectCleanPage(page, returnPath(fixture, idToken, "pending"));
+    await expect(
+      page
+        .getByRole("alert")
+        .filter({ hasText: "Stripe hasn't confirmed the payment for this subscription yet (status: incomplete)." }),
+    ).toBeVisible();
+    await expectReturnLink(page, "Check again", fixture, idToken, "pending");
+    expect((await getVendorZone(fixture.sessionToken, idToken)).status).toBe("New");
+  });
+
+  for (const [kind, what, alert] of [
+    ["expired", "a subscription that won't become live", "This checkout didn't start a subscription (status: incomplete_expired)."],
+    ["nosub", "no subscription (the vendor left without paying)", "This checkout didn't start a subscription."],
+  ] as const) {
+    test(`a checkout with ${what} sends the vendor back to start again`, async ({ page, context, fixtures }) => {
+      const { fixture, idToken } = await newCoveredZone(page, context, fixtures);
+
+      await expectCleanPage(page, returnPath(fixture, idToken, kind));
+      await expect(page.getByRole("alert").filter({ hasText: alert })).toBeVisible();
+      await expect(page.getByRole("link", { name: "Check again" })).toHaveCount(0);
+      const back = new URL((await page.getByRole("link", { name: "Go back" }).getAttribute("href"))!, page.url());
+      expect(back.pathname).toBe("/manage/vendor/zone");
+      expect(back.searchParams.get("id")).toBe(idToken);
+      expect((await getVendorZone(fixture.sessionToken, idToken)).status).toBe("New");
+    });
+  }
+
+  test("a checkout for another account changes nothing and says so", async ({ page, context, fixtures }) => {
+    const { fixture, idToken } = await newCoveredZone(page, context, fixtures);
+
+    const path = returnPath(fixture, idToken, "other");
+    const response = await page.goto(path);
+    expect(response?.status()).toBe(409);
+    await expectNoErrorBleed(page, path);
+    await expect(
+      page.getByRole("alert").filter({ hasText: "This checkout isn't for the account selected here" }),
+    ).toBeVisible();
     expect((await getVendorZone(fixture.sessionToken, idToken)).status).toBe("New");
   });
 });

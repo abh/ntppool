@@ -132,6 +132,8 @@
         <small class="text-muted">
           [% IF existing_zone_plan %]
             This plan cannot cover your approved zones and device count.
+          [% ELSIF coverage.existing_zones %]
+            This plan cannot cover this zone together with your approved zones and their devices.
           [% ELSE %]
             Only for zones with less than [% pr.MaxClients | format_number %] devices.
           [% END %]

@@ -1,4 +1,4 @@
-<h2>Could not start checkout</h2>
+<h2>[% checkout_error_title || "Could not start checkout" | html %]</h2>
 <div class="alert alert-danger" role="alert">[% checkout_error | html %]</div>
 <p><a href="[% checkout_back_url | html %]">Go back</a> to try again.</p>
-<p>If you still can't check out, please email <a href="mailto:[% "vendors" | email %]">[% "vendors" | email %]</a>.</p>
+<p>If it still doesn't work, please email <a href="mailto:[% "vendors" | email %]">[% "vendors" | email %]</a>.</p>

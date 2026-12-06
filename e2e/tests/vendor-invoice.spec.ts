@@ -356,6 +356,12 @@ test("negotiated preview preselects approved zones and the origin zone", async (
     await submitPreview(ap);
     await expect(ap.locator(`${CREATE_FORM} input[name="quantity"]`)).toHaveValue("");
     await expect(ap.locator("body")).toContainText("17,500");
+
+    // An Approved origin zone is priced once: the two approved zones, once
+    // each, and their 15,000 devices.
+    await expectCleanPage(ap, bust(invoiceUrl(account.accountToken, account.approved[0].token)));
+    await expect(ap.locator('input[name="zone"]')).toHaveCount(2);
+    await expect(ap.locator("#price_id + .form-text")).toContainText("2 zones and 15,000 devices");
   });
 });
 

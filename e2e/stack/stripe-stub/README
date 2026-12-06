@@ -1,7 +1,10 @@
 Responses from stripe-gw that the stub serves.
 GET /api/v1/products?quantity=0&zones=1 -> api/v1/products.json
-The stub ignores the query string. The Enterprise price (AnnualCost) varies
+Only zones=2 changes the answer (below). The Enterprise price (AnnualCost) varies
 with quantity in the real gateway; this file is the quantity=0 answer.
+GET /api/v1/products?zones=2 -> api/v1/products-zones2.json
+products.json with the products whose MaxZones is 1, and their plans, set
+to Available false: the one-zone plans can't cover two zones.
 POST /api/v1/invoice/preview -> api/v1/invoice/preview.json
 A fixed InvoicePreviewResponse whatever the request (the proxy reads the file
 when it loads its config; reload it after an edit); customer_email is
@@ -16,4 +19,8 @@ cs_e2e_<case>_<account token> (the form body for complete, the query for
 session_data). cs_e2e_fail_ makes complete answer 500. For cs_e2e_sd500_ and
 cs_e2e_nodebug_, complete answers a live subscription for the account in the
 ID; session_data then answers 500 (sd500) or a body without debug (nodebug).
+cs_e2e_pending_ makes complete answer an incomplete subscription for the
+account (live, as the API counts it), cs_e2e_nosub_ a session without a
+subscription, cs_e2e_expired_ an incomplete_expired subscription, and
+cs_e2e_other_ a live subscription for another account (acc_e2eotheraccount).
 Other session IDs get 502. The stub writes nothing to the API.

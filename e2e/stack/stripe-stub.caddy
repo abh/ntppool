@@ -1,11 +1,17 @@
 # stripe-gw stub (STRIPE_MODE=stub, the default): one JSON file per endpoint
-# under /stripe-stub, query strings ignored. Every other path answers 502
-# naming the path, so a new stripe-gw dependency fails instead of passing
-# silently. Imported by the Caddyfile's stripe-gw site.
+# under /stripe-stub, query strings ignored except where noted. Every other
+# path answers 502 naming the path, so a new stripe-gw dependency fails
+# instead of passing silently. Imported by the Caddyfile's stripe-gw site.
+# zones=2 (an account with one approved zone, pricing another) gets the
+# products with MaxZones 1 and their plans marked unavailable; every other
+# query gets products.json.
 # Require a bearer header in stub runs so missing caller auth fails e2e.
 @stripeBearer header_regexp Authorization "(?i)^Bearer[[:space:]]+[^[:space:]]+$"
 handle @stripeBearer {
 	handle /api/v1/products {
+		# Rewrites in one block are mutually exclusive; the matched one goes first.
+		@zones2 query zones=2
+		rewrite @zones2 /api/v1/products-zones2.json
 		rewrite * /api/v1/products.json
 		file_server {
 			root /stripe-stub
@@ -46,7 +52,14 @@ handle @stripeBearer {
 	#   fail     checkout/complete fails like the gateway (500);
 	#   sd500    complete saves a live subscription for the account, and
 	#            checkout/session_data fails (500);
-	#   nodebug  complete saves it, and session_data answers without debug.
+	#   nodebug  complete saves it, and session_data answers without debug;
+	#   pending  complete answers an incomplete subscription (a payment method
+	#            that confirms later), which the API counts as live;
+	#   nosub    complete answers that the session has no subscription (the
+	#            vendor left Stripe's page without paying);
+	#   expired  complete answers an incomplete_expired subscription (one that
+	#            won't become live);
+	#   other    complete answers a live subscription for another account.
 	# Neither stub writes to the API: the fixture's own subscription seed is what
 	# covers the zone.
 	@checkout_complete_fail {
@@ -63,6 +76,38 @@ handle @stripeBearer {
 	handle @checkout_complete {
 		header Content-Type application/json
 		respond `{"account_token":"{re.checkout.1}","subscription":{"live_subscription":true,"status":"active"}}` 200
+	}
+	@checkout_complete_pending {
+		path /api/v1/checkout/complete
+		vars_regexp pending {http.request.body} ^session_id=cs_e2e_pending_(acc_[a-z0-9]+)$
+	}
+	handle @checkout_complete_pending {
+		header Content-Type application/json
+		respond `{"account_token":"{re.pending.1}","subscription":{"live_subscription":true,"status":"incomplete"}}` 200
+	}
+	@checkout_complete_nosub {
+		path /api/v1/checkout/complete
+		vars_regexp {http.request.body} ^session_id=cs_e2e_nosub_
+	}
+	handle @checkout_complete_nosub {
+		header Content-Type application/json
+		respond `{}` 200
+	}
+	@checkout_complete_expired {
+		path /api/v1/checkout/complete
+		vars_regexp expired {http.request.body} ^session_id=cs_e2e_expired_(acc_[a-z0-9]+)$
+	}
+	handle @checkout_complete_expired {
+		header Content-Type application/json
+		respond `{"account_token":"{re.expired.1}","subscription":{"live_subscription":false,"status":"incomplete_expired"}}` 200
+	}
+	@checkout_complete_other {
+		path /api/v1/checkout/complete
+		vars_regexp {http.request.body} ^session_id=cs_e2e_other_
+	}
+	handle @checkout_complete_other {
+		header Content-Type application/json
+		respond `{"account_token":"acc_e2eotheraccount","subscription":{"live_subscription":true,"status":"active"}}` 200
 	}
 	@checkout_session_data_500 {
 		path /api/v1/checkout/session_data
