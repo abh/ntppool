@@ -11,6 +11,20 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - A monitor with both an IPv4 and an IPv6 address can have one of them
   deleted from its page ("Delete IPv4 or IPv6 only"). The monitor keeps
   running on the other address
+- Fix: a monitor can add its second address (IPv4 or IPv6) by
+  registering again. Accepting the registration failed with "odd number
+  of arguments", and the confirm page showed an empty location list. The
+  page now says the address is added to the existing monitor, which
+  keeps its name and location
+
+### 🌐 User Interface & Experience
+
+- Fix: with JavaScript off, the public profile page shows each server's
+  score graph
+- Fix: the public profile page no longer shows an empty "Server
+  traffic/load stats and graphs" line for servers without stats links
+- Fix: the account data download page no longer shows an empty list and
+  the "Archives will be available" note before any download was requested
 
 ### 🧙🏼‍♀️ Admin features
 
