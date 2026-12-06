@@ -155,6 +155,35 @@ test("an outsider cannot view another account's team members", async ({
   await otherContext.close();
 });
 
+test("a team POST without edit rights is refused", async ({ browser }) => {
+  const ownerContext = await browser.newContext();
+  const staffContext = await browser.newContext();
+  try {
+    const ownerPage = await ownerContext.newPage();
+    await loginAs(ownerContext, uniqueTestEmail("team-noedit-owner"));
+    const ownerToken = await resolveDefaultAccountToken(ownerPage);
+
+    // A monitor_admin may open any account, but not change its team.
+    const staffPage = await staffContext.newPage();
+    await loginAs(staffContext, uniqueTestEmail("team-noedit-staff"), { grantMonitorAdmin: true });
+    const teamUrl = `${TEAM_PATH}?a=${encodeURIComponent(ownerToken)}`;
+    await expectCleanPage(staffPage, teamUrl);
+    const authToken = await staffPage.locator('input[name="auth_token"]').first().inputValue();
+    const invitee = uniqueTestEmail("team-noedit-invitee");
+    const response = await staffPage.request.post(teamUrl, {
+      form: { a: ownerToken, auth_token: authToken, invite_email: invitee },
+      maxRedirects: 0,
+    });
+    expect(response.status()).toBe(403);
+
+    await expectCleanPage(ownerPage, TEAM_PATH);
+    await expect(ownerPage.locator("body")).not.toContainText(invitee);
+  } finally {
+    await ownerContext.close();
+    await staffContext.close();
+  }
+});
+
 /**
  * Build a 2-member account: `owner` invites `invitee` and `invitee` accepts,
  * for real, through the browser-only invite/accept flow. Returns the two

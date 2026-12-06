@@ -1,0 +1,11 @@
+[%# The note for a server that isn't active in the pool; nothing for one
+    that is. Takes status, the API's SERVER_STATUS_* value. %]
+[% IF status == 'SERVER_STATUS_DELETED' %]
+<i>[% |l %]Removed from the pool[% END %]</i><br/>
+[% ELSIF status == 'SERVER_STATUS_LEAVING' %]
+<i>[% |l %]Not in the pool now, the server is being removed[% END %]</i><br/>
+[% ELSIF status == 'SERVER_STATUS_MONITORING_ONLY' %]
+<i>[% |l %]Not active in the pool, monitoring only[% END %]</i><br/>
+[% ELSIF status == 'SERVER_STATUS_LOW_SCORE' %]
+<i>[% |l %]Not in the pool now, the score is too low[% END %]</i><br/>
+[% END %]

@@ -66,9 +66,13 @@
         <ol[% IF monitors_class %] class="[% monitors_class %]"[% END %]>
             [% FOR monitor IN account.monitors %]
             <li>
+                [%# Monitors without an account ("(no account)") get no link:
+                    manage_url would fill in the viewer's own account. %]
+                [% IF account.id_token %]
                 <a href="[% combust.manage_url('/manage/monitors', { a => account.id_token, monitor_id => monitor.id }) %]">
+                [% END %]
                     [% IF monitor.tls_name %][% monitor.tls_name | html %][% ELSE %]Monitor [% monitor.id | html %][% END %]
-                </a>
+                [% IF account.id_token %]</a>[% END %]
                 ([% monitor.ip | html %], [% monitor.location | html %], [% monitor.status | html %])
                 [% IF monitor.created_on %]<span class="text-muted">[% monitor.created_on | html %]</span>[% END %]
             </li>

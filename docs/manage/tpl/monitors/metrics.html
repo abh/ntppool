@@ -82,10 +82,10 @@
   [% END %]
 [% END %]
 
-[%# Tests/min with the Perl-formatted breakdown strings, for 1h and 24h. %]
+[%# Tests/min with the API's breakdown strings, for 1h and 24h. %]
 [% BLOCK metrics_breakdown %]
-  <strong>1 hour:</strong> [% (metrics_1h.total || 0) | format('%.1f') %] tests/min [% breakdown_1h %]<br>
-  <strong>24 hours:</strong> [% (metrics_24h.total || 0) | format('%.1f') %] tests/min [% breakdown_24h %]
+  <strong>1 hour:</strong> [% (metrics_1h.total || 0) | format('%.1f') %] tests/min [% breakdown_1h | html %]<br>
+  <strong>24 hours:</strong> [% (metrics_24h.total || 0) | format('%.1f') %] tests/min [% breakdown_24h | html %]
 [% END %]
 
 [%# Display metrics error message %]

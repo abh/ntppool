@@ -62,35 +62,21 @@ sub _account_invites {
     return $self->{$cache_key} = $result->{data}{invites} || [];
 }
 
-sub _user_invites {
-    my ($self, $user) = @_;
-    my $cache_key = '_user_invites_' . $user->{user_id};
-    return $self->{$cache_key} if exists $self->{$cache_key};
-
-    my $result = get_account_invites($self->api_auth_params, for_user => JSON::XS::true,);
-
-    # undef (not an empty list) so callers can tell a failed lookup from no
-    # invitations. connect_rpc logs the error.
-    return $self->{$cache_key} = undef if $result->{error};
-
-    # ✅ GOOD: Return API hashrefs directly (no ORM objects!)
-    return $self->{$cache_key} = $result->{data}{invites} || [];
-}
-
+# _create_account returns the new account, or undef and the API result
+# that had no account. connect_rpc logs an API error with its trace ID.
 sub _create_account {
     my ($self, $name) = @_;
 
     $name ||= $self->user->{name} || 'My Account';
 
-    my $data = create_account($self->api_auth_params, name => $name,);
+    my $data    = create_account($self->api_auth_params, name => $name,);
+    my $account = !$data->{error} && $data->{data} && $data->{data}{account};
+    return $account if $account;
 
-    if ($data->{error}) {
-        warn "Failed to create account via API: " . $data->{error};
-        warn "Trace ID: " . $data->{trace_id} if $data->{trace_id};
-        return undef;
-    }
-
-    return $data->{data}{account};
+    warn "CreateAccount returned no account [trace: "
+      . ($data->{trace_id} || 'none') . "]"
+      unless $data->{error};
+    return undef, $data;
 }
 
 sub manage_dispatch {
@@ -115,10 +101,29 @@ sub manage_dispatch {
     if (($self->req_param('a') || '') eq 'new') {
         return 403 unless $self->check_auth_token;
 
-        $account = $self->_create_account($self->req_param('name'));
+        ($account, my $failure) = $self->_create_account($self->req_param('name'));
         unless ($account) {
-            $self->tpl_param('error', 'Failed to create account. Please try again.');
-            return $self->redirect("/manage/");
+
+            # An answer without an error and without an account is the
+            # API's fault, not the request's.
+            my $status =
+              $failure->{error} ? $self->capi_error_status($failure) : SERVER_ERROR;
+
+            # A 4xx is about the request (a name the API refuses, say), and
+            # the API's message says what; anything else gets the trace ID.
+            if ($status >= 500) {
+                $self->tpl_param('error',
+                    'Could not create the account. Please try again. If this keeps happening, contact support and include the trace ID below.'
+                );
+                $self->tpl_param('trace_id', $failure->{trace_id});
+            }
+            else {
+                $self->tpl_param('error',
+                    "Could not create the account: $failure->{error}");
+            }
+            $self->tpl_param('account_error_title', 'Account not created');
+            $self->tpl_param('account_error_back',  $self->manage_url('/manage/account'));
+            return $status, $self->evaluate_template('tpl/user/account_error.html');
         }
 
         # Show the new account on its own page load. This request validated
@@ -141,12 +146,15 @@ sub manage_dispatch {
         # The Go API auto-creates an account at login when the user has none
         # and no pending invitations. So a logged-in user with no account
         # should only get here if they have an invitation to act on...
-        my $invites = $self->_user_invites($self->user);
+        my $invites = $self->user_invites;
         unless (defined $invites) {
             $self->tpl_param('error',
                 'We could not check your account invitations. Please reload the page to try again. If this keeps happening, contact support and include the trace ID below.'
             );
-            return SERVER_ERROR, $self->evaluate_template('tpl/user/account_error.html');
+            my $failure = $self->{_user_invites_failure};
+            $self->tpl_param('trace_id', $failure->{trace_id});
+            return $self->capi_error_status($failure),
+              $self->evaluate_template('tpl/user/account_error.html');
         }
         if (@$invites) {
             return $self->redirect("/manage/account/invites/");
@@ -230,7 +238,12 @@ sub manage_dispatch {
         return $self->render_server_settings_update($account);
     }
     elsif ($self->request->uri =~ m!^/manage/account/team$!) {
-        if ($self->request->method eq 'post' and $account->{permissions}{can_edit}) {
+        if ($self->request->method eq 'post') {
+
+            # team.html shows the forms only to editors; a POST from anyone
+            # else (a stale page, a crafted request) is refused, not ignored.
+            return 403 unless $account->{permissions}{can_edit};
+
             return $self->render_users_invite($account, $self->req_param('invite_email'))
               if $self->req_param('invite_email');
 
@@ -526,13 +539,17 @@ sub render_user_invitations {
     my $self = shift;
 
     my $user    = $self->user;
-    my $invites = $self->_user_invites($user);
+    my $invites = $self->user_invites;
 
-    $self->tpl_param('user',          $user);
-    $self->tpl_param('invites',       $invites);
-    $self->tpl_param('invites_error', 1) unless defined $invites;
+    $self->tpl_param('user',    $user);
+    $self->tpl_param('invites', $invites);
 
-    return OK, $self->evaluate_template('tpl/user/invites.html');
+    my $status = OK;
+    unless (defined $invites) {
+        $self->tpl_param('invites_error', 1);
+        $status = $self->capi_error_status($self->{_user_invites_failure});
+    }
+    return $status, $self->evaluate_template('tpl/user/invites.html');
 }
 
 sub render_users {

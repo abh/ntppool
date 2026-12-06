@@ -674,7 +674,6 @@ sub handle_move {
 
         my %selected = ();
         for my $select ($self->request->req_params->get_all('selected_servers')) {
-            warn "selected: $select";
             $selected{$select} = 1;
         }
         $self->tpl_param('selected', \%selected);
@@ -709,9 +708,6 @@ sub handle_move {
               'Please select the account you are transferring the servers to';
             return OK, $self->evaluate_template('tpl/manage/move.html');
         }
-
-        warn "current account: ", $self->current_account->{id_token};
-        warn "new     account: ", $new_account_code;
 
         my %listed = map { $_->id => $_->ip } @$servers;
 

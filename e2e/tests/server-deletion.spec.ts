@@ -172,3 +172,27 @@ test("another account cannot schedule the owner's server", async ({ browser, fix
   }
   await assertDeletionOn(fixture, 0, "");
 });
+
+test("a server scheduled for deletion soon says it is leaving the pool", async ({ page, context, fixtures }) => {
+  const fixture = await fixtures.create({ servers: [{ ipVersion: 4, verified: true }] });
+  const server = fixture.servers[0];
+  await installSession(context, fixture.sessionToken);
+  await page.goto(bust(serverDeleteUrl(server, fixture.accountToken)));
+  const form = page.locator(FORM);
+  // The first date offered; the API stops serving a server in DNS 14 days
+  // before its deletion date (SERVER_STATUS_LEAVING).
+  const picker = form.locator('select[name="deletion_date"]');
+  const date = await picker.locator("option").nth(1).getAttribute("value");
+  expect(date).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+  expect(Date.parse(`${date}T00:00:00Z`) - Date.now()).toBeLessThan(14 * 24 * 3600 * 1000);
+  await picker.selectOption(date!);
+  await Promise.all([
+    page.waitForResponse((r) => new URL(r.url()).pathname === "/manage/server/delete" && r.request().method() === "POST"),
+    form.locator('input[name="submitbtn"]').click(),
+  ]);
+  await assertDeletionOn(fixture, 0, date!);
+
+  const response = await page.goto(bust(`/scores/${server.ip}`));
+  expect(response?.status()).toBe(200);
+  await expect(page.locator("body")).toContainText("Not in the pool now, the server is being removed");
+});

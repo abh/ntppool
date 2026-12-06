@@ -16,10 +16,10 @@
     [% INCLUDE tpl/monitors/form_status.html
        fs_form    = f,
        fs_id      = 'defaults-error',
-       reload_url = '/manage/monitors/admin/defaults',
+       reload_url = combust.manage_url('/manage/monitors/admin/defaults'),
     %]
 
-    <form id="monitor-defaults-form" action="/manage/monitors/admin/defaults" method="post" accept-charset="utf-8">
+    <form id="monitor-defaults-form" action="[% combust.manage_url('/manage/monitors/admin/defaults') | html %]" method="post" accept-charset="utf-8">
       <input type="hidden" name="auth_token" value="[% combust.auth_token | html %]">
 
       <h4>Log level</h4>
@@ -54,7 +54,7 @@
     </form>
     [% END %]
 
-    <p class="mt-3"><a href="/manage/monitors/admin">Back to the monitor list</a></p>
+    <p class="mt-3"><a href="[% combust.manage_url('/manage/monitors/admin') | html %]">Back to the monitor list</a></p>
 
   </div>
 </div>

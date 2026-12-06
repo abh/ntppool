@@ -97,6 +97,12 @@ msgstr "Not active in the pool, monitoring only"
 msgid  "Not in the pool now, the score is too low"
 msgstr "Not in the pool now, the score is too low"
 
+msgid  "Not in the pool now, the server is being removed"
+msgstr "Not in the pool now, the server is being removed"
+
+msgid  "Removed from the pool"
+msgstr "Removed from the pool"
+
 msgid  "Zones:"
 msgstr "Zones:"
 

@@ -30,7 +30,14 @@ test("owner deletes only the IPv6 address of a dual-stack monitor", async ({ pag
   await toggle.click();
   await expect(perAddress).toBeVisible();
 
-  await perAddress.getByRole("button", { name: /^Delete IPv6\b/ }).click();
+  // The confirm-delete request carries the account, so the modal and the
+  // redirect after the delete stay in it.
+  const deleteV6 = perAddress.getByRole("button", { name: /^Delete IPv6\b/ });
+  const confirmUrl = new URL((await deleteV6.getAttribute("hx-get"))!, page.url());
+  expect(confirmUrl.pathname).toBe("/manage/monitors/monitor/confirm-delete");
+  expect(confirmUrl.searchParams.get("a")).toBe(fixture.accountToken);
+  expect(confirmUrl.searchParams.get("id")).toBe(ipv6.idToken);
+  await deleteV6.click();
   const modal = page.locator("#delete-modal");
   await expect(modal).toBeVisible();
   await expect(modal.locator(".modal-title")).toHaveText("Delete IPv6");
@@ -38,7 +45,12 @@ test("owner deletes only the IPv6 address of a dual-stack monitor", async ({ pag
   await modal.getByRole("button", { name: "Delete IPv6", exact: true }).click();
 
   // HX-Redirect back to the monitor, now single-stack.
-  await page.waitForURL((u) => u.pathname === "/manage/monitors/monitor" && u.searchParams.get("name") === monitor.tlsName);
+  await page.waitForURL(
+    (u) =>
+      u.pathname === "/manage/monitors/monitor" &&
+      u.searchParams.get("name") === monitor.tlsName &&
+      u.searchParams.get("a") === fixture.accountToken,
+  );
   await expect(toggle).toHaveCount(0);
   await expect(page.locator(".monitor-delete-address")).toHaveCount(0);
   const body = page.locator("body");

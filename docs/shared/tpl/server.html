@@ -36,11 +36,7 @@ IP <input type="text" name="ip">
 
 
 <p>
-[% IF server_data.status == 'SERVER_STATUS_MONITORING_ONLY' %]
-<i>[% |l %]Not active in the pool, monitoring only[% END %]</i><br/>
-[% ELSIF server_data.status == 'SERVER_STATUS_LOW_SCORE' %]
-<i>[% |l %]Not in the pool now, the score is too low[% END %]</i><br/>
-[% END %]
+[% INCLUDE tpl/server/status_note.html status = server_data.status %]
 
 [% IF server_data.account %]
 [% score_account = server_data.account;

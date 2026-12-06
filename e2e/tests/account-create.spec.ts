@@ -117,6 +117,26 @@ test("the creating user is a member of a newly created account", async ({
   await expect(page.locator("table.table")).toContainText(email);
 });
 
+test("a refused account name shows the API's message instead of redirecting", async ({
+  page,
+  context,
+}) => {
+  await loginAs(context, uniqueTestEmail("acct-create-refused"));
+
+  await expectCleanPage(page, ACCOUNT_PATH);
+  const authToken = await page.locator('input[name="auth_token"]').first().inputValue();
+  // The API refuses a name over 255 characters (invalid_argument).
+  const response = await page.request.post(ACCOUNT_PATH, {
+    form: { a: "new", auth_token: authToken, name: "x".repeat(256) },
+    maxRedirects: 0,
+  });
+  expect(response.status()).toBe(400);
+  const body = await response.text();
+  expect(body).toContain("Account not created");
+  expect(body).toContain("Could not create the account: ");
+  expect(body).toContain("1-255 characters");
+});
+
 // First distinct a=acc_ token referenced on the current page, or null.
 async function firstAccountToken(page: Page): Promise<string | null> {
   const hrefs = await page

@@ -88,9 +88,7 @@ sub manage_dispatch {
         return $self->render_admin_status();
     }
 
-    warn "DEBUG: All URIs being checked - actual URI: '" . $self->request->uri . "'";
     if ($self->request->uri =~ m!^/manage/monitors/monitor/confirm-delete$!) {
-        warn "DEBUG: confirm-delete route matched, URI: " . $self->request->uri;
         return $self->render_confirm_delete();
     }
 
@@ -633,7 +631,8 @@ sub render_monitor_defaults {
         if (($result->{connect_code} || '') eq 'failed_precondition') {
             $self->tpl_param('error',    $result->{error});
             $self->tpl_param('trace_id', $result->{trace_id});
-            return OK, $self->evaluate_template('tpl/monitors/defaults.html');
+            return $LEVEL_ERROR_STATUS{failed_precondition},
+              $self->evaluate_template('tpl/monitors/defaults.html');
         }
         return $self->_handle_capi_error($result);
     }

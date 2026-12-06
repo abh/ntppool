@@ -1,10 +1,11 @@
 [% PROCESS tpl/monitors/metrics.html %]
 [% PROCESS tpl/monitors/badges.html %]
 [% BLOCK status_form %]
-          <form class="monitor-form monitor-admin-row" action="/manage/monitors/monitor/status?a=[% account.id_token %]&name=[% monitor.tls_name | html %]" method="post" accept-charset="utf-8">
+          [%# form_name is the monitor's name; mon is the monitor or one of its addresses. %]
+          <form class="monitor-form monitor-admin-row" action="[% combust.manage_url('/manage/monitors/monitor/status') | html %]" method="post" accept-charset="utf-8">
           <input type="hidden" name="auth_token" value="[% combust.auth_token %]">
           <input type="hidden" name="id" value="[% mon.id_token | html %]">
-          <input type="hidden" name="name" value="[% mon.tls_name | html %]">
+          <input type="hidden" name="name" value="[% form_name | html %]">
 
           <label for="[% status_id | html %]">[% status_label | html %]</label>
           [% IF status_ip %]<span class="monitor-ip">[% status_ip | html %]</span>[% END %]
@@ -17,7 +18,7 @@
           </form>
 [% END %]
 [% BLOCK delete_button %]
-          <button hx-get="/manage/monitors/monitor/confirm-delete?name=[% mon.tls_name | uri %]&id=[% del_id | uri %]"
+          <button hx-get="[% combust.manage_url('/manage/monitors/monitor/confirm-delete', { name => mon.tls_name, id => del_id }) | html %]"
                   hx-target="#modal-container"
                   hx-swap="innerHTML"
                   hx-indicator="#[% del_spinner | html %]"
@@ -50,16 +51,16 @@
           [% IF mon.can_set_status %]
             [% IF mon.combined_status %]
             <div class="monitor-status">
-            [% INCLUDE status_form, mon = mon, status_id = 'monitor-status', status_label = 'Status' %]
+            [% INCLUDE status_form, mon = mon, form_name = mon.tls_name, status_id = 'monitor-status', status_label = 'Status' %]
             </div>
             [% END %]
 
             [% addr_count = mon.display.addresses.size %]
+            [% monitor_name = mon.tls_name %]
             [% FOR a = mon.display.addresses %]
               [% v = a.key %]
               <div class="monitor-status [% mon.combined_status ? 'hidden' : '' %]">
-              [% mon.$v.tls_name = mon.tls_name %]
-              [% INCLUDE status_form, mon => mon.$v, status_id => "monitor-status-$v",
+              [% INCLUDE status_form, mon => mon.$v, form_name => monitor_name, status_id => "monitor-status-$v",
                  status_label => (addr_count > 1 ? "$a.family status" : 'Status'),
                  status_ip => (addr_count > 1 ? a.ip : '') %]
               </div>
@@ -72,7 +73,7 @@
           [% END %]
 
           [% IF level_form %]
-          <form id="monitor-level-form" class="monitor-level-form" action="[% combust.manage_url('/manage/monitors/monitor/config', { name => mon.tls_name }) | html %]" method="post" accept-charset="utf-8">
+          <form id="monitor-level-form" class="monitor-level-form" action="[% combust.manage_url('/manage/monitors/monitor/config') | html %]" method="post" accept-charset="utf-8">
             <input type="hidden" name="auth_token" value="[% combust.auth_token | html %]">
             <input type="hidden" name="name" value="[% mon.tls_name | html %]">
 

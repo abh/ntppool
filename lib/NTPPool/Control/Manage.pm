@@ -123,7 +123,8 @@ sub init {
         }
 
         if (my $user = $self->user) {
-            $span->set_attribute("user.is_staff", $self->user_is_support_staff ? 1 : 0);
+            $span->set_attribute("user.is_support_staff",
+                $self->user_is_support_staff ? 1 : 0);
             $span->set_attribute("user.email",    $user->{email});
             $span->set_attribute("user.username", $user->{username});
             $span->set_attribute("user.id",       $user->{user_id});
@@ -477,7 +478,9 @@ sub manage_dispatch {
 
     # .../servers and .../account have their own handlers
 
-    if ($self->user_is_support_staff) {
+    # Staff search is for any staff role, as the API's SearchService; the
+    # API decides what each role finds. Editing a server is support_staff's.
+    if ($self->user_is_any_staff) {
         if (    $self->request->method eq 'post'
             and $self->request->uri =~ m{^/manage/admin(/|$)})
         {
@@ -490,7 +493,10 @@ sub manage_dispatch {
         elsif ($self->request->uri =~ m{/manage/admin/search/?$}) {
             return $self->staff_search;
         }
-        elsif ($self->request->uri =~ m{/manage/admin/zones/(edit|save)/?$}) {
+    }
+
+    if ($self->user_is_support_staff) {
+        if ($self->request->uri =~ m{/manage/admin/zones/(edit|save)/?$}) {
             return $self->staff_zone_edit;
         }
         elsif ($self->request->uri =~ m{/manage/admin/hostname/(edit|save)/?$}) {
@@ -520,7 +526,7 @@ sub staff_search {
     $self->set_span_name("manage.admin.search");
 
     # Check staff access
-    unless ($self->user && $self->user_is_support_staff) {
+    unless ($self->user && $self->user_is_any_staff) {
         return 403, "Access denied";
     }
 
@@ -957,6 +963,12 @@ sub user_accounts {
     return $self->{_user_accounts} = $result->{data}{accounts} || [];
 }
 
+# user_invites returns the logged-in user's pending account invitations,
+# from one GetAccountInvites call per request. On an API error it returns
+# undef, not an empty list, so a page can tell a failed lookup from no
+# invitations; the failed API result is in $self->{_user_invites_failure}
+# for capi_error_status and its trace ID, and connect_rpc has logged the
+# error. The sidebar hides its link either way.
 sub user_invites {
     my $self = shift;
 
@@ -966,14 +978,11 @@ sub user_invites {
     # Return empty array if no user
     return $self->{_user_invites} = [] unless $self->user;
 
-    # Call GetAccountInvites API for user
     my $result = get_account_invites($self->api_auth_params, for_user => JSON::XS::true,);
 
-    # Handle errors - return empty array for graceful degradation
     if ($result->{error}) {
-        warn "GetAccountInvites error: " . $result->{error};
-        warn "Trace ID: " . $result->{trace_id} if $result->{trace_id};
-        return $self->{_user_invites} = [];
+        $self->{_user_invites_failure} = $result;
+        return $self->{_user_invites} = undef;
     }
 
     # Return invite list from API

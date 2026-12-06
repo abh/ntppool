@@ -140,11 +140,15 @@ test.describe("monitor defaults", () => {
   test("the admin list links to the defaults page and back", async ({ page, context }) => {
     await adminSession(context, "monitor-defaults-nav");
     await expectCleanPage(page, bust(ADMIN_MONITOR_LIST_PATH));
-    await page.getByRole("link", { name: "Monitor defaults" }).click();
-    await expect(page).toHaveURL(new RegExp(`${MONITOR_DEFAULTS_PATH}$`));
+    // Both links keep the account (a=), like every other monitor link.
+    const link = page.getByRole("link", { name: "Monitor defaults" });
+    const account = new URL((await link.getAttribute("href"))!, page.url()).searchParams.get("a");
+    expect(account, "the defaults link carries the account").toMatch(/^acc_/);
+    await link.click();
+    await expect(page).toHaveURL((u) => u.pathname === MONITOR_DEFAULTS_PATH && u.searchParams.get("a") === account);
     await expect(defaultsForm(page).level).toBeVisible();
     await page.getByRole("link", { name: "Back to the monitor list" }).click();
-    await expect(page).toHaveURL(new RegExp(`${ADMIN_MONITOR_LIST_PATH}$`));
+    await expect(page).toHaveURL((u) => u.pathname === ADMIN_MONITOR_LIST_PATH && u.searchParams.get("a") === account);
   });
 
   test("a level edit and a clear change both rows, and the options match the plan", async ({ page, context }) => {

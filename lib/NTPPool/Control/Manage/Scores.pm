@@ -20,8 +20,10 @@ sub render {
 sub score_account_links {
     my ($self, $account) = @_;
 
-    my $profile_url = $self->www_url($account->{public_url})
-      if $account->{public_profile} && $account->{public_url};
+    my $profile_url =
+      ($account->{public_profile} && $account->{public_url})
+      ? $self->www_url($account->{public_url})
+      : undef;
 
     my $token = $account->{id_token};
     my $manage_url;

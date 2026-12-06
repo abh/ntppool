@@ -1,9 +1,13 @@
 <div class="row">
     <div class="col-md-10">
-        <h3>Account unavailable</h3>
+        <h3>[% account_error_title || "Account unavailable" | html %]</h3>
         [% PROCESS tpl/common/error_alert.html %]
         <p>
+            [% IF account_error_back %]
+            <a href="[% account_error_back | html %]" class="btn btn-secondary">Back</a>
+            [% ELSE %]
             <a href="/manage/logout" class="btn btn-secondary">Log in again</a>
+            [% END %]
         </p>
     </div>
 </div>

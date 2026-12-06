@@ -322,6 +322,20 @@ test("a staff search POST without a CSRF token is refused", async ({
   expect(await response.text()).not.toContain(target.email);
 });
 
+// The API's SearchService answers any staff role, and so does the page.
+for (const role of ["grantMonitorAdmin", "grantVendorAdmin"] as const) {
+  test(`staff role ${role} can use staff search`, async ({ page, context, browser }) => {
+    const target = await createSearchTarget(browser, "search-role");
+
+    await loginAs(context, uniqueTestEmail("search-role-staff"), { [role]: true });
+    await expectCleanPage(page, bust(ADMIN_PATH));
+    await expect(page.getByRole("link", { name: "Admin search" })).toBeVisible();
+    const response = await runSearch(page, target.accountName);
+    expect(response.status()).toBe(200);
+    await expectAccountResult(page, target, `${role} should find the account by name`);
+  });
+}
+
 test("a non-staff user cannot reach staff search", async ({
   page,
   context,
@@ -340,7 +354,7 @@ test("a non-staff user cannot reach staff search", async ({
   ).toHaveCount(0);
 
   // (b) A direct GET is refused by the outer dispatcher. manage_dispatch only
-  // routes into staff_search when user_is_support_staff, so a non-staff request falls
+  // routes into staff_search when user_is_any_staff, so a non-staff request falls
   // through to `return 404`. That is the expected web-route denial; the inner
   // handler's 403 is unreachable here.
   const getResponse = await page.goto(
