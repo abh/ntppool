@@ -48,12 +48,13 @@ test("owner deletes only the IPv6 address of a dual-stack monitor", async ({ pag
 
 test("confirm-delete refuses an id that isn't the monitor or one of its addresses", async ({ page, context, fixtures }) => {
   const fixture = await fixtures.create({
-    monitors: [
-      { ipv4: { status: "testing" }, ipv6: { status: "testing" } },
-      { ipv4: { status: "testing" } },
-    ],
+    monitors: [{ ipv4: { status: "testing" }, ipv6: { status: "testing" } }],
   });
-  const [monitor, other] = fixture.monitors;
+  const otherFixture = await fixtures.create({
+    monitors: [{ ipv4: { status: "testing" } }],
+  });
+  const [monitor] = fixture.monitors;
+  const [other] = otherFixture.monitors;
   await installSession(context, fixture.sessionToken);
 
   const confirmUrl = (id: string) =>
