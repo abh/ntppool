@@ -128,6 +128,13 @@ Three rules follow from that. Worked ❌/✅ code for each is in the
 3. **The API writes its own audit logs**, in the same transaction as the change.
    Perl never logs an operation it just asked the API to perform.
 
+One deliberate exception to rule 2: **netspeed display**. The website formats
+netspeed values (`NP::Util::netspeed_human`) and owns the netspeed-limit
+labels (`docs/manage/tpl/manage/netspeed.html`). The API sends the raw numbers
+and the limit enum; its search `netspeed_human` field is deprecated for this
+reason. Don't move this formatting back to the API, and don't take it as a
+precedent for formatting other API data in Perl.
+
 **Why This Matters:**
 - Audit logs are created atomically with data changes
 - Can't forget to log operations (happens automatically)
