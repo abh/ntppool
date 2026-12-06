@@ -11,6 +11,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - A monitor with both an IPv4 and an IPv6 address can have one of them
   deleted from its page ("Delete IPv4 or IPv6 only"). The monitor keeps
   running on the other address
+- The monitor page marks an address "Paused by local clock check" when
+  the monitor reports that its local clock check is holding back
+  polling
 - Fix: a monitor can add its second address (IPv4 or IPv6) by
   registering again. Accepting the registration failed with "odd number
   of arguments", and the confirm page showed an empty location list. The
@@ -19,6 +22,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### 🌐 User Interface & Experience
 
+- Fix: after saving the account settings, the form stays editable, so
+  another change doesn't need a page reload
+- Fix: moving servers to another account no longer drops a selected
+  server that left the account after the form was shown; the form shows
+  an error and the current server list instead. Submitting without any
+  selected servers shows an error, and the done page lists the servers
+  that moved
+- Fix: a visitor who sends too many requests gets a "Too Many Requests"
+  page asking them to wait and try again, and the page isn't cached
+- Fix: on the management site's score pages, the account name links to
+  the account's public profile when it's enabled, and account members
+  get a "Manage account" link
 - Fix: with JavaScript off, the public profile page shows each server's
   score graph
 - Fix: the public profile page no longer shows an empty "Server
@@ -28,6 +43,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### 🧙🏼‍♀️ Admin features
 
+- Staff can move servers to any account by entering its account ID on
+  the move page. Before, the page only offered accounts that share a
+  user with the current one, often none
 - The vendor invoice form shows each plan's price and marks the plans
   the account is over the limits for. The standard and negotiated terms
   each say what they cover, and the zones and quantity for negotiated
@@ -44,6 +62,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   "1.2 Gbit (target 3 Gbit, limited by prefix budget)"
 - The staff search shows a server's netspeed like the server page does,
   "1.5 Gbit" instead of the rounded "2G"
+- Fix: vendor and monitor admins, who can see an account's servers but
+  not change them, get "access denied" on the move page instead of a
+  form that fails when submitted
 
 ## prod-2026.11.5
 
