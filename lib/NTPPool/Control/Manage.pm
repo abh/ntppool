@@ -20,6 +20,7 @@ use NP::CAPI::Search           qw(search);
 use NP::CAPI::Server           qw(get_server);
 use NP::CAPI::ServerManagement qw(update_server);
 use NP::Data::Server;
+use NP::Util ();
 use OpenTelemetry::Trace;
 use OpenTelemetry -all;
 use OpenTelemetry::Constants qw( SPAN_KIND_SERVER SPAN_STATUS_ERROR SPAN_STATUS_OK );
@@ -1058,6 +1059,13 @@ sub account_logs {
     }
 
     return $logs;
+}
+
+# netspeed_human formats a netspeed for display, the same way on every
+# page (tpl/manage/netspeed.html).
+sub netspeed_human {
+    my ($self, $netspeed) = @_;
+    NP::Util::netspeed_human($netspeed);
 }
 
 1;

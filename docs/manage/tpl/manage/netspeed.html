@@ -1,0 +1,15 @@
+[%# The netspeed of `server`, the same way on every page that shows one.
+    Only support staff get netspeed_target (and netspeed_limit) from the
+    server APIs, which send everyone else the target as the netspeed. A
+    server without netspeed_target, like a staff search result, shows the
+    netspeed alone. %]
+[%- combust.netspeed_human(server.netspeed) | html %]
+[%- IF server.netspeed_target.defined AND server.netspeed_target != server.netspeed;
+    limit_names = {
+        NETSPEED_LIMIT_RAMP => 'ramp',
+        NETSPEED_LIMIT_PREFIX_BUDGET => 'prefix budget',
+        NETSPEED_LIMIT_PHASE_IN => 'phase-in',
+    };
+    limit_reason = limit_names.item(server.netspeed_limit || '') %]
+<small>(target [% combust.netspeed_human(server.netspeed_target) | html %][% IF limit_reason %], limited by [% limit_reason %][% END %])</small>
+[%- END -%]

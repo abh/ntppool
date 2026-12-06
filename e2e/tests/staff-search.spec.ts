@@ -204,8 +204,9 @@ test("staff finds a fixture server by exact IP", async ({
   context,
   fixtures,
 }) => {
+  // 1.5 Gbit, which a rounding formatter would show as "2G".
   const fixture = await fixtures.create({
-    servers: [{ ipVersion: 4, verified: true }],
+    servers: [{ ipVersion: 4, verified: true, netspeed: 1_500_000 }],
   });
   const server = fixture.servers[0];
   const pageErrors = await openStaffSearch(page, context, "search-ip");
@@ -229,12 +230,16 @@ test("staff finds a fixture server by exact IP", async ({
   // server's own row, and it is rendered under the fixture's account. Two
   // separately scoped checks would also pass with the row under some OTHER
   // account, which is exactly what this test is meant to rule out.
+  const serverLink = page.locator(
+    `a[href*="/scores/${server.ip}"][href*="a=${fixture.accountToken}"]`,
+  );
   await expect(
-    results.locator(
-      `a[href*="/scores/${server.ip}"][href*="a=${fixture.accountToken}"]`,
-    ),
+    results.locator(serverLink),
     "the server result should link to its score page in the fixture account",
   ).toBeVisible();
+  // The netspeed is formatted like on the server page (tpl/manage/netspeed.html).
+  // The server's <li> is nested in its account's, so it is the last match.
+  await expect(results.locator("li", { has: serverLink }).last()).toContainText("1.5 Gbit");
   await expect(results.locator(".alert-danger")).toHaveCount(0);
   expect(pageErrors).toEqual([]);
 });

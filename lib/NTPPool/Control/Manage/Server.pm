@@ -28,7 +28,6 @@ use NP::CAPI::ServerManagement qw(
 );
 use NP::CAPI::Zone   qw(list_zones);
 use NP::Data::Server ();
-use NP::Util         ();
 use OpenTelemetry -all;
 use OpenTelemetry::Constants qw( SPAN_KIND_SERVER SPAN_STATUS_ERROR SPAN_STATUS_OK );
 use experimental             qw( defer );
@@ -761,11 +760,6 @@ sub handle_move {
 
     return OK, $self->evaluate_template('tpl/manage/move.html');
 
-}
-
-sub netspeed_human {
-    my ($self, $netspeed) = @_;
-    NP::Util::netspeed_human($netspeed);
 }
 
 1;

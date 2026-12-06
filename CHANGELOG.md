@@ -42,6 +42,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - When the netspeed a server is published with is below the one set
   for it, the server page shows staff both and what holds it back, like
   "1.2 Gbit (target 3 Gbit, limited by prefix budget)"
+- The staff search shows a server's netspeed like the server page does,
+  "1.5 Gbit" instead of the rounded "2G"
 
 ## prod-2026.11.5
 
