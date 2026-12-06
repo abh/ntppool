@@ -103,7 +103,7 @@
 	</p>
 	[% END %]
 
-	[% IF zone.children %]
+	[% IF zone.children.size %]
 	<p>
 	[% FOR child = zone.children %]
 	<a href="[% child.url %]">[% child.description %]</a> &#8212; [% child.fqdn %][% IF child.server_count %] ([% child.server_count %])[% END %]<br />

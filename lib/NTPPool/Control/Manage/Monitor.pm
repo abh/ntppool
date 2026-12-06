@@ -592,7 +592,7 @@ sub _defaults_form_from_post {
             text     => _normalize_newlines($text),
             orig     => _pretty_checks($expected),
             expected => $expected,
-            samples  => $self->req_param("samples_$short"),
+            samples  => $self->req_param("samples_$short") // 0,
         };
     }
     return \%form;

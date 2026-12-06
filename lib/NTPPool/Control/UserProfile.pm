@@ -3,6 +3,7 @@ use strict;
 use parent            qw(NTPPool::Control);
 use Combust::Constant qw(OK);
 use NP::CAPI::Server  qw(get_account_servers get_public_account_by_username);
+use NP::Data::Server;
 
 sub uri_username {
     my $self = shift;
@@ -119,7 +120,8 @@ sub render_account {
     $self->cache_control('max-age=300');
 
     $self->tpl_param('account_data', $account_data);
-    $self->tpl_param('servers',      $servers);
+    # NP::Data::Server provides graph_uri for the <noscript> score graph.
+    $self->tpl_param('servers', [map { NP::Data::Server->new(%$_) } @$servers]);
     return OK, $self->evaluate_template('tpl/user/profile_public.html');
 }
 

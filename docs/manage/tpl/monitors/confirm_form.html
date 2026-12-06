@@ -91,29 +91,14 @@
             </div>
             [% END %]
 
-            [% IF data.locations %]
+            [% IF data.locations.size %]
             <div class="form-floating">
                 <select name="location_code" class="form-select form-control" aria-label="Location code prefix">
-                    [% first = 1;
-                    IF location_code;
-                    first = 0;
-                    END;
-                    %]
                     [% FOR locode = data.locations %]
-                    <option [% IF (first OR (location_code==locode.code)); "selected" ; END %]
-                        value="[% locode.code | html %]">[% locode.code | html %] ([% locode.name | html %])</option>
-                    [% first = 0 %]
+                    <option value="[% locode.code | html %]">[% locode.code | html %] ([% locode.name | html %])</option>
                     [% END %]
                 </select>
                 <label id="location_code-help" class="form-label" for="location_code">Location code prefix</label>
-
-                [% IF errors.location_code %]
-                <div class="error">
-                    <span class="badge badge-info">Error</span>
-                    [% errors.location_code | html %]
-                </div>
-                [% END %]
-
             </div>
             [% END %]
 
@@ -126,6 +111,11 @@
                 [% ELSIF data.precheck.code == "ResetKey" %]
                 Continuing will reset the API key and
                 configuration for the monitor.
+
+                [% ELSIF data.precheck.code == "Add" %]
+                Continuing will add the new address to the
+                existing monitor. It keeps the monitor's
+                name and location.
                 [% END %]
 
                 <em class="mt-2 d-block">
@@ -134,11 +124,10 @@
                 </em>
                 <small>([% data.precheck.code %])</small>
             </p>
-            </p>
             [% END %]
 
             <p><input type="submit" [% (code !=200 OR error) ? "disabled" : "" %] class="btn btn-primary"
-                    value="[% data.precheck.code == " None" ? 'Confirm' : 'Continue' %]"></p>
+                    value="[% data.precheck.code == "None" ? 'Confirm' : 'Continue' %]"></p>
         </form>
 
 
