@@ -1,7 +1,7 @@
 import "dotenv/config";
 import { randomUUID } from "node:crypto";
 import { chromium } from "@playwright/test";
-import { connectRpc, loginAs, MANAGE_URL, uniqueTestEmail } from "./lib/auth";
+import { getSystemSettings, loginAs, MANAGE_URL, uniqueTestEmail } from "./lib/auth";
 import {
   requireDevelEnvironmentHeader,
   requireDevelSettings,
@@ -49,12 +49,7 @@ export default async function globalSetup() {
   // Refuse to create sessions or fixtures until the API and both web surfaces
   // independently identify themselves as the devel deployment.
   try {
-    const settings = await connectRpc<unknown>(
-      "GetSettings",
-      "ntppool.system.v1.SystemService/GetSettings",
-      {},
-      {},
-    );
+    const settings = await getSystemSettings();
     requireDevelSettings(settings);
 
     const targets = [

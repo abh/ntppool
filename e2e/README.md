@@ -37,6 +37,14 @@ have the `api e2e` commands, and `api-e2e` is never deployed. The pinned image
 must also know the `website` service type: every stack creates an `e2e-website`
 service (`seed website-key`) and starts the Perl app with its key as
 `capi_service_key`, which it sends with `SystemService/GetSettings`.
+Playwright uses the same key through `NTP_SETTINGS_TOKEN_FILE`. Set that
+variable to a settings-read credential file when running outside the stack
+against an API that requires authentication for `GetSettings`.
+
+The API image also needs `stripe_gw_token_file` support. Each stack generates
+one random client key and mounts it for the API, Perl app and Playwright.
+The stub requires a bearer header. Real Stripe runs need a stripe-gw image
+that accepts `CLIENT_KEYS_FILE` and run it in enforce mode.
 
 The stack also runs the connector OAuth browser tests, against a test-only
 Auth0 server (`stack/auth0-stub`) that answers under the proxy's name,

@@ -7,6 +7,7 @@ use Data::Dump ();
 use URI::QueryParam;
 
 my $json = JSON::XS->new->utf8;
+my $stripe_ua;
 
 sub _gw_api {
     my ($method, $function, $data) = @_;
@@ -16,7 +17,29 @@ sub _gw_api {
 
     my $url = "${stripe_gw}/api/v1/$function";
 
-    #warn "calling stripe gw API: $url";
+    my $token_file = $ENV{stripe_gw_token_file};
+    my @headers;
+    my $client = $ua;
+    if (defined $token_file && length $token_file) {
+
+        # Reopen the file on every call so projected token rotations take effect.
+        open(my $fh, '<', $token_file)
+          or die "cannot read stripe_gw_token_file $token_file: $!\n";
+        my $token = do { local $/; <$fh> };
+        close($fh) or die "cannot close stripe_gw_token_file $token_file: $!\n";
+        $token //= '';
+        $token =~ s/^\s+|\s+$//g;
+        die "stripe_gw_token_file $token_file is empty\n" unless length $token;
+        die "stripe_gw_token_file $token_file contains whitespace\n" if $token =~ /\s/;
+
+        # Keep the bearer credential on the configured gateway origin.
+        unless ($stripe_ua) {
+            $stripe_ua = $ua->clone;
+            $stripe_ua->max_redirect(0);
+        }
+        $client  = $stripe_ua;
+        @headers = (Authorization => "Bearer $token");
+    }
 
     my $res;
 
@@ -27,10 +50,10 @@ sub _gw_api {
             $uri->query_form_hash({%$o, %$data});
             $url = $uri->as_string();
         }
-        $res = $ua->$method($url);
+        $res = $client->get($url, @headers);
     }
     elsif ($method eq 'post') {
-        $res = $ua->post($url, $data);
+        $res = $client->post($url, $data, @headers);
     }
     else {
         warn qq[unknown method "$method" for stripe _gw_api];
@@ -44,7 +67,7 @@ sub _gw_api {
         my %r       = ref($response) eq 'HASH' ? %$response : ();
         my $message = $r{message} || "error";
         $r{error} = "Stripe gateway: $message";
-        if ($request_id) {
+        if ($request_id && index($message, $request_id) < 0) {
             $r{error} .= " ($request_id)";
         }
         return \%r;

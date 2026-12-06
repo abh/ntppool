@@ -3,6 +3,7 @@
 #
 # Compose runs `prepare` (setup and publish) in the pinned API image and
 # `sql` in the Postgres image. CI runs the same steps separately.
+# `prepare` also writes the key for requests to the stripe-gw API.
 #
 # `service-key` creates the stripe-gw service for real-Stripe stacks and
 # writes its API key to $APIBIN/stripe-gw-api-key.
@@ -43,6 +44,23 @@ publish() {
     cp /app/api "$APIBIN/api"
 }
 
+stripe_client_key() {
+    key=$(od -An -N32 -tx1 /dev/urandom | tr -d '[:space:]')
+    if [ "${#key}" -ne 64 ]; then
+        echo "could not generate a stripe-gw client key" >&2
+        exit 1
+    fi
+
+    # The stack's readers run as different users. Publish the complete file
+    # at once, as a projected service account token would be.
+    tmp=$(mktemp "$APIBIN/.stripe-gw-client-key.XXXXXXXX")
+    trap 'rm -f "$tmp"' EXIT
+    printf '%s\n' "$key" >"$tmp"
+    chmod 644 "$tmp"
+    mv "$tmp" "$APIBIN/stripe-gw-client-key"
+    trap - EXIT
+}
+
 # create_service NAME TYPE FILE: creates a service and writes its API key to
 # FILE. The key is printed once, indented, on the line after the marker; it
 # is never echoed here. 0644: the volume is private to the stack, and the
@@ -71,6 +89,7 @@ case ${1:-} in
 prepare)
     setup
     publish
+    stripe_client_key
     ;;
 setup) setup ;;
 sql) sql ;;

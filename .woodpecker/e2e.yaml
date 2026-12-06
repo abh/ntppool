@@ -30,7 +30,7 @@ variables:
   # sha-xxxxxxx (main) or x.y.z (a release). The api and api-dev images
   # have no `api e2e` commands. e2e/stack/api-image holds just the image
   # name on one line (no comments).
-  - &api_image ${API_IMAGE:-harbor.ntppool.org/ntporg/api-e2e:0.17.0}
+  - &api_image ${API_IMAGE:-harbor.ntppool.org/ntporg/api-e2e:sha-37e2c23c}
 
   # The stripe-gw image for real-Stripe runs, pinned the same way: also in
   # e2e/stack/stripe-gw-image, and check-api-pin compares the two.
@@ -201,8 +201,7 @@ steps:
       <<: [*db_env, *site_env]
     commands:
       - export STACK_DIR="$PWD/e2e/stack" APIBIN="$PWD/apibin"
-      - /bin/sh e2e/stack/seed setup
-      - /bin/sh e2e/stack/seed publish
+      - /bin/sh e2e/stack/seed prepare
 
   - name: seed-sql
     image: postgres:18
@@ -250,6 +249,7 @@ steps:
       - -c
       - |
         export CONNECTOR_CLIENTS_FILE="$PWD/e2e/stack/connector-clients.json"
+        export stripe_gw_token_file="$PWD/apibin/stripe-gw-client-key"
         # The API calls the Auth0 stub through the proxy, so it trusts
         # Caddy's root, which the proxy step publishes in caddytrust/. Go
         # reads SSL_CERT_DIR once, so wait for it first.
@@ -329,6 +329,7 @@ steps:
       - |
         ws="$PWD"
         export APIBIN="$ws/apibin"
+        export stripe_gw_token_file="$APIBIN/stripe-gw-client-key"
         cd /ntppool
         trap 'exit 0' TERM INT
         # connector-web.log is for the connector OAuth spec.
@@ -431,6 +432,8 @@ steps:
         from_secret: stripe_secret_key
     commands:
       - export NTP_API_CLI="$PWD/apibin/api"
+      - export NTP_SETTINGS_TOKEN_FILE="$PWD/apibin/website-api-key"
+      - export stripe_gw_token_file="$PWD/apibin/stripe-gw-client-key"
       - export NODE_EXTRA_CA_CERTS="$PWD/caddydata/caddy/pki/authorities/local/root.crt"
       - ip=$(getent hosts proxy | awk '{print $1}')
       - echo "$ip web.ntppool.test manage.ntppool.test connector.ntppool.test stripe-gw" >> /etc/hosts

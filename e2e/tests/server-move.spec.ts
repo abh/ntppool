@@ -125,9 +125,11 @@ test("staff typing the source account ID move nothing", async ({ page, context, 
   await form.locator('input[name="new_account_id"]').fill(source.accountToken);
   await submitMove(page, form);
 
-  await expect(page.getByRole("heading", { name: "No servers were moved" })).toBeVisible();
-  await expect(page.locator("#move-failures li")).toHaveText([`${server.ip}: server is already in the target account`]);
-  await expect(page.locator("#moved-servers")).toHaveCount(0);
+  // MoveServer refuses the whole move (failed_precondition), so the form
+  // shows it at the account field and keeps the input.
+  await expect(page.locator("#move-account-error")).toContainText("the servers are already in this account");
+  await expect(form.locator('input[name="new_account_id"]')).toHaveValue(source.accountToken);
+  await expect(form.locator(`#selected_server_${server.serverId}`)).toBeChecked();
   expect(await serverAccountToken(staffSession, source, server.ip)).toBe(source.accountToken);
 });
 

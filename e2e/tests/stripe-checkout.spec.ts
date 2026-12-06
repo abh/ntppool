@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises";
 import type { Frame, Locator, Page } from "@playwright/test";
 import { loginAs, uniqueTestEmail } from "../lib/auth";
 import { expect, test } from "../lib/fixtures";
@@ -147,11 +148,19 @@ async function payWithTestCard(page: Page, returned = (url: URL) => url.pathname
 
 // The account API exposes the saved subscription and its limits. The sandbox
 // gateway exposes the exact Stripe item that produced that subscription.
-async function checkoutItem(page: Page, sessionId: string, subscriptionId: string) {
+async function checkoutItem(sessionId: string, subscriptionId: string) {
   const url = new URL("/api/v1/checkout/session_data", process.env.stripe_gw_service);
   url.searchParams.set("session_id", sessionId);
-  const response = await page.request.get(url.href);
-  expect(response.status(), "Stripe session details").toBe(200);
+  const tokenFile = process.env.stripe_gw_token_file;
+  if (!tokenFile) throw new Error("stripe_gw_token_file is required to fetch Stripe session details");
+  const token = (await readFile(tokenFile, "utf8")).trim();
+  if (!token) throw new Error("stripe_gw_token_file is empty");
+  const response = await fetch(url, {
+    headers: { Authorization: `Bearer ${token}` },
+    redirect: "error",
+    signal: AbortSignal.timeout(30_000),
+  });
+  expect(response.status, "Stripe session details").toBe(200);
   const data = record(await response.json(), "Stripe session details");
   const session = record(data.debug, "Stripe session");
   const subscription = record(session.subscription, "Stripe subscription");
@@ -217,7 +226,7 @@ test.describe("Stripe checkout", () => {
     expect(sub.live).toBe(true);
     expect(sub.name).toContain("Prototyping & Development");
     expect(sub.maxDevices, "the plan covers the zone's 5,000 devices").toBeGreaterThanOrEqual(5000);
-    expect((await checkoutItem(page, checkoutSession, sub.stripeSubscriptionId)).quantity).toBe(1);
+    expect((await checkoutItem(checkoutSession, sub.stripeSubscriptionId)).quantity).toBe(1);
 
     // The page and the API report the same limits — billing.html reads what the
     // API stored, so this is the one assertion that can catch them disagreeing.
@@ -344,7 +353,7 @@ test.describe("Stripe checkout", () => {
     const [subscription] = subscriptions;
     try {
       expect(subscription.live).toBe(true);
-      expect((await checkoutItem(page, checkoutSession, subscription.stripeSubscriptionId)).quantity).toBe(3000);
+      expect((await checkoutItem(checkoutSession, subscription.stripeSubscriptionId)).quantity).toBe(3000);
       for (const [token, status] of [[firstToken, "Approved"], [secondToken, "Approved"], [pendingToken, "Pending"]]) {
         expect((await getVendorZone(sessionToken, token)).status).toBe(status);
       }

@@ -14,5 +14,8 @@ while [ ! -e ./combust/bin/httpd ]; do
     sleep 2
 done
 
+if [ -z "${stripe_gw_token_file:-}" ]; then
+    echo "stripe_gw_token_file is unset; stripe-gw requests will be sent without a token" >&2
+fi
 
 exec ./combust/bin/httpd

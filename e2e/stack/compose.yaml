@@ -15,6 +15,7 @@ x-site-env: &site-env
   web_tls: "yes"
   manage_tls: "yes"
   stripe_gw_service: http://stripe-gw
+  stripe_gw_token_file: /apibin/stripe-gw-client-key
   OTEL_EXPORTER_OTLP_ENDPOINT: http://otelcol:4318
 
 # The Auth0 stub answers as the proxy (see the Caddyfile).
@@ -102,6 +103,7 @@ services:
     volumes:
       - ./connector-clients.json:/fixtures/connector-clients.json:ro
       - caddytrust:/caddy-trust:ro
+      - apibin:/apibin:ro
       - ../test-logs:/test-logs
       - ./run-logged:/e2e/run-logged:ro
     # Copy stdout into the Playwright workspace and retain normal compose logs.
@@ -289,11 +291,13 @@ services:
       NTP_MANAGE_URL: https://manage.ntppool.test
       NTP_INTERNAL_API_URL: http://api:4211/int/rpc
       NTP_API_CLI: /apibin/api
+      NTP_SETTINGS_TOKEN_FILE: /apibin/website-api-key
       NODE_EXTRA_CA_CERTS: /caddy-trust/root.crt
       # The one server seed.sql creates.
       NTP_SCORES_TEST_IP: 216.239.35.4
       # For `api e2e subscription cancel` and `api e2e run finish`.
       stripe_gw_service: http://stripe-gw
+      stripe_gw_token_file: /apibin/stripe-gw-client-key
       <<: *db-env
       E2E_STRIPE: ${E2E_STRIPE:-}
       # Only for a real-Stripe stack (e2e/stack/test unsets them otherwise):

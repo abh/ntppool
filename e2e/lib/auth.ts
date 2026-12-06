@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises";
 import { BrowserContext } from "@playwright/test";
 import { runApiCli } from "./apicli";
 import { runId } from "./run";
@@ -121,6 +122,18 @@ export async function connectRpc<T>(
   } catch {
     throw new Error(`${label} returned malformed JSON`);
   }
+}
+
+// The stack uses the same seeded settings-read credential as the Perl app.
+export async function getSystemSettings(): Promise<unknown> {
+  const tokenFile = process.env.NTP_SETTINGS_TOKEN_FILE;
+  const headers: Record<string, string> = {};
+  if (tokenFile) {
+    const token = (await readFile(tokenFile, "utf8")).trim();
+    if (!token) throw new Error("NTP_SETTINGS_TOKEN_FILE is empty");
+    headers.Authorization = `Bearer ${token}`;
+  }
+  return connectRpc("GetSettings", "ntppool.system.v1.SystemService/GetSettings", headers, {});
 }
 
 /**

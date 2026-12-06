@@ -1,5 +1,5 @@
 import { expect, type Locator, type Page, type Response } from "@playwright/test";
-import { connectRpc } from "./auth";
+import { connectRpc, getSystemSettings } from "./auth";
 import type { Fixture, FixtureServer } from "./fixtures";
 import { swapFragment } from "./helpers";
 import { boolField, idField, intField, record, stringField } from "./json";
@@ -141,12 +141,7 @@ export async function getAccountAuditLogs(staffSession: string, accountToken: st
  * address family, from the API's `validation` system setting.
  */
 export async function getValidationServer(ipVersion: 4 | 6): Promise<string> {
-  const raw = record(await connectRpc<unknown>(
-    "GetSettings",
-    "ntppool.system.v1.SystemService/GetSettings",
-    {},
-    {},
-  ), "GetSettings response");
+  const raw = record(await getSystemSettings(), "GetSettings response");
   if (!Array.isArray(raw.settings)) throw new Error("GetSettings settings is missing or malformed");
   const setting = raw.settings
     .map((value, index) => record(value, `GetSettings setting ${index}`))

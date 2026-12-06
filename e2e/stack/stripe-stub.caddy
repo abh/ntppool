@@ -2,80 +2,88 @@
 # under /stripe-stub, query strings ignored. Every other path answers 502
 # naming the path, so a new stripe-gw dependency fails instead of passing
 # silently. Imported by the Caddyfile's stripe-gw site.
-handle /api/v1/products {
-	rewrite * /api/v1/products.json
-	file_server {
-		root /stripe-stub
+# Require a bearer header in stub runs so missing caller auth fails e2e.
+@stripeBearer header_regexp Authorization "(?i)^Bearer[[:space:]]+[^[:space:]]+$"
+handle @stripeBearer {
+	handle /api/v1/products {
+		rewrite * /api/v1/products.json
+		file_server {
+			root /stripe-stub
+		}
+	}
+	# The e2e fixture subscriptions (e2e_ ids, vendor-coverage.spec.ts) don't
+	# exist in Stripe. The real handler (stripe-gw subscription_upgrade.go)
+	# fails getSubscription with echo's 500 {"message":"error id <request id>"};
+	# Perl turns that into the email text.
+	handle /api/v1/subscription/upgrade_session {
+		header Content-Type application/json
+		respond `{"message":"error id e2e-stub"}` 500
+	}
+	# The invoice preview is one fixed answer whatever the terms. The API turns it
+	# into the preview page's numbers, so the amounts, discount text and
+	# customer_email (which makes a billing email other than ap@example.com
+	# a change to confirm) are the stub's. Invoice creation has no stub: a
+	# subscription ID can't be unique per run, so it answers 502 below.
+	# file_server answers a POST with 405, so the file is read into a respond.
+	handle /api/v1/invoice/preview {
+		header Content-Type application/json
+		respond `{file./stripe-stub/api/v1/invoice/preview.json}` 200
+	}
+	# The e2e fixture customers (cus_e2e_, seeded with a subscription) don't exist
+	# in Stripe either. A customer lookup answers with the customer's own ID, as
+	# the real gateway does (the API refuses another ID), and an email the fixture
+	# didn't save. cus_e2e_down_ customers get the gateway's failure instead.
+	handle /api/v1/customer/cus_e2e_down_* {
+		respond `{"message":"error id e2e-stub"}` 500
+	}
+	handle /api/v1/customer/cus_e2e_* {
+		header Content-Type application/json
+		respond `{"id":"{http.request.uri.path.file}","email":"refreshed@example.com"}` 200
+	}
+	# Checkout returns (Vendor.pm _update_subscription). The session ID
+	# cs_e2e_<case>_<account token> picks the answer. checkout/complete is a form
+	# POST, so its matchers read the body. <case> is:
+	#   fail     checkout/complete fails like the gateway (500);
+	#   sd500    complete saves a live subscription for the account, and
+	#            checkout/session_data fails (500);
+	#   nodebug  complete saves it, and session_data answers without debug.
+	# Neither stub writes to the API: the fixture's own subscription seed is what
+	# covers the zone.
+	@checkout_complete_fail {
+		path /api/v1/checkout/complete
+		vars_regexp {http.request.body} ^session_id=cs_e2e_fail_
+	}
+	handle @checkout_complete_fail {
+		respond `{"message":"error id e2e-stub"}` 500
+	}
+	@checkout_complete {
+		path /api/v1/checkout/complete
+		vars_regexp checkout {http.request.body} ^session_id=cs_e2e_(?:sd500|nodebug)_(acc_[a-z0-9]+)$
+	}
+	handle @checkout_complete {
+		header Content-Type application/json
+		respond `{"account_token":"{re.checkout.1}","subscription":{"live_subscription":true,"status":"active"}}` 200
+	}
+	@checkout_session_data_500 {
+		path /api/v1/checkout/session_data
+		vars_regexp {query.session_id} ^cs_e2e_sd500_
+	}
+	handle @checkout_session_data_500 {
+		respond `{"message":"error id e2e-stub"}` 500
+	}
+	@checkout_session_data_nodebug {
+		path /api/v1/checkout/session_data
+		vars_regexp {query.session_id} ^cs_e2e_nodebug_
+	}
+	handle @checkout_session_data_nodebug {
+		header Content-Type application/json
+		respond `{"id":"{query.session_id}"}` 200
+	}
+	handle {
+		respond "stripe-gw stub: no stub for {path}" 502
 	}
 }
-# The e2e fixture subscriptions (e2e_ ids, vendor-coverage.spec.ts) don't
-# exist in Stripe. The real handler (stripe-gw subscription_upgrade.go)
-# fails getSubscription with echo's 500 {"message":"error id <request id>"};
-# Perl turns that into the email text.
-handle /api/v1/subscription/upgrade_session {
-	header Content-Type application/json
-	respond `{"message":"error id e2e-stub"}` 500
-}
-# The invoice preview is one fixed answer whatever the terms. The API turns it
-# into the preview page's numbers, so the amounts, discount text and
-# customer_email (which makes a billing email other than ap@example.com
-# a change to confirm) are the stub's. Invoice creation has no stub: a
-# subscription ID can't be unique per run, so it answers 502 below.
-# file_server answers a POST with 405, so the file is read into a respond.
-handle /api/v1/invoice/preview {
-	header Content-Type application/json
-	respond `{file./stripe-stub/api/v1/invoice/preview.json}` 200
-}
-# The e2e fixture customers (cus_e2e_, seeded with a subscription) don't exist
-# in Stripe either. A customer lookup answers with the customer's own ID, as
-# the real gateway does (the API refuses another ID), and an email the fixture
-# didn't save. cus_e2e_down_ customers get the gateway's failure instead.
-handle /api/v1/customer/cus_e2e_down_* {
-	respond `{"message":"error id e2e-stub"}` 500
-}
-handle /api/v1/customer/cus_e2e_* {
-	header Content-Type application/json
-	respond `{"id":"{http.request.uri.path.file}","email":"refreshed@example.com"}` 200
-}
-# Checkout returns (Vendor.pm _update_subscription). The session ID
-# cs_e2e_<case>_<account token> picks the answer. checkout/complete is a form
-# POST, so its matchers read the body. <case> is:
-#   fail     checkout/complete fails like the gateway (500);
-#   sd500    complete saves a live subscription for the account, and
-#            checkout/session_data fails (500);
-#   nodebug  complete saves it, and session_data answers without debug.
-# Neither stub writes to the API: the fixture's own subscription seed is what
-# covers the zone.
-@checkout_complete_fail {
-	path /api/v1/checkout/complete
-	vars_regexp {http.request.body} ^session_id=cs_e2e_fail_
-}
-handle @checkout_complete_fail {
-	respond `{"message":"error id e2e-stub"}` 500
-}
-@checkout_complete {
-	path /api/v1/checkout/complete
-	vars_regexp checkout {http.request.body} ^session_id=cs_e2e_(?:sd500|nodebug)_(acc_[a-z0-9]+)$
-}
-handle @checkout_complete {
-	header Content-Type application/json
-	respond `{"account_token":"{re.checkout.1}","subscription":{"live_subscription":true,"status":"active"}}` 200
-}
-@checkout_session_data_500 {
-	path /api/v1/checkout/session_data
-	vars_regexp {query.session_id} ^cs_e2e_sd500_
-}
-handle @checkout_session_data_500 {
-	respond `{"message":"error id e2e-stub"}` 500
-}
-@checkout_session_data_nodebug {
-	path /api/v1/checkout/session_data
-	vars_regexp {query.session_id} ^cs_e2e_nodebug_
-}
-handle @checkout_session_data_nodebug {
-	header Content-Type application/json
-	respond `{"id":"{query.session_id}"}` 200
-}
 handle {
-	respond "stripe-gw stub: no stub for {path}" 502
+	header WWW-Authenticate Bearer
+	respond "stripe-gw stub: bearer token required" 401
 }
