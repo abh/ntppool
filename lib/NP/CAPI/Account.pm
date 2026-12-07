@@ -570,9 +570,8 @@ Hashref with structure:
                 vendor_admin => ...,  # bool - vendor_admin allows vendor zone management
             },  # hashref (UserPrivileges) - privileges contains the user's global privilege flags
             #   Only present when valid is true
-            deletion_on => ...,  # string - deletion_on is the timestamp when the user is scheduled for deletion.
-            #   RFC3339 format string (e.g., "2025-02-15T10:30:00Z").
-            #   Only present if the user has scheduled deletion.
+            deletion_on => ...,  # string - deletion_on is never set: a session of a user scheduled for deletion
+            #   is not valid.
             csrf_token => ...,  # string - csrf_token is the CSRF protection token for this session.
             #   Generated on session creation or after 24h idle.
             #   Only present when valid is true.
@@ -636,9 +635,8 @@ Only present when valid is true
 
 =item * B<deletion_on> (string)
 
-deletion_on is the timestamp when the user is scheduled for deletion.
-RFC3339 format string (e.g., "2025-02-15T10:30:00Z").
-Only present if the user has scheduled deletion.
+deletion_on is never set: a session of a user scheduled for deletion
+is not valid.
 
 
 =item * B<csrf_token> (string)
