@@ -665,6 +665,41 @@ test.describe.serial("vendor admin & editability", () => {
     }
   });
 
+  // render_admin changes a zone only for a POST, which manage_dispatch checks
+  // for the auth_token. A link that carries the action must not act: a GET
+  // shows the pending list, and a POST without the token gets 403.
+  test("Reject acts only on a POST with the auth token", async ({ page, context, browser }) => {
+    const { sessionToken: ownerSession } = await loginAs(context, uniqueTestEmail("vendor-csrf-owner"));
+    const data = freshZoneData("cs");
+    const idToken = await createAndSubmitPendingZone(page, data);
+
+    const admin = await loginAsVendorAdmin(browser, uniqueTestEmail("vendor-admin"));
+    try {
+      expect(await isVendorAdmin(admin.page), "minted session lacks vendor_admin").toBe(true);
+
+      await test.step("a GET with status_change=Reject changes nothing", async () => {
+        await expectCleanPage(
+          admin.page,
+          bust(`/manage/vendor/admin?id=${encodeURIComponent(idToken)}&status_change=Reject`),
+        );
+        await expect(admin.page.locator('h3:has-text("Pending zones")')).toBeVisible();
+        await expect(admin.page.locator("body")).not.toContainText(`${data.zoneName} rejected`);
+        expect((await getVendorZone(ownerSession, idToken)).status).toBe("Pending");
+      });
+
+      await test.step("a POST without the auth token gets 403", async () => {
+        const resp = await admin.page.request.post("/manage/vendor/admin", {
+          form: { id: idToken, status_change: "Reject" },
+          maxRedirects: 0,
+        });
+        expect(resp.status()).toBe(403);
+        expect((await getVendorZone(ownerSession, idToken)).status).toBe("Pending");
+      });
+    } finally {
+      await admin.context.close();
+    }
+  });
+
   // The unchecked half of the Grant row.
   test("approving with Grant unchecked leaves the zone on the paid path", async ({
     page,

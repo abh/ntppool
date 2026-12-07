@@ -1692,14 +1692,19 @@ sub render_admin {
             return $self->render_zone($id, 'show');
         }
 
-        if ($self->req_param('add_agreement_zone')) {
+        # The actions below change the zone, so they run only for a POST,
+        # where manage_dispatch has checked the auth_token. A GET with these
+        # parameters shows the pending list and changes nothing.
+        my $is_post = $self->request->method eq 'post';
+
+        if ($is_post && $self->req_param('add_agreement_zone')) {
 
             # Cover the zone in the account's negotiated agreement, so it can
             # be approved. The page shows the zone again either way.
             my $add_result = add_agreement_zone(
                 $self->api_auth_params,
                 account           => $zone->{account_token},
-                vendor_zone_token => $id,
+                vendor_zone_token => $zone->{id_token},
             );
 
             if ($add_result->{error}) {
@@ -1717,7 +1722,8 @@ sub render_admin {
             return $self->render_zone($id, 'show');
         }
 
-        if (my $status_param = $self->req_param('status_change')) {
+        my $status_param = $is_post && $self->req_param('status_change');
+        if ($status_param) {
             if ($zone->{status} eq 'Pending' and $status_param =~ m/^Reject/) {
 
                 # Send undef (not '') for a blank reason so the API leaves
@@ -1730,7 +1736,7 @@ sub render_admin {
                 my $update_result = update_vendor_zone_status(
                     auth                => $self->plain_cookie($self->user_cookie_name),
                     context             => $self->_get_request_context(),
-                    id_token            => $id,
+                    id_token            => $zone->{id_token},
                     status              => 'Rejected',
                     opensource_approved => JSON::XS::false,
                     rejection_reason    => $rejection_reason,
@@ -1768,7 +1774,7 @@ sub render_admin {
                 my $update_result = update_vendor_zone_status(
                     auth                => $self->plain_cookie($self->user_cookie_name),
                     context             => $self->_get_request_context(),
-                    id_token            => $id,
+                    id_token            => $zone->{id_token},
                     status              => 'Approved',
                     opensource_approved => $self->req_param('opensource_grant')
                     ? JSON::XS::true

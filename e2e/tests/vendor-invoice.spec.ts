@@ -611,6 +611,45 @@ test("negotiated zone outside the agreement needs adding first", async ({ page, 
   expect((await getVendorZone(zone.fixture.sessionToken, zone.token)).status).toBe("Approved");
 });
 
+// "Add to agreement" changes the zone, so render_admin acts on it only for a
+// POST, which manage_dispatch checks for the auth_token. A link carrying the
+// parameter shows the pending list and leaves the agreement as it was.
+test("Add to agreement acts only on a POST", async ({ page, context, browser, fixtures }) => {
+  const zone = await invoicedPendingZone(page, context, fixtures, "negotiated", "paid");
+
+  await withAdmin(browser, async (ap) => {
+    await expectCleanPage(
+      ap,
+      bust(`/manage/vendor/admin?id=${encodeURIComponent(zone.token)}&add_agreement_zone=1`),
+    );
+    await expect(ap.locator('h3:has-text("Pending zones")')).toBeVisible();
+    await expect(ap.locator("body")).not.toContainText(`${zone.zoneName} added to the agreement`);
+
+    // Still outside the agreement.
+    await adminOpenZone(ap, zone.token);
+    await expect(ap.locator("body")).toContainText("isn't in the negotiated agreement");
+    await expect(ap.locator("#logs")).not.toContainText("Zone added to the negotiated agreement");
+
+    // The same request as a POST with the form's auth_token adds it.
+    const form = ap.locator(ADMIN_FORM);
+    const post = await ap.request.post("/manage/vendor/admin", {
+      form: {
+        id: zone.token,
+        auth_token: await form.locator('input[name="auth_token"]').inputValue(),
+        a: await form.locator('input[name="a"]').inputValue(),
+        add_agreement_zone: "1",
+      },
+    });
+    expect(post.status()).toBe(200);
+    expect(await post.text()).toContain(`${zone.zoneName} added to the agreement`);
+
+    await adminOpenZone(ap, zone.token);
+    await expect(ap.locator("body")).not.toContainText("isn't in the negotiated agreement");
+    await expect(ap.locator(`${ADMIN_FORM} ${APPROVE_BUTTON}`)).toBeVisible();
+  });
+  expect((await getVendorZone(zone.fixture.sessionToken, zone.token)).status).toBe("Pending");
+});
+
 // Real Stripe (E2E_STRIPE=1 e2e/stack/up): invoices for a vendor account
 // created, sent, paid and edited in the Stripe test sandbox through the real
 // stripe-gw. The spec calls the sandbox itself (lib/stripe.ts) for what only
