@@ -96,6 +96,9 @@ services:
       CONNECTOR_RESOURCE: https://mcp.ntppool.test/mcp
       CONNECTOR_CLIENTS_FILE: /fixtures/connector-clients.json
       SSL_CERT_DIR: /etc/ssl/certs:/caddy-trust
+      # No Kubernetes service account token here; the website uses its
+      # service key. API versions before workload_tokens ignore it.
+      workload_tokens: "off"
     volumes:
       - ./connector-clients.json:/fixtures/connector-clients.json:ro
       - caddytrust:/caddy-trust:ro
