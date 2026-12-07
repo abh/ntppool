@@ -4,19 +4,58 @@ All notable changes to the NTP Pool Project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
-## Unreleased
+## prod-2026.12.1
+
+### Upgrade notes
+
+- Before enforcing bearer tokens on stripe-gw, set `stripe_gw_token_file`
+  on the website so billing requests carry its projected token. The
+  website picks up token rotation without a restart.
+
+### Accounts and servers
+
+- Fix: invitation links in account emails open the invitation page again.
+  Account creation and invitation lookup failures now explain what happened.
+- Fix: the server page and public profile show when a server is being
+  removed or has left the Pool.
+- Fix: score graphs load on public profiles viewed from the management
+  site with JavaScript off.
+- Fix: when the audit log can't load, it says it's unavailable. Team
+  changes made with read-only access now return an access error.
 
 ### 🖥️ Monitor Management
 
-- The monitor lists and the monitor page show a symbol before each
-  address: ✔ connected, ▲ not seen recently, ✖ gone, ○ pending or
-  paused. Hover over it for the address's status and when it was last
-  seen
-- The status and connection badges are always in the same place: the
-  Status column of the admin list and the top of each monitor card.
-  When the IPv4 and IPv6 addresses differ, each address's badges are
-  grouped and named "IPv4 …" and "IPv6 …" instead of sitting next to
-  the address
+- Each IP address on the monitor pages has a connection symbol (✔
+  connected, ▲ not seen recently, ✖ gone, ○ paused, pending or unknown).
+  Hover over it for the status and last-seen time when available. If IPv4
+  and IPv6 have different statuses, the badges in the card header or
+  admin list label each one by address family.
+- Fix: monitor deletion and monitor settings links keep the selected
+  account when you manage more than one.
+
+### 🛒 Vendors
+
+- Fix: vendor plans and checkout prices account for the zones already
+  approved on the account. Buying for an approved zone counts its
+  devices and zone only once.
+- Fix: checkout returns explain when a payment is still pending and let
+  the vendor check again or restart an expired checkout.
+- Fix: after a successful Stripe payment, the checkout page offers a
+  retry link if it couldn't record the subscription. If it recorded the
+  payment but couldn't confirm which zone to submit, the zone page lets
+  the vendor finish the submission.
+
+### 🧙🏼‍♀️ Admin features
+
+- Staff in any role can use admin search. Search results for monitors
+  without an account no longer link to the staff member's own account.
+- Fix: approving or rejecting a vendor zone or adding it to an agreement
+  requires submitting the form. Opening a link can no longer change the
+  zone. These actions also work from older links that use a numeric zone ID.
+- Fix: staff with read-only access to an account's servers no longer see
+  edit controls, a “Move servers” link or a prompt to verify servers.
+- Fix: monitor and vendor admins can now find “Connected apps” in the
+  sidebar to review and revoke their grants.
 
 ## prod-2026.12.0
 
