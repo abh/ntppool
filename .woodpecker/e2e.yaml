@@ -145,20 +145,16 @@ steps:
 
   # Real Stripe on: checks the key's expiry, and writes the marker the shared
   # steps below read (proxy, wait-stack, test) and the stack id stripe-gw
-  # tags what it creates in Stripe with. The test step gets the key only from
-  # the file written here, so a stub run never has it.
+  # tags what it creates in Stripe with.
   - name: stripe-enabled
     image: alpine:3.22
     when: [*stripe_manual, *stripe_cron, *stripe_push]
     environment:
       STRIPE_KEY_EXPIRES:
         from_secret: stripe_key_expires
-      STRIPE_SECRET_KEY:
-        from_secret: stripe_secret_key
     commands:
       - sh e2e/stack/stripe-expiry "$STRIPE_KEY_EXPIRES"
       - echo "$(date -u +%Y%m%dT%H%MZ)-ci${CI_PIPELINE_NUMBER}" > stripe-shared/stack-id
-      - (umask 077 && printf '%s' "$STRIPE_SECRET_KEY" > stripe-shared/secret-key)
       - touch stripe-shared/enabled
       - 'echo "real Stripe, stack id $(cat stripe-shared/stack-id)"'
 
@@ -412,6 +408,14 @@ steps:
           wait_for stripe-gw-app curl -fsS --max-time 5 -o /dev/null http://stripe-gw-app:1323/__healthz
         fi
 
+  # Install the e2e dependencies in a step without the Stripe key, so no
+  # npm install script runs where the key is.
+  - name: e2e-deps
+    image: mcr.microsoft.com/playwright:v1.60.0-noble
+    commands:
+      - cd e2e
+      - npm ci
+
   - name: test
     image: mcr.microsoft.com/playwright:v1.60.0-noble
     # The URLs and the internal API come from the stack defaults in
@@ -421,21 +425,21 @@ steps:
       E2E_TARGET: stack
       # For `api e2e subscription cancel` and `api e2e run finish`.
       stripe_gw_service: http://proxy
+      # The real-Stripe specs call the sandbox themselves (e2e/lib/stripe.ts).
+      # A stub run drops the key below.
+      STRIPE_SECRET_KEY:
+        from_secret: stripe_secret_key
     commands:
       - export NTP_API_CLI="$PWD/apibin/api"
       - export NODE_EXTRA_CA_CERTS="$PWD/caddydata/caddy/pki/authorities/local/root.crt"
       - ip=$(getent hosts proxy | awk '{print $1}')
       - echo "$ip web.ntppool.test manage.ntppool.test connector.ntppool.test stripe-gw" >> /etc/hosts
       - cd e2e
-      - npm ci
-      # Real Stripe only, and after npm ci, so no install script sees the
-      # key. The real-Stripe specs call the sandbox themselves
-      # (e2e/lib/stripe.ts).
       - |
         if [ -f ../stripe-shared/enabled ]; then
           export E2E_STRIPE=1 E2E_STACK_ID="$(cat ../stripe-shared/stack-id)"
-          STRIPE_SECRET_KEY="$(cat ../stripe-shared/secret-key)"
-          export STRIPE_SECRET_KEY
+        else
+          unset STRIPE_SECRET_KEY
         fi
       - if [ -n "$STRIPE_SECRET_KEY" ]; then echo "STRIPE_SECRET_KEY is set"; else echo "STRIPE_SECRET_KEY is not set"; fi
       # Playwright defaults to one worker per two node CPUs; 28 Chromium
