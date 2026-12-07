@@ -72,7 +72,8 @@ NP::CAPI::Subscription - ConnectRPC client for SubscriptionService
     # ProcessStripeInvoice records the state of an invoice stripe-gw saw. Only
     # the first invoice of an agreement is tracked: any other invoice ID gets
     # matched = false and changes nothing, so a renewal never affects approval.
-    # A paid first invoice is never moved back to another status.
+    # A first invoice is never moved back to an earlier status: paid and void
+    # are final, and an uncollectible one can only be paid or voided.
     # Authorization: a service key with the subscription-api grant.
     my $result = process_stripe_invoice(
         $self->api_auth_params,      # Provides auth and context
@@ -98,7 +99,11 @@ NP::CAPI::Subscription - ConnectRPC client for SubscriptionService
         email => $email,
     );
 
-    # Call UpdateAccountStripeCustomer RPC method
+    # UpdateAccountStripeCustomer saves the first Stripe customer of the
+    # selected account.
+    # Authorization: members and vendor_admin, on a writable account.
+    # FAILED_PRECONDITION when the account has another customer, or while an
+    # invoice for the account is being created.
     my $result = update_account_stripe_customer(
         $self->api_auth_params,      # Provides auth and context
         account => $account->{id_token},
@@ -169,9 +174,11 @@ NP::CAPI::Subscription - ConnectRPC client for SubscriptionService
     # Authorization: vendor_admin only, on a writable account. FAILED_PRECONDITION
     # when the account has a live subscription or another invoice being created,
     # when the billing email change needs confirming, or when Stripe refuses
-    # (the agreement is then failed). ABORTED when another attempt is running.
-    # UNAVAILABLE when Stripe didn't answer; submitting again finishes the same
-    # invoice.
+    # (the agreement is then failed), or when Stripe created the subscription
+    # but it can't be recorded for the account (the agreement is then failed
+    # and the message says what to clean up in Stripe). ABORTED when another
+    # attempt is running. UNAVAILABLE when Stripe didn't answer, or when its
+    # answer couldn't be saved; submitting again finishes the same invoice.
     my $result = create_invoiced_subscription(
         $self->api_auth_params,      # Provides auth and context
         account => $account->{id_token},
@@ -190,8 +197,9 @@ NP::CAPI::Subscription - ConnectRPC client for SubscriptionService
     # zone the agreement covers.
     # Authorization: vendor_admin only, on a writable account. PERMISSION_DENIED
     # when the zone doesn't exist or belongs to another account (the same answer
-    # for both). FAILED_PRECONDITION when the account has no live negotiated
-    # agreement. ALREADY_EXISTS when the zone is in the agreement.
+    # for both). INVALID_ARGUMENT when the zone is Rejected.
+    # FAILED_PRECONDITION when the account has no live negotiated agreement.
+    # ALREADY_EXISTS when the zone is in the agreement.
     my $result = add_agreement_zone(
         $self->api_auth_params,      # Provides auth and context
         account => $account->{id_token},
@@ -424,7 +432,8 @@ sub process_stripe_webhook {
 ProcessStripeInvoice records the state of an invoice stripe-gw saw. Only
 the first invoice of an agreement is tracked: any other invoice ID gets
 matched = false and changes nothing, so a renewal never affects approval.
-A paid first invoice is never moved back to another status.
+A first invoice is never moved back to an earlier status: paid and void
+are final, and an uncollectible one can only be paid or voided.
 Authorization: a service key with the subscription-api grant.
 
 B<Arguments:>
@@ -587,7 +596,11 @@ sub process_stripe_customer {
 
 =head2 update_account_stripe_customer
 
-Call UpdateAccountStripeCustomer RPC method
+UpdateAccountStripeCustomer saves the first Stripe customer of the
+selected account.
+Authorization: members and vendor_admin, on a writable account.
+FAILED_PRECONDITION when the account has another customer, or while an
+invoice for the account is being created.
 
 B<Arguments:>
 
@@ -1146,9 +1159,11 @@ its stored terms (resumed), whatever terms and request_id this call has.
 Authorization: vendor_admin only, on a writable account. FAILED_PRECONDITION
 when the account has a live subscription or another invoice being created,
 when the billing email change needs confirming, or when Stripe refuses
-(the agreement is then failed). ABORTED when another attempt is running.
-UNAVAILABLE when Stripe didn't answer; submitting again finishes the same
-invoice.
+(the agreement is then failed), or when Stripe created the subscription
+but it can't be recorded for the account (the agreement is then failed
+and the message says what to clean up in Stripe). ABORTED when another
+attempt is running. UNAVAILABLE when Stripe didn't answer, or when its
+answer couldn't be saved; submitting again finishes the same invoice.
 
 B<Arguments:>
 
@@ -1160,7 +1175,8 @@ B<Arguments:>
         reviewed_amount_due => $value,       # int
         reviewed_recurring_amount => $value,       # int
         reviewed_currency => $value,       # string
-        confirm_billing_email_change => $value,       # bool
+        confirm_billing_email_change => $value,       # bool - Only the attempt that stores the agreement uses it; a resume repeats
+        #   what that attempt confirmed.
     );
 
 B<Returns:>
@@ -1287,8 +1303,9 @@ step. A zone can't be removed from an agreement. The response lists every
 zone the agreement covers.
 Authorization: vendor_admin only, on a writable account. PERMISSION_DENIED
 when the zone doesn't exist or belongs to another account (the same answer
-for both). FAILED_PRECONDITION when the account has no live negotiated
-agreement. ALREADY_EXISTS when the zone is in the agreement.
+for both). INVALID_ARGUMENT when the zone is Rejected.
+FAILED_PRECONDITION when the account has no live negotiated agreement.
+ALREADY_EXISTS when the zone is in the agreement.
 
 B<Arguments:>
 
