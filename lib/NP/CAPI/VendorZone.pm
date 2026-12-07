@@ -6,7 +6,7 @@ package NP::CAPI::VendorZone;
 use strict;
 use warnings;
 use NP::CAPI qw(connect_rpc);
-use NP::CAPI::Util qw(validate_key_value_args);
+use NP::CAPI::Util qw(validate_key_value_args coerce_bools);
 use Exporter 'import';
 
 our @EXPORT_OK = qw(
@@ -707,10 +707,17 @@ sub update_vendor_zone {
     $request{'id_token'} = delete $args{'id_token'} if exists $args{'id_token'};
     $request{'content'} = delete $args{'content'} if exists $args{'content'};
 
+    # Bool fields go out as JSON true/false, whatever Perl value was passed
+    my $request = coerce_bools(\%request, {
+        content => {
+            opensource_requested => 1,
+        },
+    });
+
     return connect_rpc(
         service     => 'ntppool.vendorzone.v1.VendorZoneService',
         method      => 'UpdateVendorZone',
-        request     => \%request,
+        request     => $request,
         %args  # Pass through auth, account, context
     );
 }
@@ -853,10 +860,17 @@ sub submit_vendor_zone {
     $request{'id_token'} = delete $args{'id_token'} if exists $args{'id_token'};
     $request{'content'} = delete $args{'content'} if exists $args{'content'};
 
+    # Bool fields go out as JSON true/false, whatever Perl value was passed
+    my $request = coerce_bools(\%request, {
+        content => {
+            opensource_requested => 1,
+        },
+    });
+
     return connect_rpc(
         service     => 'ntppool.vendorzone.v1.VendorZoneService',
         method      => 'SubmitVendorZone',
-        request     => \%request,
+        request     => $request,
         %args  # Pass through auth, account, context
     );
 }
@@ -1007,10 +1021,15 @@ sub update_vendor_zone_status {
     $request{'rejection_reason'} = delete $args{'rejection_reason'} if exists $args{'rejection_reason'};
     $request{'approve_before_payment_reason'} = delete $args{'approve_before_payment_reason'} if exists $args{'approve_before_payment_reason'};
 
+    # Bool fields go out as JSON true/false, whatever Perl value was passed
+    my $request = coerce_bools(\%request, {
+        opensource_approved => 1,
+    });
+
     return connect_rpc(
         service     => 'ntppool.vendorzone.v1.VendorZoneService',
         method      => 'UpdateVendorZoneStatus',
-        request     => \%request,
+        request     => $request,
         %args  # Pass through auth, account, context
     );
 }

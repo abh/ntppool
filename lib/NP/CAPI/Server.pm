@@ -6,7 +6,7 @@ package NP::CAPI::Server;
 use strict;
 use warnings;
 use NP::CAPI qw(connect_rpc);
-use NP::CAPI::Util qw(validate_key_value_args);
+use NP::CAPI::Util qw(validate_key_value_args coerce_bools);
 use Exporter 'import';
 
 our @EXPORT_OK = qw(
@@ -280,10 +280,15 @@ sub get_server {
     $request{'ip'} = delete $args{'ip'} if exists $args{'ip'};
     $request{'require_edit_permission'} = delete $args{'require_edit_permission'} if exists $args{'require_edit_permission'};
 
+    # Bool fields go out as JSON true/false, whatever Perl value was passed
+    my $request = coerce_bools(\%request, {
+        require_edit_permission => 1,
+    });
+
     return connect_rpc(
         service     => 'ntppool.server.v1.ServerService',
         method      => 'GetServer',
-        request     => \%request,
+        request     => $request,
         http_method => 'GET',  # Side-effect free, use GET
         %args  # Pass through auth, account, context
     );

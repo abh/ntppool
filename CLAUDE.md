@@ -63,7 +63,10 @@ loads automatically when working under `client/`.
 
 **Data Type Handling**:
 - When sending JSON to APIs, ensure proper data types:
-  - Use `JSON::XS::true`/`JSON::XS::false` for boolean values, not 1/0
+  - Use `JSON::XS::true`/`JSON::XS::false` for boolean values, not 1/0.
+    The generated `NP::CAPI` functions convert any Perl true/false value
+    for the request's bool fields (`NP::CAPI::Util::coerce_bools`), but
+    JSON you build yourself gets no such help
   - Force numeric context with `0 + int($value)` to ensure integers aren't encoded as strings
   - Check API documentation/code for expected field names and types
 

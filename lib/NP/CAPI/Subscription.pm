@@ -6,7 +6,7 @@ package NP::CAPI::Subscription;
 use strict;
 use warnings;
 use NP::CAPI qw(connect_rpc);
-use NP::CAPI::Util qw(validate_key_value_args);
+use NP::CAPI::Util qw(validate_key_value_args coerce_bools);
 use Exporter 'import';
 
 our @EXPORT_OK = qw(
@@ -418,10 +418,15 @@ sub process_stripe_webhook {
     $request{'tiered'} = delete $args{'tiered'} if exists $args{'tiered'};
     $request{'overdue_since_unix'} = delete $args{'overdue_since_unix'} if exists $args{'overdue_since_unix'};
 
+    # Bool fields go out as JSON true/false, whatever Perl value was passed
+    my $request = coerce_bools(\%request, {
+        tiered => 1,
+    });
+
     return connect_rpc(
         service     => 'ntppool.subscription.v1.SubscriptionService',
         method      => 'ProcessStripeWebhook',
-        request     => \%request,
+        request     => $request,
         %args  # Pass through auth, account, context
     );
 }
@@ -1139,10 +1144,17 @@ sub preview_invoiced_subscription {
     my %request = ();
     $request{'terms'} = delete $args{'terms'} if exists $args{'terms'};
 
+    # Bool fields go out as JSON true/false, whatever Perl value was passed
+    my $request = coerce_bools(\%request, {
+        terms => {
+            save_as_draft => 1,
+        },
+    });
+
     return connect_rpc(
         service     => 'ntppool.subscription.v1.SubscriptionService',
         method      => 'PreviewInvoicedSubscription',
-        request     => \%request,
+        request     => $request,
         %args  # Pass through auth, account, context
     );
 }
@@ -1285,10 +1297,18 @@ sub create_invoiced_subscription {
     $request{'reviewed_currency'} = delete $args{'reviewed_currency'} if exists $args{'reviewed_currency'};
     $request{'confirm_billing_email_change'} = delete $args{'confirm_billing_email_change'} if exists $args{'confirm_billing_email_change'};
 
+    # Bool fields go out as JSON true/false, whatever Perl value was passed
+    my $request = coerce_bools(\%request, {
+        terms                        => {
+            save_as_draft => 1,
+        },
+        confirm_billing_email_change => 1,
+    });
+
     return connect_rpc(
         service     => 'ntppool.subscription.v1.SubscriptionService',
         method      => 'CreateInvoicedSubscription',
-        request     => \%request,
+        request     => $request,
         %args  # Pass through auth, account, context
     );
 }

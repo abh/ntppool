@@ -6,7 +6,7 @@ package NP::CAPI::Zone;
 use strict;
 use warnings;
 use NP::CAPI qw(connect_rpc);
-use NP::CAPI::Util qw(validate_key_value_args);
+use NP::CAPI::Util qw(validate_key_value_args coerce_bools);
 use Exporter 'import';
 
 our @EXPORT_OK = qw(
@@ -223,10 +223,15 @@ sub list_zones {
     $request{'parent'} = delete $args{'parent'} if exists $args{'parent'};
     $request{'countries'} = delete $args{'countries'} if exists $args{'countries'};
 
+    # Bool fields go out as JSON true/false, whatever Perl value was passed
+    my $request = coerce_bools(\%request, {
+        countries => 1,
+    });
+
     return connect_rpc(
         service     => 'ntppool.zone.v1.ZoneService',
         method      => 'ListZones',
-        request     => \%request,
+        request     => $request,
         http_method => 'GET',  # Side-effect free, use GET
         %args  # Pass through auth, account, context
     );
@@ -323,10 +328,15 @@ sub get_zone {
     $request{'name'} = delete $args{'name'} if exists $args{'name'};
     $request{'basic_only'} = delete $args{'basic_only'} if exists $args{'basic_only'};
 
+    # Bool fields go out as JSON true/false, whatever Perl value was passed
+    my $request = coerce_bools(\%request, {
+        basic_only => 1,
+    });
+
     return connect_rpc(
         service     => 'ntppool.zone.v1.ZoneService',
         method      => 'GetZone',
-        request     => \%request,
+        request     => $request,
         http_method => 'GET',  # Side-effect free, use GET
         %args  # Pass through auth, account, context
     );

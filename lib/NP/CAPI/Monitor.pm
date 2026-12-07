@@ -6,7 +6,7 @@ package NP::CAPI::Monitor;
 use strict;
 use warnings;
 use NP::CAPI qw(connect_rpc);
-use NP::CAPI::Util qw(validate_key_value_args);
+use NP::CAPI::Util qw(validate_key_value_args coerce_bools);
 use Exporter 'import';
 
 our @EXPORT_OK = qw(
@@ -408,10 +408,15 @@ sub list_monitors {
     $request{'status'} = delete $args{'status'} if exists $args{'status'};
     $request{'limit'} = delete $args{'limit'} if exists $args{'limit'};
 
+    # Bool fields go out as JSON true/false, whatever Perl value was passed
+    my $request = coerce_bools(\%request, {
+        all_accounts => 1,
+    });
+
     return connect_rpc(
         service     => 'ntppool.monitor.v1.MonitorService',
         method      => 'ListMonitors',
-        request     => \%request,
+        request     => $request,
         %args  # Pass through auth, account, context
     );
 }
@@ -592,10 +597,15 @@ sub get_monitor_metrics_summary {
     $request{'names'} = delete $args{'names'} if exists $args{'names'};
     $request{'all_accounts'} = delete $args{'all_accounts'} if exists $args{'all_accounts'};
 
+    # Bool fields go out as JSON true/false, whatever Perl value was passed
+    my $request = coerce_bools(\%request, {
+        all_accounts => 1,
+    });
+
     return connect_rpc(
         service     => 'ntppool.monitor.v1.MonitorService',
         method      => 'GetMonitorMetricsSummary',
-        request     => \%request,
+        request     => $request,
         %args  # Pass through auth, account, context
     );
 }

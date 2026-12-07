@@ -6,7 +6,7 @@ package NP::CAPI::Search;
 use strict;
 use warnings;
 use NP::CAPI qw(connect_rpc);
-use NP::CAPI::Util qw(validate_key_value_args);
+use NP::CAPI::Util qw(validate_key_value_args coerce_bools);
 use Exporter 'import';
 
 our @EXPORT_OK = qw(
@@ -266,10 +266,15 @@ sub search {
     $request{'query'} = delete $args{'query'} if exists $args{'query'};
     $request{'include_deleted'} = delete $args{'include_deleted'} if exists $args{'include_deleted'};
 
+    # Bool fields go out as JSON true/false, whatever Perl value was passed
+    my $request = coerce_bools(\%request, {
+        include_deleted => 1,
+    });
+
     return connect_rpc(
         service     => 'ntppool.search.v1.SearchService',
         method      => 'Search',
-        request     => \%request,
+        request     => $request,
         http_method => 'GET',  # Side-effect free, use GET
         %args  # Pass through auth, account, context
     );

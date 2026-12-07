@@ -6,7 +6,7 @@ package NP::CAPI::Connector;
 use strict;
 use warnings;
 use NP::CAPI qw(connect_rpc);
-use NP::CAPI::Util qw(validate_key_value_args);
+use NP::CAPI::Util qw(validate_key_value_args coerce_bools);
 use Exporter 'import';
 
 our @EXPORT_OK = qw(
@@ -257,10 +257,15 @@ sub decide_authorization {
     $request{'query'} = delete $args{'query'} if exists $args{'query'};
     $request{'approve'} = delete $args{'approve'} if exists $args{'approve'};
 
+    # Bool fields go out as JSON true/false, whatever Perl value was passed
+    my $request = coerce_bools(\%request, {
+        approve => 1,
+    });
+
     return connect_rpc(
         service     => 'ntppool.connector.v1.ConnectorService',
         method      => 'DecideAuthorization',
-        request     => \%request,
+        request     => $request,
         %args  # Pass through auth, account, context
     );
 }

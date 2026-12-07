@@ -6,7 +6,7 @@ package NP::CAPI::Account;
 use strict;
 use warnings;
 use NP::CAPI qw(connect_rpc);
-use NP::CAPI::Util qw(validate_key_value_args);
+use NP::CAPI::Util qw(validate_key_value_args coerce_bools);
 use Exporter 'import';
 
 our @EXPORT_OK = qw(
@@ -956,10 +956,15 @@ sub update_account {
     $request{'url_slug'} = delete $args{'url_slug'} if exists $args{'url_slug'};
     $request{'public_profile'} = delete $args{'public_profile'} if exists $args{'public_profile'};
 
+    # Bool fields go out as JSON true/false, whatever Perl value was passed
+    my $request = coerce_bools(\%request, {
+        public_profile => 1,
+    });
+
     return connect_rpc(
         service     => 'ntppool.account.v1.AccountService',
         method      => 'UpdateAccount',
-        request     => \%request,
+        request     => $request,
         %args  # Pass through auth, account, context
     );
 }
@@ -1717,10 +1722,15 @@ sub get_account_invites {
     my %request = ();
     $request{'for_user'} = delete $args{'for_user'} if exists $args{'for_user'};
 
+    # Bool fields go out as JSON true/false, whatever Perl value was passed
+    my $request = coerce_bools(\%request, {
+        for_user => 1,
+    });
+
     return connect_rpc(
         service     => 'ntppool.account.v1.AccountService',
         method      => 'GetAccountInvites',
-        request     => \%request,
+        request     => $request,
         %args  # Pass through auth, account, context
     );
 }
@@ -2190,10 +2200,24 @@ sub get_account {
     $request{'include_flags'} = delete $args{'include_flags'} if exists $args{'include_flags'};
     $request{'include_counts'} = delete $args{'include_counts'} if exists $args{'include_counts'};
 
+    # Bool fields go out as JSON true/false, whatever Perl value was passed
+    my $request = coerce_bools(\%request, {
+        include_permissions     => 1,
+        include_users           => 1,
+        include_subscriptions   => 1,
+        include_monitor_config  => 1,
+        include_servers_summary => 1,
+        include_servers         => 1,
+        include_vendor_zones    => 1,
+        include_monitors        => 1,
+        include_flags           => 1,
+        include_counts          => 1,
+    });
+
     return connect_rpc(
         service     => 'ntppool.account.v1.AccountService',
         method      => 'GetAccount',
-        request     => \%request,
+        request     => $request,
         %args  # Pass through auth, account, context
     );
 }
@@ -2283,10 +2307,15 @@ sub update_account_monitor_config {
     $request{'monitor_limit'} = delete $args{'monitor_limit'} if exists $args{'monitor_limit'};
     $request{'monitors_per_server_limit'} = delete $args{'monitors_per_server_limit'} if exists $args{'monitors_per_server_limit'};
 
+    # Bool fields go out as JSON true/false, whatever Perl value was passed
+    my $request = coerce_bools(\%request, {
+        monitor_enabled => 1,
+    });
+
     return connect_rpc(
         service     => 'ntppool.account.v1.AccountService',
         method      => 'UpdateAccountMonitorConfig',
-        request     => \%request,
+        request     => $request,
         %args  # Pass through auth, account, context
     );
 }
@@ -2379,10 +2408,16 @@ sub update_account_flags {
     $request{'monitors_per_server_limit'} = delete $args{'monitors_per_server_limit'} if exists $args{'monitors_per_server_limit'};
     $request{'allow_unverified_servers'} = delete $args{'allow_unverified_servers'} if exists $args{'allow_unverified_servers'};
 
+    # Bool fields go out as JSON true/false, whatever Perl value was passed
+    my $request = coerce_bools(\%request, {
+        monitor_enabled          => 1,
+        allow_unverified_servers => 1,
+    });
+
     return connect_rpc(
         service     => 'ntppool.account.v1.AccountService',
         method      => 'UpdateAccountFlags',
-        request     => \%request,
+        request     => $request,
         %args  # Pass through auth, account, context
     );
 }

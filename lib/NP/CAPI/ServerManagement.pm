@@ -6,7 +6,7 @@ package NP::CAPI::ServerManagement;
 use strict;
 use warnings;
 use NP::CAPI qw(connect_rpc);
-use NP::CAPI::Util qw(validate_key_value_args);
+use NP::CAPI::Util qw(validate_key_value_args coerce_bools);
 use Exporter 'import';
 
 our @EXPORT_OK = qw(
@@ -695,10 +695,15 @@ sub update_server {
     $request{'in_pool'} = delete $args{'in_pool'} if exists $args{'in_pool'};
     $request{'zones'} = delete $args{'zones'} if exists $args{'zones'};
 
+    # Bool fields go out as JSON true/false, whatever Perl value was passed
+    my $request = coerce_bools(\%request, {
+        in_pool => 1,
+    });
+
     return connect_rpc(
         service     => 'ntppool.server.v1.ServerManagementService',
         method      => 'UpdateServer',
-        request     => \%request,
+        request     => $request,
         %args  # Pass through auth, account, context
     );
 }
@@ -775,10 +780,15 @@ sub delete_server {
     $request{'deletion_date'} = delete $args{'deletion_date'} if exists $args{'deletion_date'};
     $request{'cancel'} = delete $args{'cancel'} if exists $args{'cancel'};
 
+    # Bool fields go out as JSON true/false, whatever Perl value was passed
+    my $request = coerce_bools(\%request, {
+        cancel => 1,
+    });
+
     return connect_rpc(
         service     => 'ntppool.server.v1.ServerManagementService',
         method      => 'DeleteServer',
-        request     => \%request,
+        request     => $request,
         %args  # Pass through auth, account, context
     );
 }
