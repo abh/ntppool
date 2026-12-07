@@ -29,7 +29,8 @@
 
     [% PROCESS tpl/common/error_alert.html %]
 
-    [% can_edit_account = !account.account_id || account.permissions.can_edit %]
+    [%# UpdateAccount returns the saved fields without session permissions. %]
+    [% can_edit_account = !account.account_id || combust.current_account.permissions.can_edit %]
     <form id="account-form" action="/manage/account?a=[% account.id_token %]" method="post" accept-charset="utf-8">
         <fieldset [% UNLESS can_edit_account %]disabled[% END %]>
         <input type="hidden" name="a" value="[% account.account_id ? account.id_token : 'new' %]" />

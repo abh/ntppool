@@ -65,6 +65,7 @@ async function submitForm(page: Page) {
     updateButton(page).click(),
   ]);
   await expectNoErrorBleed(page, page.url());
+  await expect(updateButton(page)).toBeEnabled();
 }
 
 // A fresh, valid slug per run (lowercase, 3-32 chars, starts/ends alphanumeric).
