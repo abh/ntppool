@@ -24,8 +24,15 @@
             <a name="add"></a>
             [% IF can_edit && combust.current_account.permissions.can_add_servers %]
             [% PROCESS tpl/manage/add_form.html %]
-            [% ELSIF can_edit %]
+            [% ELSE %]
+            [% # add_form.html shows the error when it renders; without it,
+               # show it here (a failed server list has can_edit false). %]
+            [% IF error %]
+            <p><span class="error">[% error | html %]</span></p>
+            [% END %]
+            [% IF can_edit %]
             <p><span class="error">Please verify your servers before adding more.</span></p>
+            [% END %]
             [% END %]
         </div>
 

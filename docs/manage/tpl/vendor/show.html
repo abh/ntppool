@@ -7,7 +7,9 @@
 <div class="alert alert-success" role="status">[% agreement_msg | html %]</div>
 [% END %]
 
-[% IF checkout_msg %]
+[% # Only while the zone can still be submitted; a reload after submitting
+   # shows the zone without the message. %]
+[% IF checkout_msg && (vz.status == 'New' || vz.status == 'Rejected') %]
 <div class="alert alert-info" role="status">[% checkout_msg | html %]</div>
 [% END %]
 

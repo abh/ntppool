@@ -114,7 +114,7 @@ sub show_manage {
     # The API says whether this user may change the account's servers. Staff
     # roles that can only look (vendor_admin, monitor_admin on an account
     # they aren't in) get no add form, move link or server controls. On an
-    # API error it is false, and the error is all the page shows.
+    # API error it is false, and manage.html shows the error by itself.
     $self->tpl_param('can_edit', $result->{data}{can_edit} ? 1 : 0);
 
     my @server_ids = map { $_->{id} } @$servers;
@@ -431,8 +431,10 @@ sub handle_update_netspeed {
         $self->tpl_param('server', $server);
 
         # req_server asked the API for edit permission, so this user can
-        # edit the server.
-        $self->tpl_param('can_edit', 1);
+        # edit the server, unless the update says the access is gone.
+        my $code = $api_response->{error} ? ($api_response->{connect_code} // '') : '';
+        $self->tpl_param('can_edit',
+            ($code eq 'not_found' || $code eq 'permission_denied') ? 0 : 1);
 
         if ($api_response->{error}) {
             my %fallback_message = (
