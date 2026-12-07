@@ -14,7 +14,7 @@ import {
 // A 2-member account is built with the real invite + accept flow: inviteUser
 // (send, as the owner) then acceptInvite (accept, as a second identity in a
 // second BrowserContext) — see lib/helpers.ts. Neither needs DB access or an
-// email body: get_account_invites(for_user => 1) serves the invite `code`
+// email body: get_account_invites with for_user serves the invite `code`
 // straight to whichever user is logged in and it's rendered right into the
 // Accept form.
 //

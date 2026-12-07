@@ -346,7 +346,7 @@ sub handle_invitation {
         # Use get_account_invites to check if this code exists and get details
         my $invites_result = get_account_invites(
             $self->api_auth_params,
-            for_user => 1,    # Get invites for the current user
+            for_user => JSON::XS::true,    # Get invites for the current user
         );
 
         if (my $status =

@@ -204,7 +204,7 @@ test("accepted invite hides Resend and the accept link still works", async ({
   //
   // Driving the accept flow needs the invite `code` and a separate
   // authenticated identity for the invitee. Neither needs the DB or an email
-  // body: get_account_invites(for_user => 1) serves the code straight to
+  // body: get_account_invites with for_user serves the code straight to
   // whichever user is logged in, and a second BrowserContext is a second real
   // identity (see lib/helpers.ts's acceptInvite).
   const ownerContext = await browser.newContext();
@@ -224,6 +224,48 @@ test("accepted invite hides Resend and the accept link still works", async ({
   await expectCleanPage(ownerPage, TEAM_PATH);
   await expect(activeResendButton(ownerPage)).toHaveCount(0);
   await expect(disabledResendButton(ownerPage)).toHaveCount(0);
+
+  await ownerContext.close();
+  await inviteeContext.close();
+});
+
+test("the invite link from the email renders the confirmation page", async ({
+  browser,
+}) => {
+  // The invite email links to GET /manage/account/invite/<code>
+  // (handle_invitation's GET branch), which looks the code up among the
+  // invitee's own invites (GetAccountInvites with for_user) and shows the
+  // confirmation page. The tests above accept from /manage/account/invites/
+  // and POST, so they never exercise this GET.
+  //
+  // The email body isn't reachable from the suite, but the invitee's
+  // invitations page renders the same URL as each Accept form's action.
+  const ownerContext = await browser.newContext();
+  const ownerPage = await ownerContext.newPage();
+  const owner = uniqueTestEmail("invite-owner");
+  await loginAs(ownerContext, owner);
+
+  const invitee = uniqueTestEmail("invite-invitee");
+  await inviteUser(ownerPage, invitee);
+
+  const inviteeContext = await browser.newContext();
+  const inviteePage = await inviteeContext.newPage();
+  await loginAs(inviteeContext, invitee);
+
+  await expectCleanPage(inviteePage, "/manage/account/invites/");
+  const inviteURL = await inviteePage
+    .locator('form[action^="/manage/account/invite/"]')
+    .first()
+    .getAttribute("action");
+  expect(inviteURL).toMatch(/^\/manage\/account\/invite\/[^/]+$/);
+
+  await expectCleanPage(inviteePage, inviteURL!);
+  await expect(errorAlerts(inviteePage)).toHaveCount(0);
+  await expect(
+    inviteePage.locator(`form[action="${inviteURL}"]`).getByRole("button", {
+      name: "Accept",
+    }),
+  ).toBeVisible();
 
   await ownerContext.close();
   await inviteeContext.close();
