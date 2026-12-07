@@ -1907,6 +1907,64 @@ div.product-group .btn {
     color: var(--bs-secondary-color);
 }
 
+// One address: health symbol, IP, then what follows it (client version on
+// the account list, ids on the detail page).
+.monitor-address {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    column-gap: 0.4rem;
+
+    .monitor-ip {
+        min-width: 0;
+    }
+
+    .monitor-client {
+        flex-basis: 100%;
+    }
+}
+
+// The health symbol before an IP (badges.html health_mark). Each state
+// has its own shape, so it reads without the color too.
+.monitor-health {
+    flex-shrink: 0;
+    width: 1rem;
+    text-align: center;
+    font-size: 0.8rem;
+    line-height: 1;
+    cursor: help;
+}
+
+.monitor-health-success {
+    color: var(--bs-success);
+}
+
+.monitor-health-warning {
+    color: var(--bs-warning-text-emphasis);
+}
+
+.monitor-health-danger {
+    color: var(--bs-danger);
+}
+
+.monitor-health-idle {
+    color: var(--bs-secondary-color);
+}
+
+// Status and connection badges: the shared ones, then one group per
+// address. A group wraps as a unit where it can.
+.monitor-badges {
+    display: inline-flex;
+    flex-wrap: wrap;
+    gap: 0.25rem 0.6rem;
+}
+
+.monitor-badge-group {
+    display: inline-flex;
+    flex-wrap: wrap;
+    gap: 0.25rem;
+}
+
 .monitor-ip {
     font-family: var(--bs-font-monospace);
     font-size: 0.875rem;
@@ -1931,6 +1989,11 @@ div.product-group .btn {
     .monitor-tpm {
         text-align: right;
         white-space: nowrap;
+    }
+
+    // The health symbol stays on the IP's line.
+    .monitor-address {
+        flex-wrap: nowrap;
     }
 
     .monitor-tpm-periods {

@@ -4,6 +4,20 @@ All notable changes to the NTP Pool Project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
+## Unreleased
+
+### 🖥️ Monitor Management
+
+- The monitor lists and the monitor page show a symbol before each
+  address: ✔ connected, ▲ not seen recently, ✖ gone, ○ pending or
+  paused. Hover over it for the address's status and when it was last
+  seen
+- The status and connection badges are always in the same place: the
+  Status column of the admin list and the top of each monitor card.
+  When the IPv4 and IPv6 addresses differ, each address's badges are
+  grouped and named "IPv4 …" and "IPv6 …" instead of sitting next to
+  the address
+
 ## prod-2026.12.0
 
 ### 🖥️ Monitor Management

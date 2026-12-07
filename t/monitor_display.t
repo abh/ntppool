@@ -44,6 +44,16 @@ my $addr = sub {
     };
 };
 
+# The header badge groups as [family or '', badge texts...].
+sub groups {
+    my $d = shift;
+    return [
+        map {
+            [$_->{family} // '', map { $_->{text} } @{$_->{badges}}]
+        } @{$d->{badge_groups}}
+    ];
+}
+
 # dual-stack, rows agree
 my $d = monitor_display(
     {   combined_status    => 1,
@@ -56,13 +66,19 @@ my $d = monitor_display(
         ipv6               => $addr->('2001:db8::10', 'active')
     }
 );
-is_deeply $d->{status}, {text => 'Status active', class => 'success'}, 'combined status';
-is $d->{connection}{text},     'Connection Active', 'combined connection';
-is $d->{client}{commit},       'e01e6f0',           'shared client';
-is scalar @{$d->{clients}},    1,                   'one shared client entry';
-is scalar @{$d->{addresses}},  2,                   'two addresses';
-is $d->{addresses}[0]{family}, 'IPv4',              'IPv4 first';
-is $d->{addresses}[0]{status}, undef,               'no per-address status when combined';
+is_deeply groups($d), [['', 'Status active', 'Connection Active']],
+  'combined status and connection in one group';
+is $d->{badge_groups}[0]{badges}[0]{class}, 'success', 'badge class';
+is_deeply [map { $_->{health} } @{$d->{addresses}}],
+  [   {class => 'success', label => 'IPv4: status active, connection active'},
+      {class => 'success', label => 'IPv6: status active, connection active'}
+  ],
+  'health per address';
+is $d->{client}{commit},       'e01e6f0', 'shared client';
+is scalar @{$d->{clients}},    1,         'one shared client entry';
+is scalar @{$d->{addresses}},  2,         'two addresses';
+is $d->{addresses}[0]{family}, 'IPv4',    'IPv4 first';
+is $d->{addresses}[0]{status}, undef,     'no status next to the address';
 
 # single address: API leaves combined_* and client_version empty
 $d = monitor_display(
@@ -71,14 +87,16 @@ $d = monitor_display(
         last_seen_status => {text => 'Active', class => 'success'}
     }
 );
-is $d->{status}{text},        'Status paused',     'single address status in header';
-is $d->{connection}{text},    'Connection Active', 'single address connection in header';
-is $d->{client}{version},     'v4.2.3',            'single address client';
-is scalar @{$d->{addresses}}, 1,                   'empty ip skipped';
+is_deeply groups($d), [['', 'Status paused', 'Connection Active']],
+  'single address badges in header';
+is $d->{addresses}[0]{health}{class}, 'idle',   'paused address is idle';
+is $d->{client}{version},             'v4.2.3', 'single address client';
+is scalar @{$d->{addresses}},         1,        'empty ip skipped';
 
 # pending hides connection
 $d = monitor_display({ipv4 => $addr->('192.0.2.10', 'pending')});
-is $d->{connection}, undef, 'no connection badge for pending';
+is_deeply groups($d), [['', 'Status pending']], 'no connection badge for pending';
+is $d->{addresses}[0]{health}{class}, 'idle', 'pending address is idle';
 
 # split: statuses and versions differ
 $d = monitor_display(
@@ -93,10 +111,16 @@ $d = monitor_display(
         )
     }
 );
-is $d->{status},                     undef,            'no header status in split case';
-is $d->{addresses}[1]{status}{text}, 'Status testing', 'per-address status';
-is $d->{client},                     undef,            'no shared client';
-is $d->{addresses}[1]{client}{version}, 'v4.2.2',      'per-address client';
+is_deeply groups($d),
+  [ ['',     'Connection Active'],
+    ['IPv4', 'IPv4 status active'],
+    ['IPv6', 'IPv6 status testing']
+  ],
+  'shared connection, then one status per address';
+is $d->{addresses}[1]{health}{class},   'success', 'testing and connected is healthy';
+is $d->{addresses}[1]{status},          undef,     'no status next to the address';
+is $d->{client},                        undef,     'no shared client';
+is $d->{addresses}[1]{client}{version}, 'v4.2.2',  'per-address client';
 is_deeply [map { $_->{family} } @{$d->{clients}}], ['IPv4', 'IPv6'],
   'one client per address';
 
@@ -111,10 +135,15 @@ $d = monitor_display(
         ipv6               => $addr->('2001:db8::10', 'paused')
     }
 );
-is $d->{connection}{text}, 'Connection Never connected',
+is_deeply groups($d),
+  [   ['',     'Connection Never connected'],
+      ['IPv4', 'IPv4 status pending'],
+      ['IPv6', 'IPv6 status paused']
+  ],
   'split status keeps the combined connection in the header';
 
-# split connection: each address carries its own, except a pending one
+# split connection: one header badge per address, named by family, except
+# for a pending address
 $d = monitor_display(
     {   combined_status    => 1,
         combined_last_seen => 0,
@@ -127,9 +156,14 @@ $d = monitor_display(
         )
     }
 );
-is $d->{connection},                     undef, 'no header connection when they differ';
-is $d->{addresses}[0]{connection}{text}, 'Connection Active',          'IPv4 connection';
-is $d->{addresses}[1]{connection}{text}, 'Connection Never connected', 'IPv6 connection';
+is_deeply groups($d),
+  [   ['',     'Status paused'],
+      ['IPv4', 'IPv4 connection Active'],
+      ['IPv6', 'IPv6 connection Never connected']
+  ],
+  'shared status, then one connection per address';
+is_deeply [map { $_->{connection} } @{$d->{addresses}}], [undef, undef],
+  'no connection badge next to the addresses';
 $d = monitor_display(
     {   combined_status    => 0,
         combined_last_seen => 0,
@@ -140,13 +174,43 @@ $d = monitor_display(
         )
     }
 );
-is $d->{addresses}[0]{connection}, undef, 'no connection for a pending address';
-ok $d->{addresses}[1]{connection}, 'connection for the other address';
+is_deeply groups($d),
+  [   ['IPv4', 'IPv4 status pending'],
+      ['IPv6', 'IPv6 status paused', 'IPv6 connection Never connected']
+  ],
+  'grouped by address; no connection for a pending address';
+
+# health follows each address's connection
+$d = monitor_display(
+    {   combined_status    => 1,
+        combined_last_seen => 0,
+        status             => 'active',
+        ipv4               => $addr->(
+            '192.0.2.10', 'active',
+            last_seen_status => {text => 'Gone since 2026-11-21', class => 'danger'}
+        ),
+        ipv6 => $addr->(
+            '2001:db8::10',
+            'active',
+            last_seen_status =>
+              {text => 'Last seen 2026-12-07T09:24:50Z', class => 'warning'}
+        )
+    }
+);
+is_deeply [map { $_->{health} } @{$d->{addresses}}],
+  [   {   class => 'danger',
+          label => 'IPv4: status active, connection gone since 2026-11-21'
+      },
+      {   class => 'warning',
+          label => 'IPv6: status active, connection last seen 2026-12-07T09:24:50Z'
+      }
+  ],
+  'gone and last seen addresses';
 
 # no address rows: the top-level status still shows
 $d = monitor_display({status => 'pending', status_color => 'info', ipv4 => {ip => ''}});
-is $d->{status}{text}, 'Status pending', 'top-level status without addresses';
-is $d->{connection},   undef,            'pending: no connection';
+is_deeply groups($d), [['', 'Status pending']],
+  'top-level status without addresses, no connection while pending';
 
 # junk version: raw only
 $d = monitor_display({ipv4 => $addr->('192.0.2.10', 'active', client_version => 'dev')});

@@ -44,21 +44,44 @@ sub _client {
     return parse_client_version($str) || {raw => $str};
 }
 
+# The status and connection badges of one row; with $family (when the
+# addresses differ) the text says which address it is for.
 sub _status_badge {
-    my $row = shift;
+    my ($row, $family) = @_;
     return undef unless $row->{status};
-    return {text => "Status $row->{status}", class => $row->{status_color}};
+    my $label = $family ? "$family status" : "Status";
+    return {text => "$label $row->{status}", class => $row->{status_color}};
 }
 
 sub _connection_badge {
-    my $row = shift;
-    my $ls  = $row->{last_seen_status};
+    my ($row, $family) = @_;
+    my $ls = $row->{last_seen_status};
     return undef unless $ls && defined $ls->{text} && length $ls->{text};
-    return {text => "Connection $ls->{text}", class => $ls->{class}};
+    my $label = $family ? "$family connection" : "Connection";
+    return {text => "$label $ls->{text}", class => $ls->{class}};
 }
 
 sub _pending {
     return (shift->{status} // '') eq 'pending';
+}
+
+# The health marker next to one address: its connection badge's class
+# (success, warning or danger), or "idle" for a pending or paused address
+# or one without a connection status. The label spells out the status and
+# connection for the marker's tooltip and screen readers.
+sub _health {
+    my ($row, $family) = @_;
+    my $status = $row->{status} // '';
+    my $ls     = $row->{last_seen_status};
+    my $class =
+        $status eq 'pending' || $status eq 'paused' ? 'idle'
+      : $ls && $ls->{class}                         ? $ls->{class}
+      :                                               'idle';
+    my @label;
+    push @label, "status $status" if length $status;
+    push @label, "connection " . lcfirst $ls->{text}
+      if $ls && defined $ls->{text} && length $ls->{text};
+    return {class => $class, label => "$family: " . join(', ', @label)};
 }
 
 sub monitor_display {
@@ -88,19 +111,34 @@ sub monitor_display {
     my $combined = $single || $mon->{combined_status};
     my $seen     = $single || $mon->{combined_last_seen};
 
+    # All badges go in the header, grouped: first what both addresses
+    # share (one status, one connection), then each address's own badges
+    # named by family. A pending address has no connection badge.
+    my @shared;
+    push @shared, _status_badge($head) if $combined;
+    push @shared, _connection_badge($head)
+      if $seen && !($combined && _pending($head));
+
+    my @groups = ({badges => \@shared});
+    for my $addr (@addresses) {
+        my $row = $mon->{$addr->{key}};
+        my @own;
+        push @own, _status_badge($row, $addr->{family}) unless $combined;
+        push @own, _connection_badge($row, $addr->{family})
+          unless $seen || _pending($row);
+        push @groups, {family => $addr->{family}, badges => \@own};
+    }
+    for my $group (@groups) {
+        $group->{badges} = [grep {defined} @{$group->{badges}}];
+    }
+
     my %d = (addresses => \@addresses);
-    $d{status} = $combined ? _status_badge($head) : undef;
-    $d{connection} =
-      $seen && !($combined && _pending($head))
-      ? _connection_badge($head)
-      : undef;
-    $d{client} = _client($head->{client_version});
+    $d{badge_groups} = [grep { @{$_->{badges}} } @groups];
+    $d{client}       = _client($head->{client_version});
 
     for my $addr (@addresses) {
         my $row = $mon->{$addr->{key}};
-        $addr->{status}     = _status_badge($row) unless $combined;
-        $addr->{connection} = _connection_badge($row)
-          unless $seen || _pending($row);
+        $addr->{health} = _health($row, $addr->{family});
         $addr->{client} = _client($row->{client_version}) unless $d{client};
     }
 

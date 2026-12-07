@@ -43,10 +43,12 @@ import {
 // Monitor cards, tpl/monitors/list_card.html with badges.html: an IPv4 and an
 // IPv6 row sharing a TLS name make one .monitor-card whose .monitor-card-name
 // link shows the TLS name minus the monitor domain. Each address is a
-// .monitor-address holding its IP in a .monitor-ip. Badges that agree for
-// both addresses (combined_status, combined_last_seen) sit in the
-// .monitor-card-head; a badge that differs sits in each .monitor-address
-// instead. A single-address monitor puts its badges in the header too.
+// .monitor-address holding a .monitor-health symbol and its IP in a
+// .monitor-ip. All status and connection badges sit in the
+// .monitor-card-head (the admin table's Status column): first the ones both
+// addresses share (combined_status, combined_last_seen), then each
+// address's own, named by family ("IPv4 status pending"). A single-address
+// monitor has one of each.
 // Fixture monitors have no last_seen, so the API sends the "Never connected"
 // connection status with the warning class; NP::MonitorDisplay hides the
 // "Connection" pill for a pending address. With both addresses paused it is
@@ -222,11 +224,11 @@ async function openMonitorCard(page: Page, fixture: Fixture): Promise<Locator> {
 }
 
 function statusPills(scope: Locator): Locator {
-  return scope.locator(".badge").filter({ hasText: /^\s*Status\s/ });
+  return scope.locator(".badge").filter({ hasText: /^\s*(IPv[46] status|Status)\s/ });
 }
 
 function connectionPills(scope: Locator): Locator {
-  return scope.locator(".badge").filter({ hasText: /^\s*Connection\b/ });
+  return scope.locator(".badge").filter({ hasText: /^\s*(IPv[46] connection|Connection)\b/ });
 }
 
 /** The card's line for one address. */
@@ -244,11 +246,12 @@ test("dual-stack monitor cards show per-family or combined status", async ({ pag
 
   await installSession(context, split.sessionToken);
   const splitCard = await openMonitorCard(page, split);
-  const splitV4 = monitorFamily(split.monitors[0], "ipv4");
-  const splitV6 = monitorFamily(split.monitors[0], "ipv6");
-  await expect(statusPills(splitCard), "one status pill per address").toHaveCount(2);
-  await expect(statusPills(addressItem(page, splitCard, splitV4.ip))).toHaveText(/Status pending/);
-  await expect(statusPills(addressItem(page, splitCard, splitV6.ip))).toHaveText(/Status paused/);
+  const splitHead = splitCard.locator(".monitor-card-head");
+  await expect(statusPills(splitHead), "one status pill per address, in the header").toHaveText([
+    /^\s*IPv4 status pending\s*$/,
+    /^\s*IPv6 status paused\s*$/,
+  ]);
+  await expect(splitCard.locator(".monitor-address .badge"), "no badges next to the addresses").toHaveCount(0);
   await expect(splitCard.getByText("See details")).toHaveCount(0);
 
   await installSession(context, combined.sessionToken);
@@ -267,6 +270,12 @@ test("dual-stack monitor cards show per-family or combined status", async ({ pag
   await expect(connection, "one combined connection pill").toHaveCount(1);
   await expect(connection).toHaveText(/^\s*Connection Never connected\s*$/);
   await expect(connection).toHaveClass(/\btext-bg-warning\b/);
+
+  // A health symbol before each IP; paused addresses are idle (a circle).
+  const health = combinedCard.locator(".monitor-address .monitor-health");
+  await expect(health, "one health symbol per address").toHaveCount(2);
+  await expect(health.first()).toHaveClass(/\bmonitor-health-idle\b/);
+  await expect(health.first()).toHaveAttribute("aria-label", "IPv4: status paused, connection never connected");
 });
 
 test("single-address monitor card shows its status in the header", async ({ page, context, fixtures }) => {

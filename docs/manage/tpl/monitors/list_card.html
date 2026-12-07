@@ -8,7 +8,7 @@
   <div class="card monitor-card">
     <div class="monitor-card-head">
       <a class="monitor-card-name fw-semibold" href="[% combust.manage_url('/manage/monitors/monitor', a => mon.account.id_token, name => mon.tls_name) | html %]">[% mon.display_name || mon.tls_name | html %]</a>
-      <span class="d-inline-flex flex-wrap gap-1">[% PROCESS status_badges s = d %]</span>
+      [% PROCESS status_badges s = d %]
     </div>
     [% IF mon.hostname %]
     <div class="monitor-hostname">[% mon.hostname | html %]</div>
@@ -16,8 +16,8 @@
     <div class="mt-1">
       [% FOR a = d.addresses %]
       <div class="monitor-address">
+        [% PROCESS health_mark h = a.health %]
         <span class="monitor-ip">[% a.ip | html %]</span>
-        [% PROCESS status_badges s = a %]
         [% IF a.client %]
         <div class="monitor-client" title="[% a.client.raw | html %]">[% a.client.raw | html %]</div>
         [% END %]

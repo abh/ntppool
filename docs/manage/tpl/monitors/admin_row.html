@@ -22,8 +22,8 @@
   <td>
     [% FOR a = d.addresses %]
     <div class="monitor-address">
+      [% PROCESS health_mark h = a.health %]
       <span class="monitor-ip">[% a.ip | html %]</span>
-      [% PROCESS status_badges s = a %]
     </div>
     [% END %]
   </td>

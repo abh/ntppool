@@ -1,17 +1,32 @@
 [%#
   Status and connection badges for the monitor templates (list_card.html,
-  admin_row.html, detail_card.html). The data comes from NP::MonitorDisplay
-  as mon.display: badges that agree for every address sit in the header,
-  and a badge that differs sits next to each address instead.
+  admin_row.html, detail_card.html), all in one place: the card header or
+  the admin table's Status column. The data comes from NP::MonitorDisplay
+  as mon.display: the badges both addresses share, then each address's own
+  badges (named by family), one group each.
 
-  status_badges  uses s: mon.display for the header, or one entry of
-                 mon.display.addresses
+  status_badges  uses s: mon.display
+  health_mark    uses h: one address's health (mon.display.addresses.N.health),
+                 a symbol shown before its IP: check (connected), triangle
+                 (last seen), cross (gone), circle (pending, paused or
+                 unknown). The symbol, not just its color, tells them apart.
 %]
 [% BLOCK badge %]
   [% IF b %]<span class="badge rounded-pill text-bg-[% b.class | html %]">[% b.text | html %]</span>[% END %]
 [% END %]
 
 [% BLOCK status_badges %]
-  [% PROCESS badge b = s.status %]
-  [% PROCESS badge b = s.connection %]
+  <span class="monitor-badges">
+    [% FOR g = s.badge_groups %]
+    <span class="monitor-badge-group">
+      [% FOR b = g.badges %]
+        [% PROCESS badge %]
+      [% END %]
+    </span>
+    [% END %]
+  </span>
+[% END %]
+
+[% BLOCK health_mark %]
+  [% IF h %]<span class="monitor-health monitor-health-[% h.class | html %]" role="img" aria-label="[% h.label | html %]" title="[% h.label | html %]">[% SWITCH h.class %][% CASE 'success' %]&#x2714;&#xFE0E;[% CASE 'warning' %]&#x25B2;&#xFE0E;[% CASE 'danger' %]&#x2716;&#xFE0E;[% CASE %]&#x25CB;&#xFE0E;[% END %]</span>[% END %]
 [% END %]

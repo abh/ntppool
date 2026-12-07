@@ -21,7 +21,7 @@
       <div class="monitor-hostname">[% mon.hostname | html %]</div>
       [% END %]
     </div>
-    <span class="d-inline-flex flex-wrap gap-1">[% PROCESS status_badges s = d %]</span>
+    [% PROCESS status_badges s = d %]
   </div>
   <dl>
     <dt>Addresses</dt>
@@ -29,8 +29,8 @@
       [% FOR a = d.addresses %]
       <div class="monitor-address">
         <span class="monitor-family">[% a.family %]</span>
+        [% PROCESS health_mark h = a.health %]
         <span class="monitor-ip">[% a.ip | html %]</span>
-        [% PROCESS status_badges s = a %]
         [% IF paused_by_family.item(a.key) %]
           <span class="badge rounded-pill text-bg-warning">Paused by local clock check</span>
         [% END %]
