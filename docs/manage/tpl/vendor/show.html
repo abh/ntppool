@@ -7,6 +7,10 @@
 <div class="alert alert-success" role="status">[% agreement_msg | html %]</div>
 [% END %]
 
+[% IF checkout_msg %]
+<div class="alert alert-info" role="status">[% checkout_msg | html %]</div>
+[% END %]
+
 <div class="row">
     <div class="col-md-12">
         For help or questions, email <a href="mailto:vendors@ntppool.org?subject=Vendor%20DNS%20Zone%20(account%20[% account.id_token %])">vendors@ntppool.org</a>.

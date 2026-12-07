@@ -37,6 +37,45 @@ handle /api/v1/customer/cus_e2e_* {
 	header Content-Type application/json
 	respond `{"id":"{http.request.uri.path.file}","email":"refreshed@example.com"}` 200
 }
+# Checkout returns (Vendor.pm _update_subscription). The session ID
+# cs_e2e_<case>_<account token> picks the answer. checkout/complete is a form
+# POST, so its matchers read the body. <case> is:
+#   fail     checkout/complete fails like the gateway (500);
+#   sd500    complete saves a live subscription for the account, and
+#            checkout/session_data fails (500);
+#   nodebug  complete saves it, and session_data answers without debug.
+# Neither stub writes to the API: the fixture's own subscription seed is what
+# covers the zone.
+@checkout_complete_fail {
+	path /api/v1/checkout/complete
+	vars_regexp {http.request.body} ^session_id=cs_e2e_fail_
+}
+handle @checkout_complete_fail {
+	respond `{"message":"error id e2e-stub"}` 500
+}
+@checkout_complete {
+	path /api/v1/checkout/complete
+	vars_regexp checkout {http.request.body} ^session_id=cs_e2e_(?:sd500|nodebug)_(acc_[a-z0-9]+)$
+}
+handle @checkout_complete {
+	header Content-Type application/json
+	respond `{"account_token":"{re.checkout.1}","subscription":{"live_subscription":true,"status":"active"}}` 200
+}
+@checkout_session_data_500 {
+	path /api/v1/checkout/session_data
+	vars_regexp {query.session_id} ^cs_e2e_sd500_
+}
+handle @checkout_session_data_500 {
+	respond `{"message":"error id e2e-stub"}` 500
+}
+@checkout_session_data_nodebug {
+	path /api/v1/checkout/session_data
+	vars_regexp {query.session_id} ^cs_e2e_nodebug_
+}
+handle @checkout_session_data_nodebug {
+	header Content-Type application/json
+	respond `{"id":"{query.session_id}"}` 200
+}
 handle {
 	respond "stripe-gw stub: no stub for {path}" 502
 }

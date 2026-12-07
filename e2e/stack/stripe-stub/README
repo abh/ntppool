@@ -10,3 +10,10 @@ GET /api/v1/customer/cus_e2e_<id> -> {"id": <that ID>, "email": "refreshed@examp
 Written in stripe-stub.caddy, not a file: the ID is the request's. The e2e
 fixture customers (seed stripeCustomer) use it. cus_e2e_down_<id> answers 500
 like a failing gateway.
+POST /api/v1/checkout/complete and GET /api/v1/checkout/session_data
+Written in stripe-stub.caddy, keyed by the session ID
+cs_e2e_<case>_<account token> (the form body for complete, the query for
+session_data). cs_e2e_fail_ makes complete answer 500. For cs_e2e_sd500_ and
+cs_e2e_nodebug_, complete answers a live subscription for the account in the
+ID; session_data then answers 500 (sd500) or a body without debug (nodebug).
+Other session IDs get 502. The stub writes nothing to the API.

@@ -1,6 +1,6 @@
 import type { BrowserContext, Page } from "@playwright/test";
 import { installSession, loginAs, uniqueTestEmail } from "../lib/auth";
-import { expect, test, type Fixture, type StripeCustomerSeed, type SubscriptionStatus } from "../lib/fixtures";
+import { expect, test, type Fixture, type Fixtures, type StripeCustomerSeed, type SubscriptionStatus } from "../lib/fixtures";
 import { resolveDefaultAccountToken } from "../lib/accounts";
 import { realStripe } from "../lib/stripe";
 import { bust, errorAlerts, expectCleanPage, expectNoErrorBleed } from "../lib/helpers";
@@ -559,5 +559,71 @@ test.describe("subscription status label", () => {
     } finally {
       await admin.context.close();
     }
+  });
+});
+
+// Back from Checkout (Vendor.pm _update_subscription). The stripe-gw stub
+// picks its checkout/complete and checkout/session_data answers by the session
+// ID, cs_e2e_<case>_<account token> (stripe-stub.caddy). The fixture's own
+// subscription covers the zone, so the zone page has a real submit button.
+// In every case the zone stays New: nothing is submitted for the vendor
+// unless the session is known to be this zone's.
+test.describe("checkout return", () => {
+  test.skip(realStripe, "the session IDs are the stripe-gw stub's");
+
+  const PAID_SUBMIT_BELOW = "Your payment went through. Submit the zone below to finish.";
+
+  async function newCoveredZone(page: Page, context: BrowserContext, fixtures: Fixtures) {
+    const fixture = await fixtures.create({ subscription: { maxZones: 5, maxDevices: 50000 } });
+    await installSession(context, fixture.sessionToken);
+    const { idToken } = zoneUrlParams(await createNewZone(page, freshZoneData("cr")));
+    return { fixture, idToken };
+  }
+
+  function returnPath(fixture: Fixture, idToken: string, kind: string): string {
+    return `/manage/vendor/plan?id=${idToken}&a=${fixture.accountToken}&session_id=cs_e2e_${kind}_${fixture.accountToken}`;
+  }
+
+  for (const [kind, what] of [
+    ["sd500", "the session lookup fails"],
+    ["nodebug", "the session lookup has no return URL"],
+  ] as const) {
+    test(`a paid checkout whose zone can't be confirmed shows the zone to submit: ${what}`, async ({
+      page,
+      context,
+      fixtures,
+    }) => {
+      const { fixture, idToken } = await newCoveredZone(page, context, fixtures);
+
+      await expectCleanPage(page, returnPath(fixture, idToken, kind));
+      await expect(page.getByRole("status").filter({ hasText: PAID_SUBMIT_BELOW })).toBeVisible();
+      await expect(page.getByRole("button", { name: /^Submit for production/ })).toBeVisible();
+      expect((await getVendorZone(fixture.sessionToken, idToken)).status).toBe("New");
+    });
+  }
+
+  test("a checkout the gateway can't complete says the payment went through and offers a retry", async ({
+    page,
+    context,
+    fixtures,
+  }) => {
+    const { fixture, idToken } = await newCoveredZone(page, context, fixtures);
+
+    const path = returnPath(fixture, idToken, "fail");
+    const response = await page.goto(path);
+    expect(response?.status()).toBe(500);
+    await expectNoErrorBleed(page, path);
+    await expect(
+      page.getByRole("alert").filter({ hasText: "Your payment went through, but we couldn't record the subscription yet." }),
+    ).toBeVisible();
+    const retry = new URL(
+      (await page.getByRole("link", { name: "Try again" }).getAttribute("href"))!,
+      page.url(),
+    );
+    expect(retry.pathname).toBe("/manage/vendor/plan");
+    expect(retry.searchParams.get("session_id")).toBe(`cs_e2e_fail_${fixture.accountToken}`);
+    expect(retry.searchParams.get("id")).toBe(idToken);
+    expect(retry.searchParams.get("a")).toBe(fixture.accountToken);
+    expect((await getVendorZone(fixture.sessionToken, idToken)).status).toBe("New");
   });
 });

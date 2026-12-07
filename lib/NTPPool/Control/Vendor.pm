@@ -891,24 +891,40 @@ sub _edit_zone {
     return $result->{data}{zone};
 }
 
+# _checkout_matches_zone tells whether the Checkout session was started for
+# this zone of this account: 'match', 'mismatch', or 'unknown' when the
+# gateway call failed or its answer has no return URL. It warns for
+# 'mismatch' and 'unknown' and renders nothing.
 sub _checkout_matches_zone {
     my ($session_id, $account_token, $zone_id) = @_;
     my $result = NP::Stripe::checkout_session_data($session_id);
     if ($result->{error}) {
-        warn "Failed to verify checkout return URL: $result->{error}";
-        return 0;
+        warn "Failed to verify checkout return URL for session $session_id: "
+          . $result->{error};
+        return 'unknown';
     }
 
     # Stripe stores this URL when the server creates the Checkout session.
-    my $success_url = $result->{debug}{success_url} or return 0;
-    my $url         = URI->new($success_url);
-    return 0
-      unless ($url->scheme // '') =~ /\Ahttps?\z/ && $url->path eq '/manage/vendor/plan';
-    my %params = $url->query_form;
-    return
-         !exists $params{existing_zones}
+    my $success_url = $result->{debug} && $result->{debug}{success_url};
+    unless ($success_url) {
+        warn "checkout session $session_id: the gateway sent no success_url";
+        return 'unknown';
+    }
+
+    my $url = URI->new($success_url);
+    my %params =
+      ($url->scheme // '') =~ /\Ahttps?\z/ && $url->path eq '/manage/vendor/plan'
+      ? $url->query_form
+      : ();
+    return 'match'
+      if %params
+      && !exists $params{existing_zones}
       && ($params{a}  // '') eq $account_token
       && ($params{id} // '') eq $zone_id;
+
+    warn "checkout session $session_id was not started for zone $zone_id"
+      . " of account $account_token";
+    return 'mismatch';
 }
 
 sub _update_subscription {
@@ -917,8 +933,23 @@ sub _update_subscription {
     my $result = NP::Stripe::complete_checkout($session_id);
 
     if ($result->{error}) {
-        warn "Failed to complete checkout: $result->{error}";
-        return 500, "Failed to process subscription";
+
+        # The error carries the gateway's request ID.
+        warn "Failed to complete checkout session $session_id: $result->{error}";
+
+        # Stripe only sends the vendor back here after the payment, so say
+        # so. checkout/complete reads the session from Stripe again, so the
+        # same return URL can finish it.
+        $self->tpl_param(
+            'checkout_retry_url',
+            $self->manage_url(
+                '/manage/vendor/plan',
+                {   session_id => $session_id,
+                    ($zone_id ? (id => $zone_id) : (existing_zones => 1)),
+                }
+            )
+        );
+        return 500, $self->evaluate_template('tpl/vendor/checkout_unrecorded.html');
     }
 
     my $subscription = $result->{subscription};
@@ -929,8 +960,19 @@ sub _update_subscription {
         # Require that account before redirecting or continuing zone submission.
         my $token = $result->{account_token} // '';
         if ($token && $token eq ($account->{id_token} // '')) {
-            return $self->render_submit($zone_id)
-              if $zone_id && _checkout_matches_zone($session_id, $token, $zone_id);
+            if ($zone_id) {
+                my $binding = _checkout_matches_zone($session_id, $token, $zone_id);
+                return $self->render_submit($zone_id) if $binding eq 'match';
+
+                # The subscription is saved, but this session couldn't be
+                # tied to the zone. Show the zone so the vendor can submit
+                # it themselves.
+                if ($binding eq 'unknown') {
+                    $self->tpl_param('checkout_msg',
+                        "Your payment went through. Submit the zone below to finish.");
+                    return $self->render_zone($zone_id);
+                }
+            }
             return $self->redirect($self->manage_url('/manage/vendor', {a => $token}));
         }
         warn
