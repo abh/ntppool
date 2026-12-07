@@ -159,9 +159,9 @@ NP::CAPI::ServerManagement - ConnectRPC client for ServerManagementService
 
     # MoveServer moves one or more servers to a different account
     # Authentication: Required via session middleware
-    # Authorization: a member of the selected account moves its servers;
-    # support_staff may move any server. The user must also be a member of the
-    # target account, or support_staff.
+    # Authorization: the user must be a member of both the source and the
+    # target account, or support_staff. No account needs to be selected in
+    # the session.
     my $result = move_server(
         $self->api_auth_params,      # Provides auth and context
         account => $account->{id_token},
@@ -626,11 +626,16 @@ Hashref with structure:
                 netspeed_target => ...,  # int - netspeed_target is the maximum netspeed in Kbit/s, set by the owner.
                 #   Set only for support_staff callers, with netspeed_limit and
                 #   netspeed_ramp; other callers see the target in netspeed.
-                netspeed_limit => ...,  # string (enum: NetspeedLimit) - netspeed_limit is why the published netspeed is below netspeed_target.
-                #   Set only for support_staff callers.
+                netspeed_limit => ...,  # string (enum: NetspeedLimit) - netspeed_limit is why the published netspeed, or netspeed_simulated
+                #   when set, is below netspeed_target. Set only for support_staff callers.
                 netspeed_ramp => ...,  # string - netspeed_ramp is the kind of the server's current ramp: "new", "slow",
                 #   "recovery" or "increase", or empty without one. Set only for
                 #   support_staff callers.
+                netspeed_simulated => ...,  # int - netspeed_simulated is the weight the netspeed controller calculated in
+                #   observe mode, which it doesn't publish: what apply mode would publish.
+                #   Set only for support_staff callers, and only while it differs from
+                #   netspeed. netspeed_limit is then why this weight is below
+                #   netspeed_target.
             },  # hashref (Server)
         },
         error        => undef,       # Error message (if any)
@@ -907,11 +912,16 @@ Hashref with structure:
                 netspeed_target => ...,  # int - netspeed_target is the maximum netspeed in Kbit/s, set by the owner.
                 #   Set only for support_staff callers, with netspeed_limit and
                 #   netspeed_ramp; other callers see the target in netspeed.
-                netspeed_limit => ...,  # string (enum: NetspeedLimit) - netspeed_limit is why the published netspeed is below netspeed_target.
-                #   Set only for support_staff callers.
+                netspeed_limit => ...,  # string (enum: NetspeedLimit) - netspeed_limit is why the published netspeed, or netspeed_simulated
+                #   when set, is below netspeed_target. Set only for support_staff callers.
                 netspeed_ramp => ...,  # string - netspeed_ramp is the kind of the server's current ramp: "new", "slow",
                 #   "recovery" or "increase", or empty without one. Set only for
                 #   support_staff callers.
+                netspeed_simulated => ...,  # int - netspeed_simulated is the weight the netspeed controller calculated in
+                #   observe mode, which it doesn't publish: what apply mode would publish.
+                #   Set only for support_staff callers, and only while it differs from
+                #   netspeed. netspeed_limit is then why this weight is below
+                #   netspeed_target.
             },  # hashref (Server) - The verified server with complete details
         },
         error        => undef,       # Error message (if any)
@@ -1028,11 +1038,16 @@ Hashref with structure:
                 netspeed_target => ...,  # int - netspeed_target is the maximum netspeed in Kbit/s, set by the owner.
                 #   Set only for support_staff callers, with netspeed_limit and
                 #   netspeed_ramp; other callers see the target in netspeed.
-                netspeed_limit => ...,  # string (enum: NetspeedLimit) - netspeed_limit is why the published netspeed is below netspeed_target.
-                #   Set only for support_staff callers.
+                netspeed_limit => ...,  # string (enum: NetspeedLimit) - netspeed_limit is why the published netspeed, or netspeed_simulated
+                #   when set, is below netspeed_target. Set only for support_staff callers.
                 netspeed_ramp => ...,  # string - netspeed_ramp is the kind of the server's current ramp: "new", "slow",
                 #   "recovery" or "increase", or empty without one. Set only for
                 #   support_staff callers.
+                netspeed_simulated => ...,  # int - netspeed_simulated is the weight the netspeed controller calculated in
+                #   observe mode, which it doesn't publish: what apply mode would publish.
+                #   Set only for support_staff callers, and only while it differs from
+                #   netspeed. netspeed_limit is then why this weight is below
+                #   netspeed_target.
             },  # hashref (Server) - The server being verified with complete details
             already_verified => ...,  # bool - Whether the server is already verified
             #   If true, Perl should redirect to the server's manage page
@@ -1113,9 +1128,9 @@ sub get_server_verification {
 
 MoveServer moves one or more servers to a different account
 Authentication: Required via session middleware
-Authorization: a member of the selected account moves its servers;
-support_staff may move any server. The user must also be a member of the
-target account, or support_staff.
+Authorization: the user must be a member of both the source and the
+target account, or support_staff. No account needs to be selected in
+the session.
 
 B<Arguments:>
 
@@ -1125,13 +1140,11 @@ B<Arguments:>
         server_ips => $value,       # arrayref[string] - server_ips is the list of server IPs to move (required, at least 1)
         target_account_id_token => $value,       # string - target_account_id_token is the destination account (required). The
         #   user must be a member of it, or support_staff.
-        source_account_id_token => $value,       # string - source_account_id_token, when set, is the account the caller expects
-        #   the servers to be in. All the servers are locked and checked against
-        #   it first, for support_staff too, and if any isn't there (for example
-        #   because it was moved after the caller listed it) none of them move.
-        #   For anyone but support_staff it must be the selected account. Unset,
-        #   each server moves or fails on its own, and support_staff can move a
-        #   server from any account.
+        source_account_id_token => $value,       # string - source_account_id_token is the account the servers are in
+        #   (required). The user must be able to change servers in it: a member,
+        #   or support_staff. All the servers are locked and checked against it
+        #   first, and if any isn't there (for example because it was moved after
+        #   the caller listed it) none of them move.
     );
 
 B<Returns:>
@@ -1150,16 +1163,19 @@ Hashref with structure:
                 error => ...,  # string
             },
             # ... more items
-        ],  # arrayref[hashref (ServerMoveResult)] - results contains move result for each requested server
+        ],  # arrayref[hashref (ServerMoveResult)] - results has one result per distinct requested IP, in request order,
+            #   with the canonical form of the IP (an input that isn't an IP address
+            #   as given). The move is all or nothing: either every result succeeded
+            #   or none did.
             servers_moved_count => ...,  # int - servers_moved_count is count of successfully moved servers
             servers_failed_count => ...,  # int - servers_failed_count is count of failed moves
             target_account => {
                 id_token => ...,  # string - id_token is the public account identifier
-                display_name => ...,  # string - display_name is the account's display name
+                display_name => ...,  # string - display_name is the account name, or the organization name when the
+                #   account has no name, or id_token when it has neither
                 public_url => ...,  # string - public_url is the URL to the account's public profile page
                 public_profile => ...,  # bool - public_profile indicates if the account profile is publicly visible
-            },  # hashref (AccountInfo) - target_account is the account the servers were moved to. Only
-            #   id_token and display_name (the account name) are set.
+            },  # hashref (AccountInfo) - target_account is the account the servers were moved to.
         },
         error        => undef,       # Error message (if any)
         trace_id     => "...",       # OpenTelemetry trace ID
@@ -1173,7 +1189,10 @@ The C<data> field contains:
 
 =item * B<results> (arrayref[hashref (ServerMoveResult)])
 
-results contains move result for each requested server
+results has one result per distinct requested IP, in request order,
+with the canonical form of the IP (an input that isn't an IP address
+as given). The move is all or nothing: either every result succeeded
+or none did.
 
 
 =item * B<servers_moved_count> (int)
@@ -1188,8 +1207,7 @@ servers_failed_count is count of failed moves
 
 =item * B<target_account> (hashref (AccountInfo))
 
-target_account is the account the servers were moved to. Only
-id_token and display_name (the account name) are set.
+target_account is the account the servers were moved to.
 
 
 =back

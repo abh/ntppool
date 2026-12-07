@@ -344,11 +344,16 @@ Hashref with structure:
                 netspeed_target => ...,  # int - netspeed_target is the maximum netspeed in Kbit/s, set by the owner.
                 #   Set only for support_staff callers, with netspeed_limit and
                 #   netspeed_ramp; other callers see the target in netspeed.
-                netspeed_limit => ...,  # string (enum: NetspeedLimit) - netspeed_limit is why the published netspeed is below netspeed_target.
-                #   Set only for support_staff callers.
+                netspeed_limit => ...,  # string (enum: NetspeedLimit) - netspeed_limit is why the published netspeed, or netspeed_simulated
+                #   when set, is below netspeed_target. Set only for support_staff callers.
                 netspeed_ramp => ...,  # string - netspeed_ramp is the kind of the server's current ramp: "new", "slow",
                 #   "recovery" or "increase", or empty without one. Set only for
                 #   support_staff callers.
+                netspeed_simulated => ...,  # int - netspeed_simulated is the weight the netspeed controller calculated in
+                #   observe mode, which it doesn't publish: what apply mode would publish.
+                #   Set only for support_staff callers, and only while it differs from
+                #   netspeed. netspeed_limit is then why this weight is below
+                #   netspeed_target.
             },
             # ... more items
         ],  # arrayref[hashref (Server)] - Server summaries include hostname, score, pool and deletion state, zones,

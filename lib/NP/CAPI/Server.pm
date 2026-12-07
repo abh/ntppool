@@ -218,11 +218,16 @@ Hashref with structure:
                 netspeed_target => ...,  # int - netspeed_target is the maximum netspeed in Kbit/s, set by the owner.
                 #   Set only for support_staff callers, with netspeed_limit and
                 #   netspeed_ramp; other callers see the target in netspeed.
-                netspeed_limit => ...,  # string (enum: NetspeedLimit) - netspeed_limit is why the published netspeed is below netspeed_target.
-                #   Set only for support_staff callers.
+                netspeed_limit => ...,  # string (enum: NetspeedLimit) - netspeed_limit is why the published netspeed, or netspeed_simulated
+                #   when set, is below netspeed_target. Set only for support_staff callers.
                 netspeed_ramp => ...,  # string - netspeed_ramp is the kind of the server's current ramp: "new", "slow",
                 #   "recovery" or "increase", or empty without one. Set only for
                 #   support_staff callers.
+                netspeed_simulated => ...,  # int - netspeed_simulated is the weight the netspeed controller calculated in
+                #   observe mode, which it doesn't publish: what apply mode would publish.
+                #   Set only for support_staff callers, and only while it differs from
+                #   netspeed. netspeed_limit is then why this weight is below
+                #   netspeed_target.
             },  # hashref (Server) - server contains the complete server information
         },
         error        => undef,       # Error message (if any)
@@ -313,7 +318,8 @@ Hashref with structure:
         data         => {            # Response data
             account => {
                 id_token => ...,  # string - id_token is the public account identifier
-                display_name => ...,  # string - display_name is the account's display name
+                display_name => ...,  # string - display_name is the account name, or the organization name when the
+                #   account has no name, or id_token when it has neither
                 public_url => ...,  # string - public_url is the URL to the account's public profile page
                 public_profile => ...,  # bool - public_profile indicates if the account profile is publicly visible
             },  # hashref (AccountInfo) - account contains the account information
@@ -351,11 +357,16 @@ Hashref with structure:
                 netspeed_target => ...,  # int - netspeed_target is the maximum netspeed in Kbit/s, set by the owner.
                 #   Set only for support_staff callers, with netspeed_limit and
                 #   netspeed_ramp; other callers see the target in netspeed.
-                netspeed_limit => ...,  # string (enum: NetspeedLimit) - netspeed_limit is why the published netspeed is below netspeed_target.
-                #   Set only for support_staff callers.
+                netspeed_limit => ...,  # string (enum: NetspeedLimit) - netspeed_limit is why the published netspeed, or netspeed_simulated
+                #   when set, is below netspeed_target. Set only for support_staff callers.
                 netspeed_ramp => ...,  # string - netspeed_ramp is the kind of the server's current ramp: "new", "slow",
                 #   "recovery" or "increase", or empty without one. Set only for
                 #   support_staff callers.
+                netspeed_simulated => ...,  # int - netspeed_simulated is the weight the netspeed controller calculated in
+                #   observe mode, which it doesn't publish: what apply mode would publish.
+                #   Set only for support_staff callers, and only while it differs from
+                #   netspeed. netspeed_limit is then why this weight is below
+                #   netspeed_target.
             },
             # ... more items
         ],  # arrayref[hashref (Server)] - servers contains all active servers for this account
