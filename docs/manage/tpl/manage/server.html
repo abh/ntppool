@@ -1,7 +1,6 @@
 <a name="s-[% server.ip %]"></a>
 <span id="server_[% server.id %]">
-    [% can_edit_server = server.netspeed_options.size > 0 %]
-    [% IF can_edit_server %]
+    [% IF can_edit %]
     <form method="post" action="/manage/server/update/server">
         <input type="hidden" name="auth_token" value="[% combust.auth_token %]">
         <input type="hidden" name="a" value="[% combust.current_account.id_token %]">
@@ -11,7 +10,7 @@
         IP: <b><a href="[% IF combust.user_is_support_staff %][% combust.manage_url(server.url, { a => combust.current_account.id_token }) %][% ELSE %][% combust.www_url(server.url) %][% END %]">[% server.ip | html %]</a></b>
         [% IF server.verification.verified_on %]
         &nbsp;&check; <!-- &#x2705; -->
-        [% ELSIF can_edit_server %]
+        [% ELSIF can_edit %]
         <br>
         <a href="[% combust.manage_url('/manage/server/verify/', server => server.ip) %]">&cross;</a>
         <a href="[% combust.manage_url('/manage/server/verify/', server => server.ip) %]">Unverified</a>
@@ -35,8 +34,9 @@
 
         <a href="#netspeed">Net speed</a>:
         <span id="netspeed_[% server.id %]">[% INCLUDE tpl/manage/netspeed.html %]</span>
-        [% IF can_edit_server %]
+        [% IF can_edit %]
         <input type="hidden" name="server" value="[% server.id %]">
+        [% IF server.netspeed_options.size %]
         |
         <select name="netspeed"
                 hx-post="/manage/server/update/netspeed"
@@ -70,13 +70,14 @@
             <input type="submit" name="Update" value="Update">
         </noscript>
         [% END %]
+        [% END %]
         [% IF error %]
         <div class="mt-2">
             [% PROCESS tpl/common/error_alert.html %]
         </div>
         [% END %]
 
-        [% IF can_edit_server %]
+        [% IF can_edit %]
         <br>
         [% IF server.deletion_on %]
         <input type="submit" name="Delete" class="btn btn-outline-secondary btn-sm" value="Cancel Deletion">

@@ -3,7 +3,7 @@ import { renameAccount, uniqueAccountName } from "../lib/accounts";
 import { installSession, mintSession, uniqueTestEmail } from "../lib/auth";
 import { bust, expectNoErrorBleed } from "../lib/helpers";
 import { expect, test, type Fixture } from "../lib/fixtures";
-import { getServer, serverListUrl } from "../lib/servers";
+import { getServer, serverListUrl, swapNetspeed } from "../lib/servers";
 
 // Moving servers to another account.
 //
@@ -18,6 +18,9 @@ import { getServer, serverListUrl } from "../lib/servers";
 // servers between fixture accounts.
 
 const MOVE_FORM = 'form[action="/manage/servers/move"]';
+const MOVE_LINK = 'a[href*="/manage/servers/move"]';
+const ADD_FORM = 'form[action="/manage/server/add#add"]';
+const VERIFY_MESSAGE = "Please verify your servers before adding more.";
 
 function movePath(accountToken: string): string {
   return `/manage/servers/move?a=${encodeURIComponent(accountToken)}`;
@@ -165,7 +168,36 @@ test("staff roles that can't change an account's servers don't get the move page
   await expectNoErrorBleed(page);
   await expect(page.getByText(source.servers[0].ip).first()).toBeVisible();
 
+  // GetAccountServers' can_edit is false for this session, so the list has
+  // none of the controls for changing the account's servers.
+  await expect(page.locator(MOVE_LINK)).toHaveCount(0);
+  await expect(page.locator(ADD_FORM)).toHaveCount(0);
+  await expect(page.getByText(VERIFY_MESSAGE)).toHaveCount(0);
+  const server = page.locator(`#server_${source.servers[0].serverId}`);
+  await expect(server).toBeVisible();
+  await expect(server.locator('select[name="netspeed"]')).toHaveCount(0);
+  await expect(server.locator('input[name="Delete"]')).toHaveCount(0);
+
   const response = await page.goto(bust(movePath(source.accountToken)));
   expect(response?.status()).toBe(403);
   await expect(page.locator(MOVE_FORM)).toHaveCount(0);
+});
+
+test("an owner gets the move link, the add form and the server controls", async ({ page, context, fixtures }) => {
+  const fixture = await fixtures.create({ servers: [{ ipVersion: 4, verified: true }] });
+  await installSession(context, fixture.sessionToken);
+
+  const list = await page.goto(bust(serverListUrl(fixture.accountToken)));
+  expect(list?.status()).toBe(200);
+  await expectNoErrorBleed(page);
+  await expect(page.locator(MOVE_LINK)).toBeVisible();
+  await expect(page.locator(ADD_FORM)).toBeVisible();
+  await expect(page.getByText(VERIFY_MESSAGE)).toHaveCount(0);
+
+  // The HTMX netspeed update renders the server fragment on its own
+  // (handle_update_netspeed); it keeps the controls.
+  const server = await swapNetspeed(page, fixture.servers[0], "1500");
+  await expect(server.locator('select[name="netspeed"]')).toBeVisible();
+  await expect(server.locator('input[name="Delete"]')).toBeAttached();
+  await expect(server.locator('form[action="/manage/server/update/server"]')).toBeAttached();
 });

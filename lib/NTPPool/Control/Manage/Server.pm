@@ -111,6 +111,12 @@ sub show_manage {
     }
     $self->tpl_param('servers', $servers);
 
+    # The API says whether this user may change the account's servers. Staff
+    # roles that can only look (vendor_admin, monitor_admin on an account
+    # they aren't in) get no add form, move link or server controls. On an
+    # API error it is false, and the error is all the page shows.
+    $self->tpl_param('can_edit', $result->{data}{can_edit} ? 1 : 0);
+
     my @server_ids = map { $_->{id} } @$servers;
 
     if ($self->user_is_any_staff) {
@@ -424,6 +430,10 @@ sub handle_update_netspeed {
         }
         $self->tpl_param('server', $server);
 
+        # req_server asked the API for edit permission, so this user can
+        # edit the server.
+        $self->tpl_param('can_edit', 1);
+
         if ($api_response->{error}) {
             my %fallback_message = (
                 failed_precondition =>
@@ -443,7 +453,8 @@ sub handle_update_netspeed {
     return $self->redirect('/manage/servers') unless $self->is_htmx;
 
     # Default return for HTMX requests without netspeed parameter
-    $self->tpl_param('server', $server);
+    $self->tpl_param('server',   $server);
+    $self->tpl_param('can_edit', 1);
     return OK, $self->evaluate_template('tpl/manage/server.html');
 }
 

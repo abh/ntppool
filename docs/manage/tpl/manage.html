@@ -22,17 +22,19 @@
     <div class="col-[% add_col %] col-md-[% add_col + 1 %]">
         <div>
             <a name="add"></a>
-            [% IF combust.current_account.permissions.can_add_servers %]
+            [% IF can_edit && combust.current_account.permissions.can_add_servers %]
             [% PROCESS tpl/manage/add_form.html %]
-            [% ELSE %]
+            [% ELSIF can_edit %]
             <p><span class="error">Please verify your servers before adding more.</span></p>
             [% END %]
         </div>
 
         [% IF servers.size > 0 %]
+        [% IF can_edit %]
         <div class="">
             <a href="[% combust.manage_url('/manage/servers/move') %]">Move servers to another account</a>
         </div>
+        [% END %]
 
         [% PROCESS tpl/manage/servers_help.html %]
         [% END %]
