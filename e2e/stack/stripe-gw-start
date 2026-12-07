@@ -16,8 +16,11 @@ STRIPE_SHARED=${STRIPE_SHARED:-/stripe-shared}
 
 # One 60 s budget for all files.
 i=0
+# Callers authenticate with the stack's client key. There is no Kubernetes
+# service account token here, so workload tokens are off.
 CLIENT_KEYS_FILE="$APIBIN/stripe-gw-client-key"
 API_AUTH_MODE=enforce
+workload_tokens=off
 for f in "$APIBIN/stripe-gw-api-key" "$CLIENT_KEYS_FILE" "$STRIPE_SHARED/webhook-secret"; do
     while [ ! -s "$f" ]; do
         i=$((i + 1))
@@ -32,7 +35,7 @@ done
 API_KEY=$(cat "$APIBIN/stripe-gw-api-key")
 STRIPE_WEBHOOK_SECRET=$(cat "$STRIPE_SHARED/webhook-secret")
 STRIPE_EXTRA_METADATA="e2e_stack=$E2E_STACK_ID"
-export API_KEY STRIPE_WEBHOOK_SECRET STRIPE_EXTRA_METADATA CLIENT_KEYS_FILE API_AUTH_MODE
+export API_KEY STRIPE_WEBHOOK_SECRET STRIPE_EXTRA_METADATA CLIENT_KEYS_FILE API_AUTH_MODE workload_tokens
 
 # stripe-gw reads tpl/ and assets/ relative to its directory; CI starts the
 # step in the workspace instead of the image's WORKDIR.

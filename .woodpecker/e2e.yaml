@@ -30,11 +30,11 @@ variables:
   # sha-xxxxxxx (main) or x.y.z (a release). The api and api-dev images
   # have no `api e2e` commands. e2e/stack/api-image holds just the image
   # name on one line (no comments).
-  - &api_image ${API_IMAGE:-harbor.ntppool.org/ntporg/api-e2e:0.18.0}
+  - &api_image ${API_IMAGE:-harbor.ntppool.org/ntporg/api-e2e:sha-eff3dfd6}
 
   # The stripe-gw image for real-Stripe runs, pinned the same way: also in
   # e2e/stack/stripe-gw-image, and check-api-pin compares the two.
-  - &stripe_gw_image ${STRIPE_GW_IMAGE:-harbor.ntppool.org/ntporg/stripe-gw:0.12.1}
+  - &stripe_gw_image ${STRIPE_GW_IMAGE:-harbor.ntppool.org/ntporg/stripe-gw:sha-a42154eb}
 
   # When the real-Stripe steps run (the suite against the real stripe-gw and
   # the Stripe test sandbox; e2e/README.md "Real Stripe on the stack"). One
@@ -54,6 +54,7 @@ variables:
       - docs/manage/tpl/vendor/**
       - docs/manage/tpl/vendor.html
       - e2e/tests/stripe-checkout.spec.ts
+      - e2e/tests/stripe-gw-auth.spec.ts
       - e2e/tests/vendor-invoice.spec.ts
       - e2e/lib/subscriptions.ts
       - e2e/lib/stripe.ts
@@ -244,6 +245,9 @@ steps:
       <<: [*db_env, *site_env, *auth0_env]
       API_HOST: https://api.ntppool.test
       CONNECTOR_RESOURCE: https://mcp.ntppool.test/mcp
+      # No Kubernetes service account token here; the website uses its
+      # service key (as in compose.yaml).
+      workload_tokens: "off"
     entrypoint:
       - /bin/sh
       - -c
