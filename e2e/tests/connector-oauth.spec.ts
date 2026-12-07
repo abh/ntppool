@@ -191,6 +191,17 @@ test.describe("connector OAuth", () => {
     expect(location.searchParams.has("code")).toBe(false);
   });
 
+  // The API lets any active staff role approve a connector, so each role gets
+  // the link to the page where grants are reviewed and revoked.
+  for (const role of ["grantMonitorAdmin", "grantVendorAdmin"] as const) {
+    test(`staff role ${role} gets the Connected apps link`, async ({ page, context }) => {
+      await loginAs(context, uniqueTestEmail("oauth-role"), { [role]: true });
+      const response = await page.goto("/manage/servers");
+      expect(response?.status()).toBe(200);
+      await expect(page.getByRole("link", { name: "Connected apps", exact: true }).first()).toBeAttached();
+    });
+  }
+
   test("consent submitted after the session ends asks to log in again", async ({ page, context }) => {
     await loginAs(context, uniqueTestEmail("oauth-staff"), { grantStaff: true });
     const query = authQuery();
