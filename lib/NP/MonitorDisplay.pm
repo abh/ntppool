@@ -98,7 +98,6 @@ sub monitor_display {
               ip       => $row->{ip},
               id       => $row->{id},
               id_token => $row->{id_token},
-              asn      => $row->{asn},
           };
     }
 
@@ -134,6 +133,16 @@ sub monitor_display {
     }
 
     my %d = (addresses => \@addresses);
+
+    # The ASNs of the addresses, each once: one when both addresses are in
+    # the same network (the common case), two when they differ. An address
+    # without a known ASN adds nothing.
+    my %seen_asn;
+    $d{asns} = [
+        grep { !$seen_asn{$_->{number}}++ }
+        grep { $_ && $_->{number} }
+        map  { $mon->{$_->{key}}{asn} } @addresses
+    ];
     $d{badge_groups} = [grep { @{$_->{badges}} } @groups];
     $d{client}       = _client($head->{client_version});
 

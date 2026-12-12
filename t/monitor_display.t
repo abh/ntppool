@@ -80,14 +80,23 @@ is scalar @{$d->{addresses}},  2,         'two addresses';
 is $d->{addresses}[0]{family}, 'IPv4',    'IPv4 first';
 is $d->{addresses}[0]{status}, undef,     'no status next to the address';
 
-# each address keeps its own ASN; an address without one has none
-my $with_asn = monitor_display(
-    {   ipv4 => $addr->('192.0.2.11', 'active', asn => {number => 64496, name => 'Example'}),
-        ipv6 => $addr->('2001:db8::11', 'active')
-    }
-);
-is_deeply [map { $_->{asn} } @{$with_asn->{addresses}}],
-  [{number => 64496, name => 'Example'}, undef], 'address ASN';
+# the ASNs, each once: two when the addresses differ, one when they share
+# it; an address without one adds nothing
+my $asn_a = {number => 64496, name => 'Example'};
+my $asn_b = {number => 64497, name => 'Other'};
+my $asns  = sub {
+    my ($v4, $v6) = @_;
+    my $d = monitor_display(
+        {   ipv4 => $addr->('192.0.2.11',   'active', asn => $v4),
+            ipv6 => $addr->('2001:db8::11', 'active', asn => $v6)
+        }
+    );
+    return [map { $_->{number} } @{$d->{asns}}];
+};
+is_deeply $asns->($asn_a, $asn_b),    [64496, 64497], 'different ASNs';
+is_deeply $asns->($asn_a, {%$asn_a}), [64496],        'same ASN once';
+is_deeply $asns->($asn_a, undef),     [64496],        'one address without an ASN';
+is_deeply $asns->(undef,  undef),     [],             'no ASN';
 
 # single address: API leaves combined_* and client_version empty
 $d = monitor_display(
@@ -121,9 +130,9 @@ $d = monitor_display(
     }
 );
 is_deeply groups($d),
-  [ ['',     'Connection Active'],
-    ['IPv4', 'IPv4 status active'],
-    ['IPv6', 'IPv6 status testing']
+  [   ['',     'Connection Active'],
+      ['IPv4', 'IPv4 status active'],
+      ['IPv6', 'IPv6 status testing']
   ],
   'shared connection, then one status per address';
 is $d->{addresses}[1]{health}{class},   'success', 'testing and connected is healthy';
