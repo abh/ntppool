@@ -1,102 +1,108 @@
 [% UNLESS combust.user; RETURN; END; %]
 
-<ul id="manage-sidebar" class="manage-sidebar nav nav-pills flex-column">
+<div class="manage-sidebar">
+    <div id="manage-account-heading[% sidebar_context %]" class="small fw-semibold text-body-secondary px-3">
+        Current account
+    </div>
+    <ul class="nav nav-pills flex-column" aria-labelledby="manage-account-heading[% sidebar_context %]">
+        <li class="nav-item dropdown">
+            <a class="nav-link dropdown-toggle account-name" data-bs-toggle="dropdown" href="#" role="button"
+                aria-haspopup="true" aria-expanded="false">
+                <b>[% account.account_id ? account.name : "New account" | html %]</b>
+            </a>
+            <div class="dropdown-menu">
+                [% FOR a = user_accounts %]
+                <a class="dropdown-item [% account.account_id == a.account_id ? 'active' : '' %]"
+                    href="[% combust.current_url(a => a.id_token) | html %]">[% a.name | html %]</a>
+                [% END %]
+                <div class="dropdown-divider"></div>
+                <form action="/manage/account" method="post">
+                    <input type="hidden" name="auth_token" value="[% combust.auth_token %]">
+                    <input type="hidden" name="a" value="new">
+                    <input type="hidden" name="new_form" value="1">
+                    <button class="dropdown-item" type="submit">New account</button>
+                </form>
+                [% IF user_invites && user_invites.size %]
+                <a class="dropdown-item" href="/manage/account/invites/">
+                    Invitations <span class="badge text-bg-primary">[% user_invites.size %]</span>
+                </a>
+                [% END %]
+            </div>
+        </li>
 
+        <li class="nav-item">
+            <a class="nav-link [% page.is_servers ? " active" : "" %]" href="[% combust.manage_url('/manage/servers') %]">
+                Servers</a>
+        </li>
+
+        [% IF combust.system_setting('vendors') %]
+        <li class="nav-item">
+            <a class="nav-link [% page.is_vendor ? " active" : "" %]" href="[% combust.manage_url('/manage/vendor') %]">NTP
+                DNS Zones</a>
+        </li>
+        [% END %]
+
+        [% IF combust.system_setting('monitors') AND combust.monitor_eligibility.enabled %]
+        <li class="nav-item">
+            <a class="nav-link [% page.is_monitors ? " active" : "" %]" href="[% combust.manage_url('/manage/monitors') %]">
+                Monitors
+                [% IF combust.monitor_eligibility.can_register %]
+                    <span class="badge text-bg-success">+</span>
+                [% END %]
+            </a>
+        </li>
+        [% END %]
+        <li class="nav-item">
+            <a class="nav-link [% page.is_account ? 'active' : '' %]" href="[% combust.manage_url('/manage/account') %]">
+                Manage account</a>
+        </li>
+    </ul>
 
     [% IF combust.user_is_any_staff %]
-    <li class="nav-item">
-        <a class="nav-link [% page.is_admin ? " active" : "" %]" href="[% combust.manage_url('/manage/admin') %]">Admin
-            search</a>
-    </li>
-    [% END %]
-
-    [% IF combust.user.privileges.monitor_admin %]
-    <li class="nav-item">
-        <a class="nav-link [% page.is_admin_monitors ? " active" : "" %]" href="[% combust.manage_url('/manage/monitors/admin') %]">
-            <i class="fa fa-tachometer-alt"></i> Monitor Admin
-        </a>
-    </li>
-    [% END %]
-
-    <li class="nav-item dropdown">
-        <a class="nav-link dropdown-toggle account-name" data-bs-toggle="dropdown"  href="#" role="button"
-            aria-haspopup="true" aria-expanded="false">
-            <b>[% account.account_id ? account.name : "New account" | html %]</b>
-        </a>
-        <div class="dropdown-menu">
-            [% FOR a = user_accounts %]
-            <a class="dropdown-item [% account.account_id == a.account_id ? 'active' : '' %]"
-                href="[% combust.current_url(a => a.id_token) | html %]">[% a.name | html %]</a>
-            [% END %]
-            <div class="dropdown-divider"></div>
-            <div class="d-flex justify-content-between">
-                <a class="dropdown-item dropdown-item-manage-account"
-                    href="[% combust.manage_url('/manage/account') %]">Manage account</a>
-                <div class="dropdown-item">
-                    <form action="/manage/account" method="post" class="form-inline px-2 justify-content-end">
-                        <input type="hidden" name="auth_token" value="[% combust.auth_token %]">
-                        <input type="hidden" name="a" value="new">
-                        <input type="hidden" name="new_form" value="1">
-                        <button class="btn btn-light btn-sm" type="submit">New account</button>
-                    </form>
-                </div>
-            </div>
-            [% IF user_invites && user_invites.size %]
-            <div class="dropdown-item">
-                <a type="button" class="btn btn-light btn-sm" href="/manage/account/invites/">
-                    Invitations <span class="badge badge-primary">[% user_invites.size %]</span>
-                </a>
-            </div>
-            [% END %]
+    <div class="border-top mt-2 pt-2">
+        <div id="manage-admin-heading[% sidebar_context %]" class="small fw-semibold text-body-secondary px-3">
+            Admin
         </div>
-    </li>
+        <ul class="nav nav-pills flex-column" aria-labelledby="manage-admin-heading[% sidebar_context %]">
+            <li class="nav-item">
+                <a class="nav-link [% page.is_admin ? " active" : "" %]" href="[% combust.manage_url('/manage/admin') %]">Admin
+                    search</a>
+            </li>
 
-    <li class="nav-item">
-        <a class="nav-link [% page.is_servers ? " active" : "" %]" href="[% combust.manage_url('/manage/servers') %]">
-        My Servers</a>
-    </li>
-
-    [% IF combust.system_setting('vendors') %]
-    <li class="nav-item">
-        <a class="nav-link [% page.is_vendor ? " active" : "" %]" href="[% combust.manage_url('/manage/vendor') %]">NTP
-            DNS Zones</a>
-    </li>
-    [% END %]
-
-    [% IF combust.system_setting('monitors') AND combust.monitor_eligibility.enabled %]
-    <li class="nav-item">
-        <a class="nav-link [% page.is_monitors ? " active" : "" %]" href="[% combust.manage_url('/manage/monitors') %]">
-            Monitors
-            [% IF combust.monitor_eligibility.can_register %]
-                <span class="badge badge-success">+</span>
+            [% IF combust.user.privileges.monitor_admin %]
+            <li class="nav-item">
+                <a class="nav-link [% page.is_admin_monitors ? " active" : "" %]" href="[% combust.manage_url('/manage/monitors/admin') %]">
+                    <i class="fa fa-tachometer-alt"></i> Monitor Admin
+                </a>
+            </li>
             [% END %]
-        </a>
-    </li>
+
+            [% IF combust.user.privileges.vendor_admin %]
+            <li class="nav-item">
+                <a class="nav-link [% page.is_vendor_admin ? " active" : "" %]"
+                    href="[% combust.manage_url('/manage/vendor/admin') %]">Vendor admin</a>
+            </li>
+            [% END %]
+        </ul>
+    </div>
     [% END %]
 
+    <ul class="nav nav-pills flex-column border-top mt-2 pt-2">
+        <li class="nav-item">
+            <a class="nav-link [% page.is_check ? " active" : "" %]" href="[% combust.manage_url('/manage/check') %]">
+                NTP Check</a>
+        </li>
 
-    [% IF combust.user.privileges.vendor_admin %]
-    <li class="nav-item">
-        <a class="nav-link [% page.is_vendor_admin ? " active" : "" %]"
-            href="[% combust.manage_url('/manage/vendor/admin') %]">Vendor admin</a>
-    </li>
-    [% END %]
+        [% # Only staff can approve connectors; former staff can still revoke at this URL. %]
+        [% IF combust.user_is_any_staff || page.is_connected_apps %]
+        <li class="nav-item">
+            <a class="nav-link [% page.is_connected_apps ? " active" : "" %]" href="/manage/oauth/apps">Connected apps</a>
+        </li>
+        [% END %]
 
-    <li class="nav-item">
-        <a class="nav-link [% page.is_check ? " active" : "" %]" href="[% combust.manage_url('/manage/check') %]">
-        NTP Check</a>
-    </li>
-
-
-    [% # Only staff can approve connectors; former staff can still revoke at this URL. %]
-    [% IF combust.user_is_any_staff || page.is_connected_apps %]
-    <li class="nav-item">
-        <a class="nav-link [% page.is_connected_apps ? " active" : "" %]" href="/manage/oauth/apps">Connected apps</a>
-    </li>
-    [% END %]
-
-    <li class="nav-item logout-item">
-        <a class="nav-link" href="[% combust.manage_url('/manage/logout') %]">Logout ([% combust.user.email | html
-            %])</a>
-    </li>
-</ul>
+        <li class="nav-item logout-item">
+            <a class="nav-link" href="[% combust.manage_url('/manage/logout') %]">Logout ([% combust.user.email | html
+                %])</a>
+        </li>
+    </ul>
+</div>

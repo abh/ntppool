@@ -590,7 +590,7 @@ a.up {
     }
 
     // Style management navigation in mobile menu
-    #manage-sidebar {
+    .manage-sidebar {
         margin: 0 1rem;
         padding: 0;
 
@@ -669,24 +669,6 @@ a.up {
 
                     .dropdown-divider {
                         margin: 0.5rem 0;
-                    }
-
-                    .d-flex {
-                        flex-direction: column;
-                        gap: 0.5rem;
-
-                        .dropdown-item {
-                            width: 100%;
-                        }
-
-                        form {
-                            width: 100%;
-
-                            .btn {
-                                width: 100%;
-                                justify-content: center;
-                            }
-                        }
                     }
                 }
             }
@@ -1262,7 +1244,7 @@ img.atom-logo {
     margin-top: 5px;
 }
 
-#manage-sidebar {
+.manage-sidebar {
     .account-name {
         white-space: normal;
         overflow-y: auto;

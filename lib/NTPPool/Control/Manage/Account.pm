@@ -92,6 +92,8 @@ sub manage_dispatch {
         return $self->render_user_invitations;
     }
 
+    $self->tpl_params->{page}->{is_account} = 1;
+
     # Don't create an account for a server settings request.
     my $is_server_settings = $self->request->uri =~ m!^/manage/account/server-settings$!;
     return NOT_FOUND if $is_server_settings and ($self->req_param('a') || '') eq 'new';

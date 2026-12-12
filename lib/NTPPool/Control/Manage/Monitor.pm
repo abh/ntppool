@@ -43,7 +43,12 @@ sub manage_dispatch {
 
     $self->cache_control('private, max-age=0, no-cache');
 
-    $self->tpl_params->{page}->{is_monitors} = 1;
+    if ($self->request->uri =~ m!^/manage/monitors/admin(?:/|$)!) {
+        $self->tpl_params->{page}->{is_admin_monitors} = 1;
+    }
+    else {
+        $self->tpl_params->{page}->{is_monitors} = 1;
+    }
 
     if ($self->request->method eq 'post') {
         return 403 unless $self->check_auth_token;
