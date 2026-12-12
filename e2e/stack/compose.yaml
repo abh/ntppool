@@ -42,7 +42,7 @@ services:
       - ../test-logs:/test-logs
 
   auth0-stub:
-    image: node:24-alpine
+    image: node:24.22.3-alpine
     command: ["node", "/stub/server.mjs"]
     environment:
       <<: *auth0-env

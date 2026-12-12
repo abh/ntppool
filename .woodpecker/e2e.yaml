@@ -34,7 +34,7 @@ variables:
 
   # The stripe-gw image for real-Stripe runs, pinned the same way: also in
   # e2e/stack/stripe-gw-image, and check-api-pin compares the two.
-  - &stripe_gw_image ${STRIPE_GW_IMAGE:-harbor.ntppool.org/ntporg/stripe-gw:sha-a42154eb}
+  - &stripe_gw_image ${STRIPE_GW_IMAGE:-harbor.ntppool.org/ntporg/stripe-gw:0.13.0}
 
   # When the real-Stripe steps run (the suite against the real stripe-gw and
   # the Stripe test sandbox; e2e/README.md "Real Stripe on the stack"). One
@@ -59,6 +59,8 @@ variables:
       - e2e/lib/subscriptions.ts
       - e2e/lib/stripe.ts
       - e2e/lib/target.ts
+      - e2e/lib/fixtures.ts
+      - e2e/lib/vendor.ts
       - e2e/stack/Caddyfile
       - e2e/stack/stripe-*
       - e2e/stack/seed
@@ -182,7 +184,7 @@ steps:
 
   # The test-only Auth0 server; the proxy serves it as https://proxy.
   - name: auth0-stub
-    image: node:24-alpine
+    image: node:24.22.3-alpine
     detach: true
     environment:
       <<: *auth0_env
