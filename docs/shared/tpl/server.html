@@ -175,9 +175,26 @@ Both pick servers with the same netspeed weights.
 </div>
 [% END %]
 
-<span class="server-id"># [% server_data.id %]
+<div class="server-id"># [% server_data.id %]
 [%- UNLESS server_data.history_hidden %]
-, <a href="/scores/[% server_data.ip %]/log?limit=200&monitor=*">[% "CSV log" | l %]</a>
+, <a href="/scores/[% server_data.ip %]/log?limit=200&amp;monitor=*">[% "CSV log" | l %]</a>,
+<a href="/scores/[% server_data.ip %]/json?limit=200&amp;monitor=*">[% "JSON log" | l %]</a>
+<details class="d-inline">
+<summary class="d-inline-block text-primary border border-primary rounded-circle px-2 fs-6"
+         aria-label="[% 'Score log parameters' | l | html %]">?</summary>
+<div class="fs-6 my-2">
+<p>Both links request up to 200 measurements from all monitors. To change the results,
+edit the query parameters in either URL.</p>
+<ul class="bullet">
+<li><code>limit</code> sets the maximum number of measurements (default 100, up to 10,000).</li>
+<li><code>monitor=*</code> includes all monitors. Use a monitor ID or name prefix for one
+monitor, or omit <code>monitor</code> for the <code>recentmedian</code> score.</li>
+<li><code>since</code> selects measurements after a Unix timestamp in seconds.
+Without it, the API returns the latest measurements from the past four days.</li>
+</ul>
+<a href="https://docs.ntppool.dev/server-statistics/server-scores-v1">Score history API documentation (v1)</a>
+</div>
+</details>
 
 [% UNLESS manage_site %]
 <a id="graph_explanation_link"
@@ -186,10 +203,7 @@ Both pick servers with the same netspeed weights.
 
 [% END %]
 
-</span>
-</p>
-
-
+</div>
 
 <a name="graph_explanation"></a>
 
