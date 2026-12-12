@@ -175,7 +175,9 @@ B<Arguments:>
         $self->api_auth_params,      # Provides auth (user/session token) and context (X-Forwarded-For)
         account => $account->{id_token},  # Optional: Account selection token
         query => $value,       # string - query is the raw search string (IP, CIDR block, "id:N", "monitors:",
-        #   "zone:NAME", or a free-text pattern). Required, must be non-empty after trimming.
+        #   "zone:NAME", "asn:N" (also "asn:AS64496"), or a free-text pattern).
+        #   Required, must be non-empty after trimming. A malformed "asn:" number
+        #   is InvalidArgument.
         include_deleted => $value,       # bool - include_deleted includes servers/monitors that have a deletion_on set.
     );
 
@@ -202,7 +204,8 @@ Hashref with structure:
         ],  # arrayref[hashref (Account)] - accounts is the list of matched accounts with their nested users,
             #   servers, and monitors. Empty (not an error) when nothing matches.
             filter_context => {
-                search_type => ...,  # string - search_type is one of "monitors", "zone", "cidr", "pattern", "ip", "id".
+                search_type => ...,  # string - search_type is one of "monitors", "zone", "cidr", "pattern", "ip", "id",
+                #   "asn".
                 zone_name => ...,  # string - zone_name is the zone searched, set only when search_type is "zone".
                 show_monitors_only => ...,  # bool - show_monitors_only hints the UI to highlight the monitors section.
                 show_zone_servers_only => ...,  # bool - show_zone_servers_only hints the UI to highlight servers in zone_name.
@@ -359,6 +362,8 @@ Hashref with structure:
                 #   Set only for support_staff callers, and only while it differs from
                 #   netspeed. netspeed_limit is then why this weight is below
                 #   netspeed_target.
+                asn => ...,  # hashref (ASN) - asn is the ASN of the server's IP; absent when unknown. Public pages
+                #   don't show it.
             },
             # ... more items
         ],  # arrayref[hashref (Server)] - Server summaries include hostname, score, pool and deletion state, zones,

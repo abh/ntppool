@@ -82,6 +82,9 @@ function checkAndInitialize(): void {
 
   // Toggle classes from data-toggle-class/data-toggle-target attributes
   initializeToggleClass();
+
+  // Run the staff search from data-search-query links
+  initializeSearchLink();
 }
 
 // Initialize when DOM is ready
@@ -119,3 +122,6 @@ import { initializeSubmitOnce } from './submit-once';
 
 // Load data-attribute class toggle
 import { initializeToggleClass } from './toggle-class';
+
+// Load staff search links
+import { initializeSearchLink } from './search-link';

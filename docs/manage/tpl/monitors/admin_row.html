@@ -24,6 +24,7 @@
     <div class="monitor-address">
       [% PROCESS health_mark h = a.health %]
       <span class="monitor-ip">[% a.ip | html %]</span>
+      [% IF a.asn %]<span class="monitor-asn">[% INCLUDE tpl/asn.html asn = a.asn %]</span>[% END %]
     </div>
     [% END %]
   </td>

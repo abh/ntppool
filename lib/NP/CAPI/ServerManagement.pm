@@ -302,6 +302,8 @@ Hashref with structure:
                 #   and error says why. It is not a failure of the server itself.
                 needs_zone => ...,  # bool - needs_zone is set by AddServer (outcome NEEDS_ZONE) on a passed server
                 #   that has no zones and no valid fallback_zone in the request.
+                asn => ...,  # hashref (ASN) - asn is the ASN geoipapi gave for the IP; absent when unknown. AddServer
+                #   stores it on the server.
             },
             # ... more items
         ],  # arrayref[hashref (ServerPrecheckResult)] - results contains validation results for each IP
@@ -465,6 +467,8 @@ Hashref with structure:
                 #   and error says why. It is not a failure of the server itself.
                 needs_zone => ...,  # bool - needs_zone is set by AddServer (outcome NEEDS_ZONE) on a passed server
                 #   that has no zones and no valid fallback_zone in the request.
+                asn => ...,  # hashref (ASN) - asn is the ASN geoipapi gave for the IP; absent when unknown. AddServer
+                #   stores it on the server.
             },
             # ... more items
         ],  # arrayref[hashref (ServerPrecheckResult)] - precheck_results is set for NEEDS_ZONE (the stored results, with
@@ -636,6 +640,8 @@ Hashref with structure:
                 #   Set only for support_staff callers, and only while it differs from
                 #   netspeed. netspeed_limit is then why this weight is below
                 #   netspeed_target.
+                asn => ...,  # hashref (ASN) - asn is the ASN of the server's IP; absent when unknown. Public pages
+                #   don't show it.
             },  # hashref (Server)
         },
         error        => undef,       # Error message (if any)
@@ -932,6 +938,8 @@ Hashref with structure:
                 #   Set only for support_staff callers, and only while it differs from
                 #   netspeed. netspeed_limit is then why this weight is below
                 #   netspeed_target.
+                asn => ...,  # hashref (ASN) - asn is the ASN of the server's IP; absent when unknown. Public pages
+                #   don't show it.
             },  # hashref (Server) - The verified server with complete details
         },
         error        => undef,       # Error message (if any)
@@ -1058,6 +1066,8 @@ Hashref with structure:
                 #   Set only for support_staff callers, and only while it differs from
                 #   netspeed. netspeed_limit is then why this weight is below
                 #   netspeed_target.
+                asn => ...,  # hashref (ASN) - asn is the ASN of the server's IP; absent when unknown. Public pages
+                #   don't show it.
             },  # hashref (Server) - The server being verified with complete details
             already_verified => ...,  # bool - Whether the server is already verified
             #   If true, Perl should redirect to the server's manage page

@@ -1,0 +1,12 @@
+[%# The ASN an API response gives ({number, name}): "AS64496 Example Org",
+    the number alone when the name is empty, nothing when asn is unset.
+    With link set, the number puts asn:<number> in the staff search box and
+    submits it (client/src/search-link.ts); it only works on the staff page,
+    which has the search form. -%]
+[% IF asn && asn.number -%]
+[% IF link -%]
+<a href="#" data-search-query="asn:[% asn.number | html %]">AS[% asn.number | html %]</a>
+[%- ELSE -%]
+AS[% asn.number | html %]
+[%- END %][% IF asn.name %] [% asn.name | html %][% END %]
+[%- END -%]

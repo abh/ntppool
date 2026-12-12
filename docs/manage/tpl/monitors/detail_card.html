@@ -31,6 +31,7 @@
         <span class="monitor-family">[% a.family %]</span>
         [% PROCESS health_mark h = a.health %]
         <span class="monitor-ip">[% a.ip | html %]</span>
+        [% IF a.asn %]<span class="monitor-asn">[% INCLUDE tpl/asn.html asn = a.asn %]</span>[% END %]
         [% IF paused_by_family.item(a.key) %]
           <span class="badge rounded-pill text-bg-warning">Paused by local clock check</span>
         [% END %]

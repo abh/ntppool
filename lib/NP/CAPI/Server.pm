@@ -228,6 +228,8 @@ Hashref with structure:
                 #   Set only for support_staff callers, and only while it differs from
                 #   netspeed. netspeed_limit is then why this weight is below
                 #   netspeed_target.
+                asn => ...,  # hashref (ASN) - asn is the ASN of the server's IP; absent when unknown. Public pages
+                #   don't show it.
             },  # hashref (Server) - server contains the complete server information
         },
         error        => undef,       # Error message (if any)
@@ -372,6 +374,8 @@ Hashref with structure:
                 #   Set only for support_staff callers, and only while it differs from
                 #   netspeed. netspeed_limit is then why this weight is below
                 #   netspeed_target.
+                asn => ...,  # hashref (ASN) - asn is the ASN of the server's IP; absent when unknown. Public pages
+                #   don't show it.
             },
             # ... more items
         ],  # arrayref[hashref (Server)] - servers contains all active servers for this account

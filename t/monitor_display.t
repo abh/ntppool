@@ -80,6 +80,15 @@ is scalar @{$d->{addresses}},  2,         'two addresses';
 is $d->{addresses}[0]{family}, 'IPv4',    'IPv4 first';
 is $d->{addresses}[0]{status}, undef,     'no status next to the address';
 
+# each address keeps its own ASN; an address without one has none
+my $with_asn = monitor_display(
+    {   ipv4 => $addr->('192.0.2.11', 'active', asn => {number => 64496, name => 'Example'}),
+        ipv6 => $addr->('2001:db8::11', 'active')
+    }
+);
+is_deeply [map { $_->{asn} } @{$with_asn->{addresses}}],
+  [{number => 64496, name => 'Example'}, undef], 'address ASN';
+
 # single address: API leaves combined_* and client_version empty
 $d = monitor_display(
     {   ipv4             => {ip => ''},

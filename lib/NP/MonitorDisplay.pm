@@ -98,6 +98,7 @@ sub monitor_display {
               ip       => $row->{ip},
               id       => $row->{id},
               id_token => $row->{id_token},
+              asn      => $row->{asn},
           };
     }
 
