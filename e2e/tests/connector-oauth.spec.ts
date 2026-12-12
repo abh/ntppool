@@ -3,8 +3,7 @@ import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { readFile } from "node:fs/promises";
 import { test, expect, type Page } from "@playwright/test";
-import { Client } from "pg";
-import { connectRpc, loginAs, uniqueTestEmail } from "../lib/auth";
+import { connectRpc, loginAs, mintSession, uniqueTestEmail } from "../lib/auth";
 
 const authorize = "/manage/oauth/authorize";
 const apps = "/manage/oauth/apps";
@@ -234,18 +233,10 @@ test.describe("connector OAuth", () => {
     await page.goto(`${authorize}?${authQuery()}`);
     await submitConsent(page, "Allow staff lookups");
 
-    const db = new Client({ connectionString: process.env.DATABASE_URI });
-    await db.connect();
-    try {
-      const result = await db.query(
-        `UPDATE user_privileges SET support_staff = false
-         FROM users WHERE user_privileges.user_id = users.id AND users.email = $1`,
-        [email],
-      );
-      expect(result.rowCount).toBe(1);
-    } finally {
-      await db.end();
-    }
+    // The browser keeps its session; the new one from this mint is not used.
+    await mintSession(email, { existingUser: true, revokeStaff: true });
+    const consent = await page.goto(`${authorize}?${authQuery()}`);
+    expect(consent?.status(), "the user is no longer staff").toBe(403);
 
     await page.goto(apps);
     await expect(page.getByRole("heading", { name: "Connected apps" })).toBeVisible();

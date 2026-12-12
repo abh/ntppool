@@ -37,6 +37,10 @@ interface MintOptions {
   // instead of creating a user. Without it an email that already belongs to a
   // user fails, so two tests that pick the same address never share a user.
   existingUser?: boolean;
+  // Take the support_staff privilege away from the existing user, in the same
+  // transaction as the mint. Needs existingUser, and can't be combined with
+  // grantStaff.
+  revokeStaff?: boolean;
 }
 
 export class RpcError extends Error {
@@ -159,6 +163,9 @@ export async function mintSession(
       grant_staff: opts.grantStaff ?? false,
       grant_vendor_admin: opts.grantVendorAdmin ?? false,
       grant_monitor_admin: opts.grantMonitorAdmin ?? false,
+      // Sent only when set: the command rejects unknown fields, so the other
+      // mints keep working against an api-e2e image from before it.
+      ...(opts.revokeStaff ? { revoke_staff: true } : {}),
     },
     email,
   );

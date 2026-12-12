@@ -10,12 +10,9 @@
     "typecheck": "tsc --project tsconfig.json",
     "report": "playwright show-report"
   },
-  "dependencies": {
-    "pg": "^8.13.1"
-  },
   "devDependencies": {
     "@playwright/test": "^1.49.0",
-    "@types/pg": "^8.11.10",
+    "@types/node": "^25.9.3",
     "dotenv": "^16.4.5",
     "typescript": "^5.8.3"
   }

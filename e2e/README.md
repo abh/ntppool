@@ -421,6 +421,8 @@ stack/test --project=manage --reporter=list > test-logs/run-1.log 2>&1
   grant_vendor_admin, grant_monitor_admin }` on stdin and returns
   `session_token`. `opts.existingUser` mints another session for a user an
   earlier mint in the same run created, for example to log back in after logout.
+  With it, `opts.revokeStaff` (`revoke_staff`, sent only when set) also takes
+  the user's support_staff privilege away.
 - `loginAs(context, email, opts?)` — mints a session and sets the `npuid`
   cookie. The cookie attributes mirror the Perl side
   (`lib/NTPPool/Control.pm` and `lib/NTPPool/Control/Login.pm`): value
