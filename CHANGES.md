@@ -4,6 +4,30 @@ All notable changes to the NTP Pool Project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
+## prod-2026.12.2
+
+### Accounts and servers
+
+- Server and monitor owners can see the network number (ASN) and
+  organization for each address when available. These details stay off
+  public profiles and score pages.
+- “Manage account” stays visible when the account switcher is closed.
+  The sidebar groups staff tools separately.
+
+### 🧙🏼‍♀️ Admin features
+
+- Vendor admins can search vendor zones by account and see which accounts
+  need attention. Each pending zone shows whether the plan covers it and
+  whether the first invoice is still unpaid.
+- Click an ASN in staff search results to find other servers and monitors
+  on that network. The search keeps your “Include deleted” setting.
+
+### Website
+
+- Fix: malformed form submissions from signed-in users now return HTTP 400.
+  A page error no longer takes the site down for other users.
+- Fix: template errors no longer log query strings that can contain sign-in codes.
+
 ## prod-2026.12.1
 
 ### Upgrade notes
