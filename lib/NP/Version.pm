@@ -61,9 +61,18 @@ sub installed_version {
       || substr(`git --git-dir=$ENV{CBROOTLOCAL}/.git rev-parse HEAD`, 0, $sha1_len);
     chomp($git_desc);
 
-    # Determine if we are running on a modified installation
-    my $git_status = `git --git-dir=$ENV{CBROOTLOCAL}/.git status 2>/dev/null`;
-    $git_desc .= "-M" unless $git_status =~ /nothing to commit .working directory clean/;
+    # Add -M when a tracked file has different content than HEAD, or
+    # when git can't tell. Untracked files are build output, and files
+    # missing from the tree were left out of the build context
+    # (.dockerignore), so neither counts.
+    my @git_status =
+      `git --git-dir=$ENV{CBROOTLOCAL}/.git --work-tree=$ENV{CBROOTLOCAL} status --porcelain --untracked-files=no 2>/dev/null`;
+    my $git_failed = $? != 0;
+
+    # Only a plain deletion (" D" or "D ") is skipped; conflicts such
+    # as DU and UD still count.
+    my @modified = grep { !/^(?: D|D ) / } @git_status;
+    $git_desc .= "-M" if $git_failed or @modified;
 
     $git_desc;
 }
