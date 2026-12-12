@@ -10,7 +10,7 @@ import (
 
 // s3Request is what the fake RGW saw.
 type s3Request struct {
-	method, path, copySource, trailer, contentType, body string
+	method, path, copySource, metadataDirective, trailer, contentType, body string
 }
 
 func testS3Store(t *testing.T, handler func(w http.ResponseWriter, r *http.Request)) (*s3Store, *[]s3Request) {
@@ -19,12 +19,13 @@ func testS3Store(t *testing.T, handler func(w http.ResponseWriter, r *http.Reque
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		body, _ := io.ReadAll(r.Body)
 		seen = append(seen, s3Request{
-			method:      r.Method,
-			path:        r.URL.EscapedPath(),
-			copySource:  r.Header.Get("X-Amz-Copy-Source"),
-			trailer:     r.Header.Get("X-Amz-Trailer"),
-			contentType: r.Header.Get("Content-Type"),
-			body:        string(body),
+			method:            r.Method,
+			path:              r.URL.EscapedPath(),
+			copySource:        r.Header.Get("X-Amz-Copy-Source"),
+			metadataDirective: r.Header.Get("X-Amz-Metadata-Directive"),
+			trailer:           r.Header.Get("X-Amz-Trailer"),
+			contentType:       r.Header.Get("Content-Type"),
+			body:              string(body),
 		})
 		handler(w, r)
 	}))
@@ -105,6 +106,11 @@ func TestS3RefreshCopiesOntoItself(t *testing.T) {
 	req := (*seen)[0]
 	if req.copySource != "ntppool-static/build/logo-2019%40x2.vGh3.png" {
 		t.Fatalf("X-Amz-Copy-Source = %q", req.copySource)
+	}
+	// S3 refuses a copy onto itself without REPLACE, and REPLACE is what
+	// restarts the lifecycle clock.
+	if req.metadataDirective != "REPLACE" {
+		t.Fatalf("X-Amz-Metadata-Directive = %q", req.metadataDirective)
 	}
 	if req.contentType != "image/png" {
 		t.Fatalf("Content-Type = %q", req.contentType)
