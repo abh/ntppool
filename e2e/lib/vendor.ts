@@ -1,5 +1,5 @@
 import { expect, type Browser, type BrowserContext, type Locator, type Page } from "@playwright/test";
-import { connectRpc, loginAs, RpcError } from "./auth";
+import { connectRpc, loginAs, RpcError, uniqueTestEmail } from "./auth";
 import { bust, errorAlerts, expectCleanPage, expectNoErrorBleed } from "./helpers";
 import { idField, record, stringField } from "./json";
 
@@ -139,6 +139,26 @@ export async function isVendorAdmin(page: Page): Promise<boolean> {
   }
   const heading = page.locator('h3:has-text("Pending zones")');
   return (await heading.count()) > 0;
+}
+
+const VENDOR_ADMIN_REQUIRED =
+  "a freshly minted vendor_admin session could not reach /manage/vendor/admin; " +
+  "the api-dev binary must honor the grant_vendor_admin flag of `api e2e session`";
+
+/**
+ * Run `run` with a page of a freshly minted vendor admin, whose email starts
+ * with `prefix`, and close its context afterwards. The test fails, not skips,
+ * when the session can't reach the admin pages: a skip would hide every
+ * admin check behind a green run.
+ */
+export async function withAdmin<T>(browser: Browser, prefix: string, run: (page: Page) => Promise<T>): Promise<T> {
+  const admin = await loginAsVendorAdmin(browser, uniqueTestEmail(prefix));
+  try {
+    expect(await isVendorAdmin(admin.page), VENDOR_ADMIN_REQUIRED).toBe(true);
+    return await run(admin.page);
+  } finally {
+    await admin.context.close();
+  }
 }
 
 /**

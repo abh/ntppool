@@ -16,8 +16,6 @@ import {
   FIXTURE_BILLING_EMAIL,
   freshZoneData,
   getVendorZone,
-  isVendorAdmin,
-  loginAsVendorAdmin,
   rejectZone,
   STUB_REFRESHED_EMAIL,
   SUBSCRIPTION_REQUIRED,
@@ -26,6 +24,7 @@ import {
   UPGRADE_MESSAGE,
   upgradeButtonName,
   upgradeOfferText,
+  withAdmin,
   zonePath,
   zoneUrlParams,
 } from "../lib/vendor";
@@ -56,10 +55,6 @@ import {
 // A fixture create, an admin mint and many page loads don't fit in 30 s.
 test.describe.configure({ timeout: 90_000 });
 
-const VENDOR_ADMIN_REQUIRED =
-  "a freshly minted vendor_admin session could not reach /manage/vendor/admin; " +
-  "the api-dev binary must honor the grant_vendor_admin flag of `api e2e session`";
-
 const SUBMIT_CONTROL = /Submit for production|Resubmit for production/;
 const START_SUBSCRIPTION = "Start a subscription";
 
@@ -78,13 +73,10 @@ test("the account picker covers approved commercial and open-source zones", asyn
   const start = page.getByRole("link", { name: START_SUBSCRIPTION });
   await expect(start).toHaveCount(0);
 
-  const admin = await loginAsVendorAdmin(browser, uniqueTestEmail("vendor-existing-admin"));
-  try {
-    await approveZone(admin.page, firstToken, first.zoneName, { grant: true });
-    await approveZone(admin.page, secondToken, second.zoneName, { grant: false });
-  } finally {
-    await admin.context.close();
-  }
+  await withAdmin(browser, "vendor-existing-admin", async (admin) => {
+    await approveZone(admin, firstToken, first.zoneName, { grant: true });
+    await approveZone(admin, secondToken, second.zoneName, { grant: false });
+  });
   expect((await getVendorZone(sessionToken, firstToken)).opensourceApproved).toBe(true);
   expect((await getVendorZone(sessionToken, secondToken)).opensourceApproved).toBe(false);
 
@@ -134,13 +126,9 @@ test("a zone's plan list counts the account's approved zones", async ({ page, co
   await loginAs(context, uniqueTestEmail("vendor-zonecount"));
   const approved = freshZoneData("za");
   const approvedToken = await createAndSubmitPendingZone(page, approved);
-  const admin = await loginAsVendorAdmin(browser, uniqueTestEmail("vendor-zonecount-admin"));
-  try {
-    expect(await isVendorAdmin(admin.page), VENDOR_ADMIN_REQUIRED).toBe(true);
-    await approveZone(admin.page, approvedToken, approved.zoneName, { grant: false });
-  } finally {
-    await admin.context.close();
-  }
+  await withAdmin(browser, "vendor-zonecount-admin", async (admin) => {
+    await approveZone(admin, approvedToken, approved.zoneName, { grant: false });
+  });
 
   // A second zone is priced with the approved one: two zones.
   await createNewZone(page, freshZoneData("zb"));
@@ -286,34 +274,31 @@ test("a covered vendor on a tiered plan over the device limit is offered an upgr
   await expect(page.getByText(UPGRADE_MESSAGE), "the offer replaces the email text").toHaveCount(0);
   await expect(page.getByRole("button", { name: SUBMIT_CONTROL })).toHaveCount(0);
 
-  const admin = await loginAsVendorAdmin(browser, uniqueTestEmail("vendor-coverage-admin"));
-  try {
-    expect(await isVendorAdmin(admin.page), VENDOR_ADMIN_REQUIRED).toBe(true);
-
-    const adminAccount = await resolveDefaultAccountToken(admin.page);
+  await withAdmin(browser, "vendor-coverage-admin", async (admin) => {
+    const adminAccount = await resolveDefaultAccountToken(admin);
     expect(adminAccount, "the vendor admin's own account").not.toBe(fixture.accountToken);
 
     // A GET of the zone page in another account redirects into the zone's
     // account, so the admin never sees the zone with their own account current.
-    await admin.page.goto(bust(`${zonePath(idToken)}&a=${encodeURIComponent(adminAccount)}`));
-    await expectNoErrorBleed(admin.page, admin.page.url());
-    expect(new URL(admin.page.url()).searchParams.get("a"), "the zone page opens in the zone's account").toBe(
+    await admin.goto(bust(`${zonePath(idToken)}&a=${encodeURIComponent(adminAccount)}`));
+    await expectNoErrorBleed(admin, admin.url());
+    expect(new URL(admin.url()).searchParams.get("a"), "the zone page opens in the zone's account").toBe(
       fixture.accountToken,
     );
 
     // The admin route does the same. show.html's admin form carries the
     // page's a= and the session's auth_token. Staff in the zone's account may
     // upgrade like a member.
-    await adminOpenZone(admin.page, idToken);
-    const adminForm = admin.page.locator('form[action="/manage/vendor/admin"]');
+    await adminOpenZone(admin, idToken);
+    const adminForm = admin.locator('form[action="/manage/vendor/admin"]');
     await expect(adminForm.locator('input[name="a"]'), "the admin zone page opens in the zone's account").toHaveValue(
       fixture.accountToken,
     );
-    await expect(admin.page.getByRole("button", { name: upgradeButtonName(10000) })).toBeVisible();
+    await expect(admin.getByRole("button", { name: upgradeButtonName(10000) })).toBeVisible();
 
     // A POST is not redirected, so the upgrade route itself must refuse the
     // zone when the admin's own account is selected.
-    const refused = await admin.page.request.post("/manage/vendor/plan/upgrade", {
+    const refused = await admin.request.post("/manage/vendor/plan/upgrade", {
       form: {
         id: idToken,
         a: adminAccount,
@@ -322,9 +307,7 @@ test("a covered vendor on a tiered plan over the device limit is offered an upgr
       maxRedirects: 0,
     });
     expect(refused.status(), "the upgrade route refuses a zone of another account").toBe(403);
-  } finally {
-    await admin.context.close();
-  }
+  });
 
   await Promise.all([
     page.waitForNavigation({ waitUntil: "load" }),
@@ -355,13 +338,9 @@ test("a covered vendor at the zone limit is refused by the site and by the API",
   const { idToken: firstToken } = zoneUrlParams(await createNewZone(page, first));
   await plainSubmit(page, first.zoneName, /^Submit for production/);
 
-  const admin = await loginAsVendorAdmin(browser, uniqueTestEmail("vendor-coverage-admin"));
-  try {
-    expect(await isVendorAdmin(admin.page), VENDOR_ADMIN_REQUIRED).toBe(true);
-    await approveZone(admin.page, firstToken, first.zoneName, { grant: false });
-  } finally {
-    await admin.context.close();
-  }
+  await withAdmin(browser, "vendor-coverage-admin", async (admin) => {
+    await approveZone(admin, firstToken, first.zoneName, { grant: false });
+  });
   expect((await getVendorZone(fixture.sessionToken, firstToken)).status).toBe("Approved");
   await expectCleanPage(page, bust("/manage/vendor"));
   await expect(page.getByRole("link", { name: START_SUBSCRIPTION })).toHaveCount(0);
@@ -383,33 +362,28 @@ test("a vendor admin submits for a covered account, and the owner resubmits afte
   const data = freshZoneData("as");
   const { idToken } = zoneUrlParams(await createNewZone(page, data));
 
-  const admin = await loginAsVendorAdmin(browser, uniqueTestEmail("vendor-coverage-admin"));
-  try {
-    expect(await isVendorAdmin(admin.page), VENDOR_ADMIN_REQUIRED).toBe(true);
-
-    const adminAccount = await resolveDefaultAccountToken(admin.page);
+  await withAdmin(browser, "vendor-coverage-admin", async (admin) => {
+    const adminAccount = await resolveDefaultAccountToken(admin);
     expect(adminAccount, "the vendor admin's own account").not.toBe(fixture.accountToken);
 
     // The admin's own account has no subscription. The zone page opens in the
     // zone's account (Vendor.pm render_zone), so the submit form posts that
     // account as a (show.html:100), which SubmitVendorZone requires, and the
     // zone's subscription covers the submit.
-    await expectCleanPage(admin.page, bust(zonePath(idToken)));
+    await expectCleanPage(admin, bust(zonePath(idToken)));
     await expect(
-      admin.page.locator('form[action="/manage/vendor/submit"] input[name="a"]'),
+      admin.locator('form[action="/manage/vendor/submit"] input[name="a"]'),
       "the submit form posts the zone's account",
     ).toHaveValue(fixture.accountToken);
-    await plainSubmit(admin.page, data.zoneName, /^Submit for production/);
+    await plainSubmit(admin, data.zoneName, /^Submit for production/);
 
     const zone = await getVendorZone(fixture.sessionToken, idToken);
     expect(zone.status).toBe("Pending");
     expect(zone.opensourceRequested).toBe(false);
     expect(zone.opensourceApproved).toBeUndefined();
 
-    await rejectZone(admin.page, idToken, data.zoneName);
-  } finally {
-    await admin.context.close();
-  }
+    await rejectZone(admin, idToken, data.zoneName);
+  });
 
   // need_subscription is only set for New zones, so a covered Rejected zone
   // gets a plain resubmit and no open-source form.
@@ -468,7 +442,9 @@ test.describe("billing contact", () => {
     await expect(page.locator('form[action="/manage/vendor/billing"]')).toHaveCount(0);
   });
 
-  test("member without billing permission sees no billing block", async ({ page, context, browser, fixtures }) => {
+  // Every member of a writable account may manage its billing (the API's
+  // can_manage_billing), so staff are the only viewers without it.
+  test("staff without billing permission see no billing block", async ({ page, context, browser, fixtures }) => {
     const fixture = await fixtures.create(seed({ billingEmail: FIXTURE_BILLING_EMAIL }));
     await signIn(page, context, fixture);
     await expectCleanPage(page, bust("/manage/vendor"));
@@ -588,15 +564,12 @@ test.describe("subscription status label", () => {
     await expectCleanPage(page, bust("/manage/vendor"));
     await expect(BADGE(page), "the owner sees it").toHaveText("Overdue · 23 days");
 
-    const admin = await loginAsVendorAdmin(browser, uniqueTestEmail("vendor-status-admin"));
-    try {
-      await expectCleanPage(admin.page, bust(`/manage/vendor?a=${fixture.accountToken}`));
-      const card = await currentPlanCard(admin.page);
+    await withAdmin(browser, "vendor-status-admin", async (admin) => {
+      await expectCleanPage(admin, bust(`/manage/vendor?a=${fixture.accountToken}`));
+      const card = await currentPlanCard(admin);
       await expect(card.locator(".subscription-status")).toHaveText("Overdue · 23 days");
-      await expect(admin.page.locator(".subscription-status-note")).toHaveCount(0);
-    } finally {
-      await admin.context.close();
-    }
+      await expect(admin.locator(".subscription-status-note")).toHaveCount(0);
+    });
   });
 });
 

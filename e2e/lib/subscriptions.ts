@@ -118,6 +118,21 @@ export async function cancelSubscription(stripeSubscriptionId: string): Promise<
   return stringField(raw.stripe_status, "cancel stripe_status");
 }
 
+/**
+ * Cancel the account's live subscriptions, for the finally block of a test
+ * that bought one: a failed step must not leave a subscription live in the
+ * shared sandbox.
+ */
+export async function cancelLiveSubscriptions(sessionToken: string, accountToken: string): Promise<void> {
+  for (const sub of await getAccountSubscriptions(sessionToken, accountToken)) {
+    if (!sub.live) continue;
+    const status = await cancelSubscription(sub.stripeSubscriptionId);
+    if (status !== "canceled") {
+      throw new Error(`cancelling ${sub.stripeSubscriptionId} left it ${status}`);
+    }
+  }
+}
+
 /** Poll until the subscription reaches `status`, or throw when time runs out. */
 export async function waitForSubscriptionStatus(
   sessionToken: string,

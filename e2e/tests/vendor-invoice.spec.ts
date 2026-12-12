@@ -1,8 +1,11 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import type { Browser, BrowserContext, Page } from "@playwright/test";
 import { installSession, loginAs, uniqueTestEmail } from "../lib/auth";
 import { resolveDefaultAccountToken } from "../lib/accounts";
 import { expect, test, type Fixture, type Fixtures } from "../lib/fixtures";
 import { bust, errorAlerts, expectCleanPage, expectNoErrorBleed } from "../lib/helpers";
+import { intField, record, stringField } from "../lib/json";
 import { runId } from "../lib/run";
 import {
   createPromotion,
@@ -17,7 +20,7 @@ import {
   TWENTY_PERCENT_FOR_THREE_MONTHS,
   updateCustomerEmail,
 } from "../lib/stripe";
-import { cancelSubscription, getAccountSubscriptions } from "../lib/subscriptions";
+import { cancelLiveSubscriptions, getAccountSubscriptions } from "../lib/subscriptions";
 import {
   ADMIN_FORM,
   adminOpenZone,
@@ -30,8 +33,7 @@ import {
   expectSubmitted,
   freshZoneData,
   getVendorZone,
-  isVendorAdmin,
-  loginAsVendorAdmin,
+  withAdmin,
   zoneUrlParams,
 } from "../lib/vendor";
 
@@ -40,29 +42,50 @@ import {
 // render_invoice_*, tpl/vendor/invoice_form.html, invoice_preview.html).
 //
 // The stack's stripe-gw is the stub (e2e/stack/stripe-stub.caddy), which
-// answers every invoice preview with the same invoice: $1,234.00 due now,
-// $1,500.00 a year after, "20% off for 3 months" and a Stripe customer email
-// of ap@example.com. The API still resolves the terms against the account's
-// zones, so the zones, device total and payment terms on the preview page are
-// the API's. The stub has no invoice creation. The one create here ends at
+// answers every invoice preview with the same invoice,
+// stack/stripe-stub/api/v1/invoice/preview.json: $1,234.00 due now,
+// $1,500.00 a year after, "20% off for 3 months", a quantity of 12,345 and a
+// Stripe customer email of ap@example.com. The API still resolves the terms
+// against the account's zones, so the zones, device total and payment terms
+// on the preview page are the API's. The stub has no invoice creation. The one create here ends at
 // the stub's 502, which is the error path; creating a subscription is
 // checked against the Stripe sandbox (E2E_STRIPE, the "real Stripe" tests at
 // the end). The tests that read the stub's numbers skip on a real-Stripe stack.
 
 test.describe.configure({ timeout: 150_000 });
 
-const VENDOR_ADMIN_REQUIRED =
-  "a freshly minted vendor_admin session could not reach /manage/vendor/admin; " +
-  "the api-dev binary must honor the grant_vendor_admin flag of `api e2e session`";
-
 const INVOICE_LINK = "Invoice a subscription";
 const ZONE_INVOICE_LINK = "Invoice a subscription for this zone";
 const LIVE_SUBSCRIPTION = "This account already has a live subscription.";
 
-// The stub's answer to PreviewInvoice, as the preview page shows it.
+// The plan the invoice form offers for the stub's price.
 const STUB_PLAN = /Production.*per year/;
-const STUB_PRICE_ID = "price_1K2Yr92ZWuSKvxWM558s0yM4";
-const STUB_CUSTOMER_EMAIL = "ap@example.com";
+
+// The stub's answer to PreviewInvoice. Its quantity matches no device total
+// here, so the page can't pass the zone total off as the stub's quantity.
+const STUB_PREVIEW_FILE = path.join(__dirname, "../stack/stripe-stub/api/v1/invoice/preview.json");
+const STUB_PREVIEW = (() => {
+  const label = "stripe-stub invoice/preview.json";
+  const json = record(JSON.parse(readFileSync(STUB_PREVIEW_FILE, "utf8")), label);
+  return {
+    priceId: stringField(json.price_id, `${label} price_id`),
+    planName: stringField(json.plan_name, `${label} plan_name`),
+    interval: stringField(json.interval_display, `${label} interval_display`),
+    quantity: intField(json.quantity, `${label} quantity`),
+    currency: stringField(json.currency, `${label} currency`),
+    amountDue: intField(json.amount_due, `${label} amount_due`),
+    amountDueDisplay: stringField(json.amount_due_display, `${label} amount_due_display`),
+    recurringAmount: intField(json.recurring_amount, `${label} recurring_amount`),
+    recurringAmountDisplay: stringField(json.recurring_amount_display, `${label} recurring_amount_display`),
+    discount: stringField(json.discount_description, `${label} discount_description`),
+    customerEmail: stringField(json.customer_email, `${label} customer_email`),
+  };
+})();
+const STUB_PRICE_ID = STUB_PREVIEW.priceId;
+const STUB_CUSTOMER_EMAIL = STUB_PREVIEW.customerEmail;
+
+/** A device count as the preview page prints it (Template's format_number). */
+const devices = (n: number) => n.toLocaleString("en-US");
 
 interface ZoneSeed {
   name: string;
@@ -96,17 +119,6 @@ const invoiceUrl = (accountToken: string, zoneToken?: string) =>
   `/manage/vendor/invoice?a=${encodeURIComponent(accountToken)}` +
   (zoneToken ? `&id=${encodeURIComponent(zoneToken)}` : "");
 
-/** Run `run` as a freshly minted vendor admin, whose email starts with `prefix`. */
-async function withAdmin(browser: Browser, run: (page: Page) => Promise<void>, prefix = "vendor-invoice-admin") {
-  const admin = await loginAsVendorAdmin(browser, uniqueTestEmail(prefix));
-  try {
-    expect(await isVendorAdmin(admin.page), VENDOR_ADMIN_REQUIRED).toBe(true);
-    await run(admin.page);
-  } finally {
-    await admin.context.close();
-  }
-}
-
 /**
  * The owner (logged in on `page`/`context`) has two Approved zones and a
  * Pending one: the account an invoice is for. A vendor admin approves them.
@@ -126,11 +138,11 @@ async function accountWithZones(browser: Browser, page: Page, context: BrowserCo
     zones.push({ name: seed.zoneName, token, devices: seed.deviceCount });
   }
 
-  await withAdmin(browser, async (ap) => {
+  await withAdmin(browser, "vendor-invoice-approver", async (ap) => {
     for (const zone of zones.slice(0, 2)) {
       await approveZone(ap, zone.token, zone.name, { grant: false });
     }
-  }, "vendor-invoice-approver");
+  });
   return { accountToken, ownerSessionToken, approved: zones.slice(0, 2), pending: zones[2] };
 }
 
@@ -177,7 +189,7 @@ test("vendor admin sees the invoice action on an account without a subscription"
   await expectCleanPage(page, bust(`/manage/vendor/zone?id=${account.pending.token}`));
   await expect(page.getByRole("link", { name: ZONE_INVOICE_LINK })).toHaveCount(0);
 
-  await withAdmin(browser, async (ap) => {
+  await withAdmin(browser, "vendor-invoice-admin", async (ap) => {
     await expectCleanPage(ap, bust(overview));
     const link = ap.getByRole("link", { name: INVOICE_LINK, exact: true });
     await expect(link).toBeVisible();
@@ -226,7 +238,7 @@ test("invoice preview shows the reviewed terms", async ({ page, context, browser
   test.skip(realStripe, "reads the stripe-gw stub's fixed invoice; the real-Stripe tests cover a real one");
   const account = await accountWithZones(browser, page, context);
 
-  await withAdmin(browser, async (ap) => {
+  await withAdmin(browser, "vendor-invoice-admin", async (ap) => {
     await expectCleanPage(ap, bust(invoiceUrl(account.accountToken)));
     await expect(ap.locator("#terms_standard")).toBeChecked();
     await expect(ap.locator("#days_until_due")).toHaveValue("30");
@@ -243,19 +255,22 @@ test("invoice preview shows the reviewed terms", async ({ page, context, browser
     });
     await submitPreview(ap);
 
-    const body = ap.locator("body");
+    const term = (name: string) => ap.locator(`dt:text-is("${name}") + dd`);
     await expect(ap.getByRole("heading", { name: "Review the invoice" })).toBeVisible();
-    await expect(body).toContainText("Production");
-    await expect(body).toContainText("$1,234.00");
-    await expect(body).toContainText("$1,500.00");
-    await expect(body).toContainText("per year");
-    await expect(body).toContainText("20% off for 3 months");
-    await expect(body).toContainText("billing@example.com");
-    await expect(body).toContainText("Due in 30 days");
-    // Standard terms cover the account's approved zones: 5,000 + 10,000.
-    await expect(body).toContainText(account.approved[0].name);
-    await expect(body).toContainText(account.approved[1].name);
-    await expect(body).toContainText("15,000");
+    await expect(term("Plan")).toHaveText(STUB_PREVIEW.planName);
+    await expect(term("Quantity")).toHaveText(`${devices(STUB_PREVIEW.quantity)} devices`);
+    await expect(term("First invoice")).toHaveText(STUB_PREVIEW.amountDueDisplay);
+    await expect(term("Then")).toHaveText(`${STUB_PREVIEW.recurringAmountDisplay} per ${STUB_PREVIEW.interval}`);
+    await expect(term("Discount")).toHaveText(STUB_PREVIEW.discount);
+    await expect(term("Billing email")).toHaveText("billing@example.com");
+    await expect(term("Payment terms")).toHaveText("Due in 30 days");
+    // Standard terms cover the account's approved zones, 5,000 + 10,000
+    // devices, and leave out the Pending one.
+    const zones = term("Zones");
+    await expect(zones).toContainText(account.approved[0].name);
+    await expect(zones).toContainText(account.approved[1].name);
+    await expect(zones).not.toContainText(account.pending.name);
+    await expect(zones).toContainText(`${devices(15_000)} devices in these zones`);
 
     // The stub's customer has another email: the change is confirmed.
     const confirm = ap.locator('input[name="confirm_billing_email_change"]');
@@ -273,9 +288,11 @@ test("invoice preview shows the reviewed terms", async ({ page, context, browser
     await expect(create.locator('input[name="billing_email"]')).toHaveValue("billing@example.com");
     await expect(create.locator('input[name="days_until_due"]')).toHaveValue("30");
     await expect(create.locator('input[name="promotion_code"]')).toHaveValue("WELCOME20");
-    await expect(create.locator('input[name="reviewed_amount_due"]')).toHaveValue("123400");
-    await expect(create.locator('input[name="reviewed_recurring_amount"]')).toHaveValue("150000");
-    await expect(create.locator('input[name="reviewed_currency"]')).toHaveValue("usd");
+    await expect(create.locator('input[name="reviewed_amount_due"]')).toHaveValue(String(STUB_PREVIEW.amountDue));
+    await expect(create.locator('input[name="reviewed_recurring_amount"]')).toHaveValue(
+      String(STUB_PREVIEW.recurringAmount),
+    );
+    await expect(create.locator('input[name="reviewed_currency"]')).toHaveValue(STUB_PREVIEW.currency);
     await expect(create.locator('input[name="request_id"]')).toHaveValue(
       /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/,
     );
@@ -299,7 +316,7 @@ test("negotiated preview preselects approved zones and the origin zone", async (
   test.skip(realStripe, "reads the stripe-gw stub's fixed invoice; the real-Stripe tests cover a real one");
   const account = await accountWithZones(browser, page, context);
 
-  await withAdmin(browser, async (ap) => {
+  await withAdmin(browser, "vendor-invoice-admin", async (ap) => {
     // From the Pending zone's page.
     await expectCleanPage(ap, bust(`/manage/vendor/zone?id=${account.pending.token}&a=${account.accountToken}`));
     const zoneLink = ap.getByRole("link", { name: ZONE_INVOICE_LINK });
@@ -369,7 +386,7 @@ test("a failed create shows the API's message and trace ID and keeps the preview
   test.skip(realStripe, "reads the stripe-gw stub's fixed invoice; the real-Stripe tests cover a real one");
   const account = await accountWithZones(browser, page, context);
 
-  await withAdmin(browser, async (ap) => {
+  await withAdmin(browser, "vendor-invoice-admin", async (ap) => {
     await expectCleanPage(ap, bust(invoiceUrl(account.accountToken)));
     await fillTerms(ap, { terms: "standard", email: STUB_CUSTOMER_EMAIL });
     await submitPreview(ap);
@@ -387,7 +404,7 @@ test("a failed create shows the API's message and trace ID and keeps the preview
 
     // The preview is still there to submit again.
     await expect(ap.getByRole("heading", { name: "Review the invoice" })).toBeVisible();
-    await expect(ap.locator("body")).toContainText("$1,234.00");
+    await expect(ap.locator("body")).toContainText(STUB_PREVIEW.amountDueDisplay);
     await expect(ap.getByRole("button", { name: "Send invoice" })).toBeVisible();
   });
 });
@@ -399,7 +416,7 @@ test("account with a live subscription has no invoice action", async ({ page, co
   const { idToken } = zoneUrlParams(await createNewZone(page, data));
   const overview = `/manage/vendor?a=${encodeURIComponent(fixture.accountToken)}`;
 
-  await withAdmin(browser, async (ap) => {
+  await withAdmin(browser, "vendor-invoice-admin", async (ap) => {
     await expectCleanPage(ap, bust(overview));
     await expect(ap.getByRole("heading", { name: "Current plan" })).toBeVisible();
     await expect(ap.getByRole("link", { name: INVOICE_LINK })).toHaveCount(0);
@@ -497,7 +514,7 @@ async function clickApprove(page: Page, reason?: string) {
 test("approver sees the unpaid first invoice", async ({ page, context, browser, fixtures }) => {
   const zone = await invoicedPendingZone(page, context, fixtures, "standard", "open");
 
-  await withAdmin(browser, async (ap) => {
+  await withAdmin(browser, "vendor-invoice-admin", async (ap) => {
     await adminOpenZone(ap, zone.token);
     const body = ap.locator("body");
     await expect(body).toContainText("standard terms");
@@ -524,7 +541,7 @@ test("approver sees the unpaid first invoice", async ({ page, context, browser, 
 test("approve without a reason is refused", async ({ page, context, browser, fixtures }) => {
   const zone = await invoicedPendingZone(page, context, fixtures, "standard", "open");
 
-  await withAdmin(browser, async (ap) => {
+  await withAdmin(browser, "vendor-invoice-admin", async (ap) => {
     await adminOpenZone(ap, zone.token);
     await clickApprove(ap, "   ");
     const alert = errorAlerts(ap);
@@ -541,7 +558,7 @@ test("approve without a reason is refused", async ({ page, context, browser, fix
 test("a draft first invoice needs a reason too", async ({ page, context, browser, fixtures }) => {
   const zone = await invoicedPendingZone(page, context, fixtures, "standard", "draft");
 
-  await withAdmin(browser, async (ap) => {
+  await withAdmin(browser, "vendor-invoice-admin", async (ap) => {
     await adminOpenZone(ap, zone.token);
     await expect(ap.locator("body")).toContainText("First invoice: draft");
     await clickApprove(ap);
@@ -556,7 +573,7 @@ test("approve before payment records the reason", async ({ page, context, browse
   const zone = await invoicedPendingZone(page, context, fixtures, "standard", "open");
   const reason = "Net 30 agreed with the vendor's AP";
 
-  await withAdmin(browser, async (ap) => {
+  await withAdmin(browser, "vendor-invoice-admin", async (ap) => {
     await adminOpenZone(ap, zone.token);
     await clickApprove(ap, reason);
     await expect(errorAlerts(ap)).toHaveCount(0);
@@ -574,7 +591,7 @@ test("approve before payment records the reason", async ({ page, context, browse
 test("paid first invoice approves normally", async ({ page, context, browser, fixtures }) => {
   const zone = await invoicedPendingZone(page, context, fixtures, "standard", "paid");
 
-  await withAdmin(browser, async (ap) => {
+  await withAdmin(browser, "vendor-invoice-admin", async (ap) => {
     await adminOpenZone(ap, zone.token);
     await expect(ap.locator("body")).toContainText(`First invoice ${zone.invoiceNumber}: paid`);
     await expect(ap.locator("#approve_before_payment_reason")).toHaveCount(0);
@@ -592,7 +609,7 @@ test("negotiated zone outside the agreement needs adding first", async ({ page, 
   // Paid, so the zone's coverage is the only thing in the way.
   const zone = await invoicedPendingZone(page, context, fixtures, "negotiated", "paid");
 
-  await withAdmin(browser, async (ap) => {
+  await withAdmin(browser, "vendor-invoice-admin", async (ap) => {
     await adminOpenZone(ap, zone.token);
     await expect(ap.locator("body")).toContainText("negotiated terms");
     await expect(ap.locator("body")).toContainText("isn't in the negotiated agreement");
@@ -623,7 +640,7 @@ test("negotiated zone outside the agreement needs adding first", async ({ page, 
 test("Add to agreement acts only on a POST", async ({ page, context, browser, fixtures }) => {
   const zone = await invoicedPendingZone(page, context, fixtures, "negotiated", "paid");
 
-  await withAdmin(browser, async (ap) => {
+  await withAdmin(browser, "vendor-invoice-admin", async (ap) => {
     await expectCleanPage(
       ap,
       bust(`/manage/vendor/admin?id=${encodeURIComponent(zone.token)}&add_agreement_zone=1`),
@@ -730,11 +747,6 @@ test.describe("real Stripe", () => {
     return getSubscription(subs[0].stripeSubscriptionId);
   }
 
-  async function cancelLiveSubscriptions(account: InvoiceAccount) {
-    for (const sub of await getAccountSubscriptions(account.ownerSessionToken, account.accountToken)) {
-      if (sub.live) expect(await cancelSubscription(sub.stripeSubscriptionId)).toBe("canceled");
-    }
-  }
 
   /**
    * The admin's zone page shows `text` once stripe-gw's webhook has told the
@@ -773,7 +785,7 @@ test.describe("real Stripe", () => {
     const email = billingEmail();
     const promotion = await createPromotion(TWENTY_PERCENT_FOR_THREE_MONTHS);
     try {
-      await withAdmin(browser, async (ap) => {
+      await withAdmin(browser, "vendor-invoice-admin", async (ap) => {
         const preview = await previewInvoice(ap, account, {
           terms: "standard",
           email,
@@ -807,7 +819,7 @@ test.describe("real Stripe", () => {
         expect(invoice.discountTotal, "the code took something off").toBeGreaterThan(0);
       });
     } finally {
-      await cancelLiveSubscriptions(account);
+      await cancelLiveSubscriptions(account.ownerSessionToken, account.accountToken);
     }
   });
 
@@ -815,7 +827,7 @@ test.describe("real Stripe", () => {
     const account = await accountWithZones(browser, page, context);
     stripeCustomers.add(account.ownerSessionToken, account.accountToken);
     try {
-      await withAdmin(browser, async (ap) => {
+      await withAdmin(browser, "vendor-invoice-admin", async (ap) => {
         await previewInvoice(ap, account, { terms: "standard", email: billingEmail() });
 
         // What two clicks on Confirm send: the same form, the same request ID.
@@ -829,17 +841,38 @@ test.describe("real Stripe", () => {
         const post = () => ap.request.post("/manage/vendor/invoice/create", { form: fields, maxRedirects: 0 });
         const responses = await Promise.all([post(), post()]);
 
-        const created = responses.filter(
-          (r) => r.status() === 302 && new URL(r.headers().location, "https://manage.ntppool.test").searchParams.get("msg") === "invoice_sent",
-        );
-        expect(created.length, "at least one confirm created the invoice").toBeGreaterThan(0);
+        // Each confirm either created the invoice or (the API's
+        // CreateInvoicedSubscription) found the other one still at Stripe
+        // and showed the preview again with one of these messages.
+        const IN_PROGRESS = [
+          "This invoice is already being created.", // the other confirm holds the attempt
+          "An invoice for this account is being created.", // its agreement is stored, not finished
+          "Another invoice for this account is being created.", // both stored at once
+        ];
+        let created = 0;
+        for (const [i, r] of responses.entries()) {
+          const what = `confirm ${i + 1}`;
+          if (r.status() === 302) {
+            const location = new URL(r.headers().location, "https://manage.ntppool.test");
+            expect(location.searchParams.get("msg"), `${what} redirects to invoice_sent`).toBe("invoice_sent");
+            created++;
+            continue;
+          }
+          expect(r.status(), `${what}: the invoice_sent redirect or the preview again`).toBe(200);
+          const body = await r.text();
+          expect(
+            IN_PROGRESS.some((message) => body.includes(message)),
+            `${what} shows that the other confirm is creating the invoice`,
+          ).toBe(true);
+        }
+        expect(created, "one confirm created the invoice").toBeGreaterThan(0);
 
         const sub = await accountStripeSubscription(account);
         expect(await listCustomerSubscriptionIds(sub.customerId), "one subscription on the customer").toEqual([sub.id]);
         expect(await listSubscriptionInvoiceIds(sub.id), "one first invoice").toHaveLength(1);
       });
     } finally {
-      await cancelLiveSubscriptions(account);
+      await cancelLiveSubscriptions(account.ownerSessionToken, account.accountToken);
     }
   });
 
@@ -864,7 +897,7 @@ test.describe("real Stripe", () => {
         price_id: await field("price_id"),
       };
 
-      await withAdmin(browser, async (ap) => {
+      await withAdmin(browser, "vendor-invoice-admin", async (ap) => {
         await createInvoice(ap, account, { terms: "standard", email: billingEmail() });
       });
 
@@ -883,7 +916,7 @@ test.describe("real Stripe", () => {
       const sub = await accountStripeSubscription(account);
       expect(await listCustomerSubscriptionIds(sub.customerId), "still one subscription on the customer").toEqual([sub.id]);
     } finally {
-      await cancelLiveSubscriptions(account);
+      await cancelLiveSubscriptions(account.ownerSessionToken, account.accountToken);
     }
   });
 
@@ -891,7 +924,7 @@ test.describe("real Stripe", () => {
     const account = await accountWithZones(browser, page, context);
     stripeCustomers.add(account.ownerSessionToken, account.accountToken);
     try {
-      await withAdmin(browser, async (ap) => {
+      await withAdmin(browser, "vendor-invoice-admin", async (ap) => {
         // All three zones are checked: 5,000 + 10,000 + 2,500 devices. The
         // agreed quantity is below their total.
         const preview = await createInvoice(ap, account, {
@@ -909,7 +942,7 @@ test.describe("real Stripe", () => {
         expect(invoice.amountDue).toBe(preview.amountDue);
       });
     } finally {
-      await cancelLiveSubscriptions(account);
+      await cancelLiveSubscriptions(account.ownerSessionToken, account.accountToken);
     }
   });
 
@@ -918,7 +951,7 @@ test.describe("real Stripe", () => {
     stripeCustomers.add(account.ownerSessionToken, account.accountToken);
     const email = billingEmail();
     try {
-      await withAdmin(browser, async (ap) => {
+      await withAdmin(browser, "vendor-invoice-admin", async (ap) => {
         await createInvoice(ap, account, { terms: "standard", email });
         const sub = await accountStripeSubscription(account);
         const invoice = await getInvoice(sub.latestInvoiceId);
@@ -956,7 +989,7 @@ test.describe("real Stripe", () => {
       await expectCleanPage(page, bust(`/manage/account/team?a=${encodeURIComponent(account.accountToken)}`));
       await expect(page.locator("body")).not.toContainText(email);
     } finally {
-      await cancelLiveSubscriptions(account);
+      await cancelLiveSubscriptions(account.ownerSessionToken, account.accountToken);
     }
   });
 
@@ -965,7 +998,7 @@ test.describe("real Stripe", () => {
     stripeCustomers.add(account.ownerSessionToken, account.accountToken);
     const promotion = await createPromotion(FULL_DISCOUNT_ONCE);
     try {
-      await withAdmin(browser, async (ap) => {
+      await withAdmin(browser, "vendor-invoice-admin", async (ap) => {
         const preview = await createInvoice(ap, account, {
           terms: "standard",
           email: billingEmail(),
@@ -986,7 +1019,7 @@ test.describe("real Stripe", () => {
         await expectApproved(ap, account);
       });
     } finally {
-      await cancelLiveSubscriptions(account);
+      await cancelLiveSubscriptions(account.ownerSessionToken, account.accountToken);
     }
   });
 
@@ -994,7 +1027,7 @@ test.describe("real Stripe", () => {
     const account = await accountWithZones(browser, page, context);
     stripeCustomers.add(account.ownerSessionToken, account.accountToken);
     try {
-      await withAdmin(browser, async (ap) => {
+      await withAdmin(browser, "vendor-invoice-admin", async (ap) => {
         await createInvoice(ap, account, { terms: "standard", email: billingEmail(), draft: true });
 
         const sub = await accountStripeSubscription(account);
@@ -1024,7 +1057,7 @@ test.describe("real Stripe", () => {
         await expectHostedInvoiceLink(ap, finalized);
       });
     } finally {
-      await cancelLiveSubscriptions(account);
+      await cancelLiveSubscriptions(account.ownerSessionToken, account.accountToken);
     }
   });
 
@@ -1034,7 +1067,7 @@ test.describe("real Stripe", () => {
     const email = billingEmail();
     const edited = billingEmail("-edited");
     try {
-      await withAdmin(browser, async (ap) => {
+      await withAdmin(browser, "vendor-invoice-admin", async (ap) => {
         await createInvoice(ap, account, { terms: "standard", email });
       });
       const sub = await accountStripeSubscription(account);
@@ -1051,7 +1084,7 @@ test.describe("real Stripe", () => {
         await expect(billingEmailLine(page)).toHaveText(`Billing email: ${edited}`, { timeout: 2_000 });
       }, "the overview shows the edited billing email (if the webhook never arrived, see the stripe-gw-app and stripe-listen logs)").toPass({ timeout: 90_000, intervals: [2_000, 3_000] });
     } finally {
-      await cancelLiveSubscriptions(account);
+      await cancelLiveSubscriptions(account.ownerSessionToken, account.accountToken);
     }
   });
 });

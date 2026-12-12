@@ -3,7 +3,7 @@
   "plan_name": "Production",
   "interval_display": "year",
   "tiered": true,
-  "quantity": 15000,
+  "quantity": 12345,
   "currency": "usd",
   "amount_due": 123400,
   "amount_due_display": "$1,234.00",

@@ -8,10 +8,9 @@ import {
   createNewZone,
   currentDnsNames,
   freshZoneData,
-  isVendorAdmin,
-  loginAsVendorAdmin,
   setDnsNames,
   settingsPath,
+  withAdmin,
   zonePath,
   zoneUrlParams,
 } from "../lib/vendor";
@@ -82,13 +81,9 @@ test.describe.serial("vendor zone settings", () => {
     const data = freshZoneData("sa");
     const idToken = await createAndSubmitPendingZone(page, data);
 
-    const admin = await loginAsVendorAdmin(browser, uniqueTestEmail("vendor-admin"));
-    try {
-      test.skip(!(await isVendorAdmin(admin.page)), "minted session lacks vendor_admin; cannot approve");
-      await approveZone(admin.page, idToken, data.zoneName, { grant: true });
-    } finally {
-      await admin.context.close();
-    }
+    await withAdmin(browser, "vendor-admin", async (admin) => {
+      await approveZone(admin, idToken, data.zoneName, { grant: true });
+    });
 
     await expectCleanPage(page, bust(settingsPath(idToken)));
     const dnsName = await zoneDnsName(page);

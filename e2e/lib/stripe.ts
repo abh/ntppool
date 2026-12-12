@@ -224,7 +224,8 @@ export interface StripeInvoice {
 export async function getInvoice(id: string): Promise<StripeInvoice> {
   const label = `Stripe invoice ${id}`;
   const inv = await stripeApi("GET", `/invoices/${id}`);
-  const discounts = Array.isArray(inv.total_discount_amounts) ? inv.total_discount_amounts : [];
+  const discounts = inv.total_discount_amounts;
+  if (!Array.isArray(discounts)) throw new Error(`${label} total_discount_amounts is missing or malformed`);
   if (typeof inv.auto_advance !== "boolean") throw new Error(`${label} auto_advance is missing or malformed`);
   return {
     id: stringField(inv.id, `${label} id`),

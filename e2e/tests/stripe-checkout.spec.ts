@@ -12,13 +12,14 @@ import {
   expectSubmitted,
   freshZoneData,
   getVendorZone,
-  loginAsVendorAdmin,
   upgradeButtonName,
   upgradeOfferText,
+  withAdmin,
   zonePath,
   zoneUrlParams,
 } from "../lib/vendor";
 import {
+  cancelLiveSubscriptions,
   cancelSubscription,
   getAccountSubscriptions,
   waitForSubscriptionStatus,
@@ -71,8 +72,13 @@ async function checkoutFields(page: Page): Promise<CheckoutFields> {
           form = null;
           return true;
         }
+        // Checkout's helper frames navigate and detach while the page
+        // settles, and expect.poll stops at the first throw: a frame that
+        // can't answer counts as one without the field.
         for (const f of page.frames()) {
-          if (f !== page.mainFrame() && (await framedCardNumber(f).isVisible())) {
+          if (f === page.mainFrame()) continue;
+          const visible = await framedCardNumber(f).isVisible().catch(() => false);
+          if (visible) {
             form = f;
             return true;
           }
@@ -116,8 +122,7 @@ function promotionCodeFields(where: Page) {
   return {
     promotionCodeInput: where.locator("#promotionCode"),
     promotionCodeApply: where.locator('[data-testid="promotion-code-apply-button"]'),
-    appliedPromotion: (code: string) =>
-      where.getByText(new RegExp(`${code}|20% off`, "i")).first(),
+    appliedPromotion: (code: string) => where.getByText(code).first(),
   };
 }
 
@@ -131,8 +136,12 @@ async function payWithTestCard(page: Page, returned = (url: URL) => url.pathname
   await f.cardExpiry.fill("12/34");
   await f.cardCvc.fill("123");
   await f.billingName.fill("E2E Test");
-  // Asked for only in some countries; the runner's location picks one.
-  if (await f.postalCode.isVisible()) {
+  // Asked for only in some countries; the runner's location picks one. The
+  // field can show up a moment after the card fields.
+  const postalCodeShown = await f.postalCode
+    .waitFor({ state: "visible", timeout: 3_000 })
+    .then(() => true, () => false);
+  if (postalCodeShown) {
     await f.postalCode.fill("94107");
   }
   const [callback] = await Promise.all([
@@ -194,71 +203,74 @@ test.describe("Stripe checkout", () => {
     const zone = freshZoneData("sc"); // 5,000 devices
     const { idToken, accountToken } = zoneUrlParams(await createNewZone(page, zone));
     stripeCustomers.add(sessionToken, accountToken);
-
-    // 1. Pick a plan that covers 5,000 devices in one zone. The product list
-    // is on the zone's show page: show.html PROCESSes products.html when the
-    // zone is New and uncovered. /manage/vendor/plan only renders a chosen
-    // product (subscription.html is one `[% IF pr %]` block) and is otherwise
-    // the checkout return URL.
-    await expectCleanPage(page, bust(zonePath(idToken)));
-    // products.html renders one <div class="col"> per product, each with a form
-    // per available price posting straight to create_session.
-    const product = page.locator("div.col").filter({ hasText: "Prototyping & Development" });
-    await expect(product, "the sandbox sells a plan for 5,000 devices").toBeVisible();
-    const buy = product.locator('form[action*="create_session"] input[type="submit"]').first();
-    await Promise.all([page.waitForURL(/checkout\.stripe\.com/), buy.click()]);
-
-    // 2. Stripe's own hosted page.
-    const checkoutSession = await payWithTestCard(page);
-    await expectSubmitted(page, zone.zoneName);
-
-    // 3. The browser path wrote the subscription: /manage/vendor's billing block
-    // shows what the API stored.
-    await expectCleanPage(page, bust("/manage/vendor"));
-    const plan = await currentPlanCard(page);
-    await expect(plan.locator("b")).toContainText("Prototyping & Development");
-
-    const subs = await getAccountSubscriptions(sessionToken, accountToken);
-    expect(subs, "one subscription on the account").toHaveLength(1);
-    const sub = subs[0];
-    expect(sub.stripeSubscriptionId).toMatch(/^sub_/);
-    expect(sub.status).toBe("active");
-    expect(sub.live).toBe(true);
-    expect(sub.name).toContain("Prototyping & Development");
-    expect(sub.maxDevices, "the plan covers the zone's 5,000 devices").toBeGreaterThanOrEqual(5000);
-    expect((await checkoutItem(checkoutSession, sub.stripeSubscriptionId)).quantity).toBe(1);
-
-    // The page and the API report the same limits — billing.html reads what the
-    // API stored, so this is the one assertion that can catch them disagreeing.
-    const limits = plan.locator(".product-details li");
-    await expect(limits.nth(0)).toHaveText(`Up to ${sub.maxZones} DNS zones`);
-    await expect(limits.nth(1)).toHaveText(
-      `Up to ${sub.maxDevices.toLocaleString("en-US")} client devices`,
-    );
-
-    const admin = await loginAsVendorAdmin(browser, uniqueTestEmail("stripe-flat-admin"));
+    let cancelled = false;
     try {
-      await approveZone(admin.page, idToken, zone.zoneName, { grant: false });
+      // 1. Pick a plan that covers 5,000 devices in one zone. The product list
+      // is on the zone's show page: show.html PROCESSes products.html when the
+      // zone is New and uncovered. /manage/vendor/plan only renders a chosen
+      // product (subscription.html is one `[% IF pr %]` block) and is otherwise
+      // the checkout return URL.
+      await expectCleanPage(page, bust(zonePath(idToken)));
+      // products.html renders one <div class="col"> per product, each with a form
+      // per available price posting straight to create_session.
+      const product = page.locator("div.col").filter({ hasText: "Prototyping & Development" });
+      await expect(product, "the sandbox sells a plan for 5,000 devices").toBeVisible();
+      const buy = product.locator('form[action*="create_session"] input[type="submit"]').first();
+      await Promise.all([page.waitForURL(/checkout\.stripe\.com/), buy.click()]);
+
+      // 2. Stripe's own hosted page.
+      const checkoutSession = await payWithTestCard(page);
+      await expectSubmitted(page, zone.zoneName);
+
+      // 3. The browser path wrote the subscription: /manage/vendor's billing block
+      // shows what the API stored.
+      await expectCleanPage(page, bust("/manage/vendor"));
+      const plan = await currentPlanCard(page);
+      await expect(plan.locator("b")).toContainText("Prototyping & Development");
+
+      const subs = await getAccountSubscriptions(sessionToken, accountToken);
+      expect(subs, "one subscription on the account").toHaveLength(1);
+      const sub = subs[0];
+      expect(sub.stripeSubscriptionId).toMatch(/^sub_/);
+      expect(sub.status).toBe("active");
+      expect(sub.live).toBe(true);
+      expect(sub.name).toContain("Prototyping & Development");
+      expect(sub.maxDevices, "the plan covers the zone's 5,000 devices").toBeGreaterThanOrEqual(5000);
+      expect((await checkoutItem(checkoutSession, sub.stripeSubscriptionId)).quantity).toBe(1);
+
+      // The page and the API report the same limits — billing.html reads what the
+      // API stored, so this is the one assertion that can catch them disagreeing.
+      const limits = plan.locator(".product-details li");
+      await expect(limits.nth(0)).toHaveText(`Up to ${sub.maxZones} DNS zones`);
+      await expect(limits.nth(1)).toHaveText(
+        `Up to ${sub.maxDevices.toLocaleString("en-US")} client devices`,
+      );
+
+      await withAdmin(browser, "stripe-flat-admin", async (admin) => {
+        await approveZone(admin, idToken, zone.zoneName, { grant: false });
+      });
+      await expectCleanPage(page, bust(`/manage/vendor?a=${accountToken}`));
+      await expect(page.getByRole("link", { name: "Start a subscription" })).toHaveCount(0);
+
+      // 4. The webhook path: only stripe-gw's webhook can write this.
+      const status = await cancelSubscription(sub.stripeSubscriptionId);
+      expect(status).toBe("canceled");
+      cancelled = true;
+
+      const canceled = await waitForSubscriptionStatus(
+        sessionToken,
+        accountToken,
+        sub.stripeSubscriptionId,
+        "canceled",
+      );
+      expect(canceled.endedOn, "the webhook set ended_on").toBeTruthy();
+      expect(canceled.live).toBe(false);
+      await expectCleanPage(page, bust(`/manage/vendor?a=${accountToken}`));
+      await expect(page.getByRole("link", { name: "Start a subscription" })).toBeVisible();
     } finally {
-      await admin.context.close();
+      // The body cancels it; a failed step before that leaves it live.
+      if (!cancelled) await cancelLiveSubscriptions(sessionToken, accountToken);
     }
-    await expectCleanPage(page, bust(`/manage/vendor?a=${accountToken}`));
-    await expect(page.getByRole("link", { name: "Start a subscription" })).toHaveCount(0);
-
-    // 4. The webhook path: only stripe-gw's webhook can write this.
-    const status = await cancelSubscription(sub.stripeSubscriptionId);
-    expect(status).toBe("canceled");
-
-    const canceled = await waitForSubscriptionStatus(
-      sessionToken,
-      accountToken,
-      sub.stripeSubscriptionId,
-      "canceled",
-    );
-    expect(canceled.endedOn, "the webhook set ended_on").toBeTruthy();
-    expect(canceled.live).toBe(false);
-    await expectCleanPage(page, bust(`/manage/vendor?a=${accountToken}`));
-    await expect(page.getByRole("link", { name: "Start a subscription" })).toBeVisible();
   });
 
   test("an existing vendor buys coverage and returns to the selected account", async ({ page, context, browser, stripeCustomers }) => {
@@ -304,16 +316,13 @@ test.describe("Stripe checkout", () => {
       expect(await response.text()).toContain("That plan is unavailable.");
     };
 
-    const admin = await loginAsVendorAdmin(browser, uniqueTestEmail("stripe-existing-admin"));
-    try {
-      await approveZone(admin.page, firstToken, first.zoneName, { grant: true });
+    await withAdmin(browser, "stripe-existing-admin", async (admin) => {
+      await approveZone(admin, firstToken, first.zoneName, { grant: true });
       await openPicker();
       // Personal covers one zone but only 500 devices.
       await expectUnavailable({ ...await purchaseFields(), ...personal });
-      await approveZone(admin.page, secondToken, second.zoneName, { grant: false });
-    } finally {
-      await admin.context.close();
-    }
+      await approveZone(admin, secondToken, second.zoneName, { grant: false });
+    });
 
     await openPicker();
     await expect(page.getByText(/This subscription covers 3,000 devices/)).toBeVisible();
@@ -420,56 +429,57 @@ test.describe("Stripe checkout", () => {
     const first = freshZoneData("su"); // 5,000 devices
     const { idToken: firstToken, accountToken } = zoneUrlParams(await createNewZone(page, first));
     stripeCustomers.add(sessionToken, accountToken);
-    await expectCleanPage(page, bust(zonePath(firstToken)));
-    const production = page
-      .locator("div.col")
-      .filter({ has: page.locator("b", { hasText: /^\s*Production\s*$/ }) });
-    await expect(production, "the sandbox sells Production for 5,000 devices").toBeVisible();
-    const buy = production.locator('form[action*="create_session"] input[type="submit"][value*="per year"]');
-    await Promise.all([page.waitForURL(/checkout\.stripe\.com/), buy.click()]);
-    await payWithTestCard(page);
+    try {
+      await expectCleanPage(page, bust(zonePath(firstToken)));
+      const production = page
+        .locator("div.col")
+        .filter({ has: page.locator("b", { hasText: /^\s*Production\s*$/ }) });
+      await expect(production, "the sandbox sells Production for 5,000 devices").toBeVisible();
+      const buy = production.locator('form[action*="create_session"] input[type="submit"][value*="per year"]');
+      await Promise.all([page.waitForURL(/checkout\.stripe\.com/), buy.click()]);
+      await payWithTestCard(page);
 
-    const boughtSubs = await getAccountSubscriptions(sessionToken, accountToken);
-    expect(boughtSubs, "one subscription on the account").toHaveLength(1);
-    const bought = boughtSubs[0];
-    expect(bought.name).toContain("Production");
-    expect(bought.maxDevices, "Production's 5,000 tier").toBe(5000);
+      const boughtSubs = await getAccountSubscriptions(sessionToken, accountToken);
+      expect(boughtSubs, "one subscription on the account").toHaveLength(1);
+      const bought = boughtSubs[0];
+      expect(bought.name).toContain("Production");
+      expect(bought.maxDevices, "Production's 5,000 tier").toBe(5000);
 
-    // 2. Zone B brings the account to 10,000 devices: a device overage on
-    // one tiered subscription, so the page offers the upgrade.
-    const second = { ...freshZoneData("sv"), deviceCount: "10000" };
-    const { idToken: secondToken } = zoneUrlParams(await createNewZone(page, second));
-    await expectCleanPage(page, bust(zonePath(secondToken)));
-    await expect(page.getByText(upgradeOfferText(5000, 10000))).toBeVisible();
+      // 2. Zone B brings the account to 10,000 devices: a device overage on
+      // one tiered subscription, so the page offers the upgrade.
+      const second = { ...freshZoneData("sv"), deviceCount: "10000" };
+      const { idToken: secondToken } = zoneUrlParams(await createNewZone(page, second));
+      await expectCleanPage(page, bust(zonePath(secondToken)));
+      await expect(page.getByText(upgradeOfferText(5000, 10000))).toBeVisible();
 
-    // 3. Our offer button opens Stripe's billing portal, preset to 10,000.
-    await Promise.all([
-      page.waitForURL(/billing\.stripe\.com/),
-      page.getByRole("button", { name: upgradeButtonName(10000) }).click(),
-    ]);
-    // Confirming is on Stripe's page; if it renames that button, this is the
-    // line to update.
-    await Promise.all([
-      page.waitForURL(/\/manage\/vendor\/zone\?/, { timeout: 60_000 }),
-      page.getByRole("button", { name: /^Confirm/ }).click(),
-    ]);
+      // 3. Our offer button opens Stripe's billing portal, preset to 10,000.
+      await Promise.all([
+        page.waitForURL(/billing\.stripe\.com/),
+        page.getByRole("button", { name: upgradeButtonName(10000) }).click(),
+      ]);
+      // Confirming is on Stripe's page; if it renames that button, this is the
+      // line to update.
+      await Promise.all([
+        page.waitForURL(/\/manage\/vendor\/zone\?/, { timeout: 60_000 }),
+        page.getByRole("button", { name: /^Confirm/ }).click(),
+      ]);
 
-    // 4. The return synced the subscription, so zone B is covered without
-    // waiting for the webhook.
-    const upgradedSubs = await getAccountSubscriptions(sessionToken, accountToken);
-    expect(upgradedSubs, "still one subscription on the account").toHaveLength(1);
-    const upgraded = upgradedSubs[0];
-    expect(upgraded.stripeSubscriptionId).toBe(bought.stripeSubscriptionId);
-    expect(upgraded.maxDevices, "Production's 10,000 tier").toBe(10000);
+      // 4. The return synced the subscription, so zone B is covered without
+      // waiting for the webhook.
+      const upgradedSubs = await getAccountSubscriptions(sessionToken, accountToken);
+      expect(upgradedSubs, "still one subscription on the account").toHaveLength(1);
+      const upgraded = upgradedSubs[0];
+      expect(upgraded.stripeSubscriptionId).toBe(bought.stripeSubscriptionId);
+      expect(upgraded.maxDevices, "Production's 10,000 tier").toBe(10000);
 
-    await expectCleanPage(page, bust(zonePath(secondToken)));
-    await Promise.all([
-      page.waitForNavigation({ waitUntil: "load" }),
-      page.getByRole("button", { name: /^Submit for production/ }).click(),
-    ]);
-    await expectSubmitted(page, second.zoneName);
-
-    // 5. Leave nothing live in the sandbox.
-    expect(await cancelSubscription(bought.stripeSubscriptionId)).toBe("canceled");
+      await expectCleanPage(page, bust(zonePath(secondToken)));
+      await Promise.all([
+        page.waitForNavigation({ waitUntil: "load" }),
+        page.getByRole("button", { name: /^Submit for production/ }).click(),
+      ]);
+      await expectSubmitted(page, second.zoneName);
+    } finally {
+      await cancelLiveSubscriptions(sessionToken, accountToken);
+    }
   });
 });
