@@ -9,11 +9,17 @@
    # serves the visitor's language) and leave out the hreflang links.
    # Other pages are canonical for their own language, tied together with
    # hreflang links.
+   # In production, a language still in testing has no hreflang links, so
+   # its pages point their canonical at the URL without a language prefix
+   # instead of being indexed on their own.
    language_neutral = canonical_path == '/zone' || canonical_path.match('^/(a|scores|zone)/');
+   canonical_lang = combust.path_language;
+   IF canonical_lang AND combust.valid_languages.$canonical_lang.testing AND combust.deployment_mode == 'prod';
+       canonical_lang = '';
+   END;
    IF language_neutral;
        page.canonical = combust.www_url(canonical_path);
    ELSE;
-       canonical_lang = combust.path_language;
        page.canonical = combust.www_url((canonical_lang ? '/' _ canonical_lang : '') _ canonical_path);
    END;
 -%]
