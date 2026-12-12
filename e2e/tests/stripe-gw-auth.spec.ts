@@ -5,7 +5,7 @@ import { realStripe } from "../lib/stripe";
 // stripe-gw's /api/v1 routes take only the stack's client key
 // (e2e/stack/seed writes it; the API, the Perl app and this suite send it).
 // The stub (stripe-stub.caddy) wants any bearer header; the real gateway
-// (stripe-gw-start: CLIENT_KEYS_FILE, API_AUTH_MODE=enforce) wants that key.
+// (stripe-gw-start: CLIENT_KEYS_FILE) wants that key.
 // If the gateway let a request without the key through, every other spec
 // would still pass, so this one asks for the 401 directly.
 //

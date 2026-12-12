@@ -45,7 +45,7 @@ The API image also needs `stripe_gw_token_file` support. Each stack generates
 one random client key and mounts it for the API, Perl app and Playwright.
 The stub requires a bearer header. Real Stripe runs need a stripe-gw image
 that accepts `CLIENT_KEYS_FILE` (0.13.0 or later); `stack/stripe-gw-start`
-runs it with workload tokens off, in enforce mode.
+runs it with workload tokens off.
 `tests/stripe-gw-auth.spec.ts` checks that either one answers 401 without
 the key.
 
