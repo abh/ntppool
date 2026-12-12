@@ -37,4 +37,6 @@ CMD ["./docker-run"]
 
 USER ntppool
 
-RUN git config --global --add safe.directory /ntppool
+# Run from / so a checkout whose .git is a file (a linked worktree; its
+# gitdir doesn't exist in the image) can't make git fail here.
+RUN cd / && git config --global --add safe.directory /ntppool
