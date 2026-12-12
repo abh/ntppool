@@ -1,10 +1,7 @@
 [% UNLESS combust.user; RETURN; END; %]
 
 <div class="manage-sidebar">
-    <div id="manage-account-heading[% sidebar_context %]" class="small fw-semibold text-body-secondary px-3">
-        Current account
-    </div>
-    <ul class="nav nav-pills flex-column" aria-labelledby="manage-account-heading[% sidebar_context %]">
+    <ul class="nav nav-pills flex-column" aria-label="Current account">
         <li class="nav-item dropdown">
             <a class="nav-link dropdown-toggle account-name" data-bs-toggle="dropdown" href="#" role="button"
                 aria-haspopup="true" aria-expanded="false">
@@ -45,11 +42,7 @@
         [% IF combust.system_setting('monitors') AND combust.monitor_eligibility.enabled %]
         <li class="nav-item">
             <a class="nav-link [% page.is_monitors ? " active" : "" %]" href="[% combust.manage_url('/manage/monitors') %]">
-                Monitors
-                [% IF combust.monitor_eligibility.can_register %]
-                    <span class="badge text-bg-success">+</span>
-                [% END %]
-            </a>
+                Monitors</a>
         </li>
         [% END %]
         <li class="nav-item">
@@ -59,32 +52,27 @@
     </ul>
 
     [% IF combust.user_is_any_staff %]
-    <div class="border-top mt-2 pt-2">
-        <div id="manage-admin-heading[% sidebar_context %]" class="small fw-semibold text-body-secondary px-3">
-            Admin
-        </div>
-        <ul class="nav nav-pills flex-column" aria-labelledby="manage-admin-heading[% sidebar_context %]">
-            <li class="nav-item">
-                <a class="nav-link [% page.is_admin ? " active" : "" %]" href="[% combust.manage_url('/manage/admin') %]">Admin
-                    search</a>
-            </li>
+    <ul class="nav nav-pills flex-column border-top mt-2 pt-2" aria-label="Admin">
+        <li class="nav-item">
+            <a class="nav-link [% page.is_admin ? " active" : "" %]" href="[% combust.manage_url('/manage/admin') %]">Admin
+                search</a>
+        </li>
 
-            [% IF combust.user.privileges.monitor_admin %]
-            <li class="nav-item">
-                <a class="nav-link [% page.is_admin_monitors ? " active" : "" %]" href="[% combust.manage_url('/manage/monitors/admin') %]">
-                    <i class="fa fa-tachometer-alt"></i> Monitor Admin
-                </a>
-            </li>
-            [% END %]
+        [% IF combust.user.privileges.monitor_admin %]
+        <li class="nav-item">
+            <a class="nav-link [% page.is_admin_monitors ? " active" : "" %]" href="[% combust.manage_url('/manage/monitors/admin') %]">
+                <i class="fa fa-tachometer-alt"></i> Monitor Admin
+            </a>
+        </li>
+        [% END %]
 
-            [% IF combust.user.privileges.vendor_admin %]
-            <li class="nav-item">
-                <a class="nav-link [% page.is_vendor_admin ? " active" : "" %]"
-                    href="[% combust.manage_url('/manage/vendor/admin') %]">Vendor admin</a>
-            </li>
-            [% END %]
-        </ul>
-    </div>
+        [% IF combust.user.privileges.vendor_admin %]
+        <li class="nav-item">
+            <a class="nav-link [% page.is_vendor_admin ? " active" : "" %]"
+                href="[% combust.manage_url('/manage/vendor/admin') %]">Vendor admin</a>
+        </li>
+        [% END %]
+    </ul>
     [% END %]
 
     <ul class="nav nav-pills flex-column border-top mt-2 pt-2">
