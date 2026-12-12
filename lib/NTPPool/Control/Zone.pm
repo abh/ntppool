@@ -15,7 +15,7 @@ sub zone_name {
     my $self = shift;
     my $uri  = $self->request->uri;
     return '.' if $uri eq '/zone';
-    my ($zone_name) = ($uri =~ m!^/zone/(?:graph)?([^/]+?)(\.json|/|(-v6)?\.png)?$!);
+    my ($zone_name) = ($uri =~ m!^/zone/([^/]+?)(\.json|/)?$!);
     return $zone_name;
 }
 
@@ -75,13 +75,15 @@ sub render {
         return $self->redirect($path, 301);
     }
 
-    my $zone_name = $self->zone_name;
-    return 404 unless defined $zone_name && length($zone_name) <= 100;
-
-    if (my $ip_version = $self->is_graph) {
+    # The zone graph images are gone; let the CDN cache the 404 for the
+    # old URLs that still get requested.
+    if ($self->is_graph) {
         $self->cache_control('max-age=10800, s-maxage=7200');
         return 404;
     }
+
+    my $zone_name = $self->zone_name;
+    return 404 unless defined $zone_name && length($zone_name) <= 100;
 
     my $is_json = $self->request->path =~ m!\.json$!;
 
