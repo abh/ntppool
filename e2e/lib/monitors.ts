@@ -1,4 +1,5 @@
 import { expect, type Page } from "@playwright/test";
+import { runApiCli } from "./apicli";
 import { connectRpc } from "./auth";
 import { swapFragment } from "./helpers";
 import { boolField, idField, intField, record, stringField } from "./json";
@@ -218,6 +219,40 @@ export async function setMonitorDefaults(sessionToken: string, wanted: MonitorDe
       body,
     ), "UpdateMonitorDefaults response");
   }
+}
+
+export interface MonitorConfigRow {
+  tlsName: string;
+  ipVersion: 4 | 6;
+  /** The row's whole config; keys left out are removed. */
+  config: Record<string, unknown>;
+}
+
+/**
+ * Replace the config of existing monitors rows through `api e2e
+ * monitor-config set`, in one transaction. The command takes only the two
+ * settings rows (settings-v4.system, settings-v6.system) and the mixed-read,
+ * mixed-normalize and mixed-clear monitors stack/seed.sql creates, and never
+ * creates a row. It is the only way to give a monitor's two rows different
+ * log levels.
+ */
+export async function setMonitorConfigs(rows: MonitorConfigRow[]): Promise<void> {
+  const raw = record(await runApiCli<unknown>(
+    "e2e monitor-config set",
+    ["e2e", "monitor-config", "set"],
+    { rows: rows.map((row) => ({ tls_name: row.tlsName, ip_version: row.ipVersion, config: row.config })) },
+  ), "e2e monitor-config set response");
+  if (!Array.isArray(raw.rows) || raw.rows.length !== rows.length) {
+    throw new Error("e2e monitor-config set rows did not preserve request count");
+  }
+  raw.rows.forEach((value, index) => {
+    const label = `e2e monitor-config set row ${index}`;
+    const row = record(value, label);
+    if (row.tls_name !== rows[index].tlsName || row.ip_version !== rows[index].ipVersion) {
+      throw new Error(`${label} did not preserve request order`);
+    }
+    idField(row.monitor_id, `${label} monitor_id`);
+  });
 }
 
 export interface StoredLevels {

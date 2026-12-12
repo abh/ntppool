@@ -443,10 +443,13 @@ Staff specs rely on the `grant_staff` / `grant_vendor_admin` flags of
 `monitor-config-editor` use `grant_monitor_admin`.
 
 `monitor-config-editor` edits the default monitor config (the
-`settings-v4.system` and `settings-v6.system` rows) and monitors seeded in
-`stack/seed.sql` whose two rows carry different log levels (no RPC can create
-that state). Saving a level makes the rows uniform, so the spec runs in order,
-without retries, once per fresh stack.
+`settings-v4.system` and `settings-v6.system` rows) and the `mixed-*` monitors
+seeded in `stack/seed.sql`, whose two rows it gives different log levels (no
+RPC can create that state). `seed.sql` creates these rows with an empty
+config; the spec holds the configs it starts from and writes them with
+`api e2e monitor-config set` in a `beforeAll`, so it runs again on a used
+stack. Saving a level makes the rows uniform, so the defaults tests run in
+order.
 Selectors are derived from the templates.
 
 The suite has no DB verification layer — there is no read-only Postgres

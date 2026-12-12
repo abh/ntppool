@@ -9,7 +9,9 @@ import {
   MONITOR_DEFAULTS_PATH,
   MONITOR_LEVEL_PATH,
   monitorUrl,
+  setMonitorConfigs,
   setMonitorDefaults,
+  type MonitorConfigRow,
 } from "../lib/monitors";
 
 // The monitor-admin forms for the OTLP log level and the default base checks.
@@ -30,13 +32,16 @@ import {
 // selected. The Mixed option (the two rows of a monitor, or the two default
 // rows, carry different levels) is display-only.
 //
-// The defaults are the two singleton settings rows stack/seed.sql creates,
-// IPv4 level debug and IPv6 level unset, so the defaults page starts at
-// "Mixed". Saving a level makes them uniform and nothing can restore the
-// state, and the monitors seeded as mixed-read, mixed-normalize and
-// mixed-clear are likewise used once each. So the defaults scenarios run in
-// order, with no retries, against a fresh stack (e2e/stack/up); the first
-// one needs the seeded state.
+// The defaults are the two singleton settings rows, and the mixed-read,
+// mixed-normalize and mixed-clear monitors are dual-stack monitors whose two
+// rows carry different log levels, a state no RPC can create. stack/seed.sql
+// creates these rows with an empty config; this spec owns their configs and
+// writes them with `api e2e monitor-config set` (setMonitorConfigs) in a
+// beforeAll, so it can run again on a used stack. The IPv4 defaults row is at
+// debug and the IPv6 one unset, so the defaults page starts at "Mixed".
+// Saving a level makes the rows uniform, so the defaults scenarios run in
+// order, and each mixed-* monitor belongs to one test. A retry starts a new
+// worker, which writes the configs again.
 
 const LEVEL_LABEL = "OTLP log level";
 const DEFAULTS_LEVEL_OPTIONS = ["not set (monitors get info)", "debug", "info", "warn", "error"];
@@ -44,6 +49,26 @@ const MONITOR_LEVEL_OPTIONS = ["use default", "debug", "info", "warn", "error"];
 
 const SEEDED_ACCOUNT = "2zrqgk7";
 const mixedName = (name: string) => `${name}.devel.mon.ntppool.dev`;
+
+// The defaults the first scenarios start from: the two levels differ.
+const START_DEFAULTS: MonitorConfigRow[] = [
+  {
+    tlsName: "settings-v4.system",
+    ipVersion: 4,
+    config: { samples: 3, otlp_log_level: "debug", base_checks: ["v4-a.example.com", "192.0.2.53"] },
+  },
+  {
+    tlsName: "settings-v6.system",
+    ipVersion: 6,
+    config: { samples: 5, base_checks: ["v6-a.example.com", "2001:db8::53"] },
+  },
+];
+
+// Each seeded mixed-* monitor: IPv4 at debug, IPv6 unset.
+const START_MIXED: MonitorConfigRow[] = ["mixed-read", "mixed-normalize", "mixed-clear"].flatMap((name) => [
+  { tlsName: mixedName(name), ipVersion: 4, config: { otlp_log_level: "debug" } },
+  { tlsName: mixedName(name), ipVersion: 6, config: {} },
+]);
 
 const NOTICE_FETCH = "Changes reach monitors at their next config fetch, within 60 minutes.";
 const NOTICE_RESTART = "Base-check changes take effect only when the monitor restarts.";
@@ -103,13 +128,14 @@ async function expectSelected(select: Locator, label: string) {
 }
 
 test.describe("monitor defaults", () => {
-  test.describe.configure({ mode: "serial", retries: 0 });
+  test.describe.configure({ mode: "serial" });
+  test.beforeAll(() => setMonitorConfigs(START_DEFAULTS));
 
   test("shows the stored values, with an unchanged Mixed level sending no patch", async ({ page, context }) => {
     const session = await adminSession(context, "monitor-defaults-mixed");
     const stored = await getMonitorDefaults(session);
-    expect(stored.ipv4.level, "stack/seed.sql seeds IPv4 at debug; use a fresh stack").toBe("debug");
-    expect(stored.ipv6.level, "stack/seed.sql leaves IPv6 unset; use a fresh stack").toBe("");
+    expect(stored.ipv4.level, "START_DEFAULTS sets IPv4 at debug").toBe("debug");
+    expect(stored.ipv6.level, "START_DEFAULTS leaves IPv6 unset").toBe("");
 
     const form = await openDefaults(page);
     await expectSelected(form.level, "Mixed");
@@ -153,7 +179,7 @@ test.describe("monitor defaults", () => {
 
   test("a level edit and a clear change both rows, and the options match the plan", async ({ page, context }) => {
     const session = await adminSession(context, "monitor-defaults-level");
-    // The first edit from the seeded Mixed state: pick a level for both rows,
+    // The first edit from the starting Mixed state: pick a level for both rows,
     // sending the original expectation of each.
     const form = await openDefaults(page);
     await form.level.selectOption("warn");
@@ -314,7 +340,7 @@ function monitorForm(page: Page) {
 }
 
 test.describe("monitor log level", () => {
-  test.describe.configure({ retries: 0 });
+  test.beforeAll(() => setMonitorConfigs(START_MIXED));
 
   test("dual-stack monitor: set, no-op, change and clear", async ({ page, context, fixtures }) => {
     const fixture = await fixtures.create({ monitors: [{ ipv4: { status: "paused" }, ipv6: { status: "paused" } }] });
