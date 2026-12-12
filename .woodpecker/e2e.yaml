@@ -10,9 +10,10 @@
 # - ${VAR} anywhere in this file is substituted before the pipeline starts,
 #   so shell variables in commands are written without braces.
 
-# No pull_request: the harbor and s3 secrets are not available to that event,
-# and the build workflow it depends on needs them to push the image. A pull
-# request is covered by the push pipeline of its branch. cron: the weekly
+# No pull_request: on that event the build workflow only checks that the
+# image builds and pushes nothing for the ntppool step to run, and the s3 and
+# Stripe secrets don't allow it. A pull request is covered by the push
+# pipeline of its branch. cron: the weekly
 # e2e-stripe-weekly run (the suite with real Stripe, then the old-leftovers
 # sweep); build.yaml runs on it too, for the image.
 when:

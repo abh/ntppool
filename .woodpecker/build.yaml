@@ -16,6 +16,8 @@ steps:
 
   - name: generate-tags
     image: ghcr.io/abh/woodpecker-docker-tags-plugin:0.2.1-abh
+    when:
+      - event: [push, manual, tag, cron]
     settings:
       tags: |
         branch
@@ -24,11 +26,16 @@ steps:
         raw -v build-${CI_PIPELINE_NUMBER}
         semver --auto
 
+  # The harbor secrets don't allow pull_request, and Woodpecker refuses the
+  # whole pipeline when a step that runs on that event names one. A pull
+  # request gets docker-check instead.
   - name: docker
     # :latest (2.3.2) ships kaniko v1.27.6, which panics on VOLUME with
     # cache enabled (osscontainertools/kaniko#793). Remove :next once
     # plugin-kaniko 2.3.3 or later has been released.
     image: woodpeckerci/plugin-kaniko:next
+    when:
+      - event: [push, manual, tag, cron]
     settings:
       registry: harbor.ntppool.org
       repo: ntppool/ntppool
@@ -38,3 +45,16 @@ steps:
       password:
         from_secret: harbor_password
     depends_on: [submodules, generate-tags]
+
+  # Pull requests: build the image without pushing it, and without
+  # credentials. The base image is in the public ntppool project on harbor.
+  # dry-run also turns the layer cache off.
+  - name: docker-check
+    image: woodpeckerci/plugin-kaniko:next
+    when:
+      - event: pull_request
+    settings:
+      registry: harbor.ntppool.org
+      repo: ntppool/ntppool
+      dry-run: true
+    depends_on: [submodules]
