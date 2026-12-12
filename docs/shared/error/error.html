@@ -3,9 +3,6 @@
    page.title = "Error " _ error_status;
    page.error = 1;
    page.style = "default.html";
-   IF error_status == 429;
-       error_header = "Too Many Requests";
-   END;
    error_template = "error/" _ error_status _ ".html";
 %]
 <h3>[% error_status %][% IF error_header %] - [% error_header %][% END %]</h3>
