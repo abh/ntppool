@@ -59,7 +59,14 @@ export interface MonitorFamilySeed {
 }
 
 /** One logical monitor: an IPv4 row, an IPv6 row, or both sharing a TLS name. */
-export type MonitorSeed = Partial<Record<MonitorFamilyName, MonitorFamilySeed>>;
+export type MonitorSeed = Partial<Record<MonitorFamilyName, MonitorFamilySeed>> & {
+  /**
+   * A pending registration for the family the monitor lacks, as the monitor
+   * sends when it starts on a new address. Accepting it on the website adds
+   * that address to the monitor (the "Add" case).
+   */
+  registration?: { ipVersion: 4 | 6 };
+};
 
 /**
  * One live subscription on the fixture account (status active unless the seed
@@ -139,10 +146,20 @@ export interface FixtureMonitorFamily {
   status: MonitorStatus;
 }
 
+export interface FixtureRegistration {
+  registrationId: string;
+  /** The token in the confirm URL, /manage/monitors/confirm/<token>. */
+  verificationToken: string;
+  /** The address the registration adds. */
+  ip: string;
+}
+
 export interface FixtureMonitor {
   tlsName: string;
   ipv4?: FixtureMonitorFamily;
   ipv6?: FixtureMonitorFamily;
+  /** Only when the seed asked for one. */
+  registration?: FixtureRegistration;
 }
 
 export interface FixtureSubscription {
@@ -193,7 +210,7 @@ export function monitorFamily(monitor: FixtureMonitor, name: MonitorFamilyName):
 }
 
 type NormalizedServer = ServerSeed & { netspeed: number };
-type NormalizedMonitor = Partial<Record<MonitorFamilyName, MonitorStatus>>;
+type NormalizedMonitor = Partial<Record<MonitorFamilyName, MonitorStatus>> & { registration?: 4 | 6 };
 
 function normalizeServers(seeds: ServerSeed[]): NormalizedServer[] {
   if (seeds.length > 4) throw new Error("fixture allows at most 4 servers");
@@ -240,6 +257,16 @@ function normalizeMonitors(seeds: MonitorSeed[]): NormalizedMonitor[] {
     }
     if (!normalized.ipv4 && !normalized.ipv6) {
       throw new Error(`monitor seed ${index} needs ipv4 and/or ipv6`);
+    }
+    if (seed.registration) {
+      const version = seed.registration.ipVersion;
+      if (version !== 4 && version !== 6) {
+        throw new Error(`monitor seed ${index} registration has unsupported ipVersion`);
+      }
+      if (normalized[version === 4 ? "ipv4" : "ipv6"]) {
+        throw new Error(`monitor seed ${index} registration is for a family the monitor already has`);
+      }
+      normalized.registration = version;
     }
     return normalized;
   });
@@ -359,6 +386,17 @@ function parseMonitor(value: unknown, index: number, want: NormalizedMonitor): F
       status: expected,
     };
   }
+  const label = `fixture monitor ${index} registration`;
+  if (want.registration === undefined) {
+    if (item.registration !== undefined) throw new Error(`${label} was returned but not requested`);
+  } else {
+    const registration = record(item.registration, label);
+    monitor.registration = {
+      registrationId: idField(registration.id, `${label} id`),
+      verificationToken: stringField(registration.verification_token, `${label} verification_token`),
+      ip: stringField(registration.ip, `${label} ip`),
+    };
+  }
   return monitor;
 }
 
@@ -476,9 +514,13 @@ async function createFixture(attemptId: string, seed: FixtureSeed): Promise<Fixt
       ...(server.netspeedLimit ? { netspeed_limit: server.netspeedLimit } : {}),
       ...(server.zone ? { zone: server.zone } : {}),
     })),
-    monitors: monitors.map((monitor) => Object.fromEntries(
-      MONITOR_FAMILIES.filter((name) => monitor[name]).map((name) => [name, { status: monitor[name] }]),
-    )),
+    // registration is sent only when seeded, for the same reason as zone.
+    monitors: monitors.map((monitor) => ({
+      ...Object.fromEntries(
+        MONITOR_FAMILIES.filter((name) => monitor[name]).map((name) => [name, { status: monitor[name] }]),
+      ),
+      ...(monitor.registration ? { registration: { ip_version: monitor.registration } } : {}),
+    })),
   };
   // Only a seed with a subscription sends the key, and only a tiered seed
   // sends quantity and tiered. The CLI rejects unknown fields, so specs
