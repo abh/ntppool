@@ -75,6 +75,7 @@ stripe_api() {
 live='.data[] | select(.status != "canceled" and .status != "incomplete_expired") | .id'
 
 # search QUERY: live subscription ids matching a Stripe search query.
+# Search pages by next_page, not starting_after.
 search() {
     page=""
     while :; do
@@ -83,41 +84,47 @@ search() {
         else
             res=$(stripe_api GET /subscriptions/search -G --data-urlencode "query=$1" -d limit=100) || return 1
         fi
-        printf '%s\n' "$res" | jq -r "$live"
-        [ "$(printf '%s\n' "$res" | jq -r .has_more)" = true ] || break
-        page=$(printf '%s\n' "$res" | jq -r .next_page)
+        printf '%s\n' "$res" | jq -r "$live" || return 1
+        more=$(printf '%s\n' "$res" | jq -r .has_more) || return 1
+        [ "$more" = true ] || break
+        page=$(printf '%s\n' "$res" | jq -r .next_page) || return 1
+    done
+}
+
+# list_all PATH FILTER [curl args]: every page of a Stripe list endpoint
+# (paged by starting_after), each run through the jq FILTER. FILTER can use
+# $stack (the --stack id) and $cutoff (the --older-than cutoff, Unix time).
+list_all() {
+    path=$1
+    filter=$2
+    shift 2
+    after=""
+    while :; do
+        res=$(stripe_api GET "$path" -G -d limit=100 ${after:+-d "starting_after=$after"} "$@") || return 1
+        printf '%s\n' "$res" | jq -r --arg stack "$arg" --argjson cutoff "${cutoff:-0}" "$filter" || return 1
+        more=$(printf '%s\n' "$res" | jq -r .has_more) || return 1
+        [ "$more" = true ] || break
+        after=$(printf '%s\n' "$res" | jq -r '.data[-1].id') || return 1
     done
 }
 
 # customer_subscriptions CUSTOMER: the customer's live subscription ids.
 customer_subscriptions() {
-    after=""
-    while :; do
-        res=$(stripe_api GET /subscriptions -G -d "customer=$1" -d status=all -d limit=100 ${after:+-d "starting_after=$after"}) || return 1
-        printf '%s\n' "$res" | jq -r "$live"
-        [ "$(printf '%s\n' "$res" | jq -r .has_more)" = true ] || break
-        after=$(printf '%s\n' "$res" | jq -r '.data[-1].id')
-    done
+    list_all /subscriptions "$live" -d "customer=$1" -d status=all
 }
 
 # coupons_by_metadata: the ids of the coupons whose e2e_stack metadata is
 # set; with --stack, equal to the stack id; with --older-than, created before
 # the cutoff. Stripe has no coupon search, so this lists them all.
 coupons_by_metadata() {
-    after=""
-    while :; do
-        res=$(stripe_api GET /coupons -G -d limit=100 ${after:+-d "starting_after=$after"}) || return 1
-        case $mode in
-        --stack)
-            printf '%s\n' "$res" | jq -r --arg stack "$arg" '.data[] | select(.metadata.e2e_stack == $stack) | .id'
-            ;;
-        --older-than)
-            printf '%s\n' "$res" | jq -r --argjson cutoff "$cutoff" '.data[] | select((.metadata.e2e_stack // "") != "" and .created < $cutoff) | .id'
-            ;;
-        esac
-        [ "$(printf '%s\n' "$res" | jq -r .has_more)" = true ] || break
-        after=$(printf '%s\n' "$res" | jq -r '.data[-1].id')
-    done
+    case $mode in
+    --stack)
+        list_all /coupons '.data[] | select(.metadata.e2e_stack == $stack) | .id'
+        ;;
+    --older-than)
+        list_all /coupons '.data[] | select((.metadata.e2e_stack // "") != "" and .created < $cutoff) | .id'
+        ;;
+    esac
 }
 
 incomplete=""
