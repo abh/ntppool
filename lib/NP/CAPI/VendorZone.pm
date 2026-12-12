@@ -18,8 +18,51 @@ our @EXPORT_OK = qw(
     update_vendor_zone_status
     update_vendor_zone_settings
     list_vendor_zones_admin
+    list_vendor_accounts_admin
     get_vendor_zone_form_metadata
+    VENDOR_ACCOUNTS_VIEW_UNSPECIFIED
+    VENDOR_ACCOUNTS_VIEW_ATTENTION
+    VENDOR_ACCOUNTS_VIEW_PENDING
+    VENDOR_ACCOUNTS_VIEW_ALL
+    SUBMIT_STATE_UNSPECIFIED
+    SUBMIT_STATE_COVERED
+    SUBMIT_STATE_NEEDS_SUBSCRIPTION
+    SUBMIT_STATE_OVER_LIMIT
+    AGREEMENT_TERMS_UNSPECIFIED
+    AGREEMENT_TERMS_STANDARD
+    AGREEMENT_TERMS_NEGOTIATED
+    VENDOR_ACCOUNT_ATTENTION_UNSPECIFIED
+    VENDOR_ACCOUNT_ATTENTION_OVERDUE
+    VENDOR_ACCOUNT_ATTENTION_UNPAID_ZONES
+    VENDOR_ACCOUNT_ATTENTION_OVER_LIMIT
+    VENDOR_ACCOUNT_ATTENTION_NO_ACCOUNT
 );
+
+# Enum constants
+use constant {
+    VENDOR_ACCOUNTS_VIEW_UNSPECIFIED => 'VENDOR_ACCOUNTS_VIEW_UNSPECIFIED',
+    VENDOR_ACCOUNTS_VIEW_ATTENTION => 'VENDOR_ACCOUNTS_VIEW_ATTENTION',
+    VENDOR_ACCOUNTS_VIEW_PENDING => 'VENDOR_ACCOUNTS_VIEW_PENDING',
+    VENDOR_ACCOUNTS_VIEW_ALL => 'VENDOR_ACCOUNTS_VIEW_ALL',
+};
+use constant {
+    SUBMIT_STATE_UNSPECIFIED => 'SUBMIT_STATE_UNSPECIFIED',
+    SUBMIT_STATE_COVERED => 'SUBMIT_STATE_COVERED',
+    SUBMIT_STATE_NEEDS_SUBSCRIPTION => 'SUBMIT_STATE_NEEDS_SUBSCRIPTION',
+    SUBMIT_STATE_OVER_LIMIT => 'SUBMIT_STATE_OVER_LIMIT',
+};
+use constant {
+    AGREEMENT_TERMS_UNSPECIFIED => 'AGREEMENT_TERMS_UNSPECIFIED',
+    AGREEMENT_TERMS_STANDARD => 'AGREEMENT_TERMS_STANDARD',
+    AGREEMENT_TERMS_NEGOTIATED => 'AGREEMENT_TERMS_NEGOTIATED',
+};
+use constant {
+    VENDOR_ACCOUNT_ATTENTION_UNSPECIFIED => 'VENDOR_ACCOUNT_ATTENTION_UNSPECIFIED',
+    VENDOR_ACCOUNT_ATTENTION_OVERDUE => 'VENDOR_ACCOUNT_ATTENTION_OVERDUE',
+    VENDOR_ACCOUNT_ATTENTION_UNPAID_ZONES => 'VENDOR_ACCOUNT_ATTENTION_UNPAID_ZONES',
+    VENDOR_ACCOUNT_ATTENTION_OVER_LIMIT => 'VENDOR_ACCOUNT_ATTENTION_OVER_LIMIT',
+    VENDOR_ACCOUNT_ATTENTION_NO_ACCOUNT => 'VENDOR_ACCOUNT_ATTENTION_NO_ACCOUNT',
+};
 
 =encoding utf8
 
@@ -29,7 +72,7 @@ NP::CAPI::VendorZone - ConnectRPC client for VendorZoneService
 
 =head1 SYNOPSIS
 
-    use NP::CAPI::VendorZone qw(list_vendor_zones get_vendor_zone request_vendor_zone update_vendor_zone submit_vendor_zone update_vendor_zone_status update_vendor_zone_settings list_vendor_zones_admin get_vendor_zone_form_metadata);
+    use NP::CAPI::VendorZone qw(list_vendor_zones get_vendor_zone request_vendor_zone update_vendor_zone submit_vendor_zone update_vendor_zone_status update_vendor_zone_settings list_vendor_zones_admin list_vendor_accounts_admin get_vendor_zone_form_metadata);
     # ListVendorZones lists vendor zones for an account.
     # Authentication: Required via session middleware (sessions.GetAccount).
     # Authorization: lists the zones of the selected account.
@@ -126,6 +169,18 @@ NP::CAPI::VendorZone - ConnectRPC client for VendorZoneService
         query => $query,
         account_token => $account_token,
         limit => $limit,
+    );
+
+    # ListVendorAccountsAdmin lists vendor zones grouped by account, with each
+    # account's live subscriptions, coverage and the reasons it needs staff
+    # attention (admin only).
+    # Authentication: Required via session middleware (sessions.GetUser).
+    # Authorization: User must have vendor_admin privilege.
+    my $result = list_vendor_accounts_admin(
+        $self->api_auth_params,      # Provides auth and context
+        account => $account->{id_token},
+        view => $view,
+        query => $query,
     );
 
     # GetVendorZoneFormMetadata returns metadata for the vendor zone form.
@@ -1259,6 +1314,105 @@ sub list_vendor_zones_admin {
     return connect_rpc(
         service     => 'ntppool.vendorzone.v1.VendorZoneService',
         method      => 'ListVendorZonesAdmin',
+        request     => \%request,
+        %args  # Pass through auth, account, context
+    );
+}
+
+
+=head2 list_vendor_accounts_admin
+
+ListVendorAccountsAdmin lists vendor zones grouped by account, with each
+account's live subscriptions, coverage and the reasons it needs staff
+attention (admin only).
+Authentication: Required via session middleware (sessions.GetUser).
+Authorization: User must have vendor_admin privilege.
+
+B<Arguments:>
+
+    my $result = list_vendor_accounts_admin(
+        $self->api_auth_params,      # Provides auth (user/session token) and context (X-Forwarded-For)
+        account => $account->{id_token},  # Optional: Account selection token
+        view => $value,       # string (enum: VendorAccountsView) - view is required.
+        query => $value,       # string - query matches zones as ListVendorZonesAdminRequest.query does. An
+        #   account is returned, with all of its zones, when one of its zones
+        #   matches.
+    );
+
+B<Returns:>
+
+Hashref with structure:
+
+    {
+        code         => 200,         # HTTP status code
+        status_line  => "200 OK",    # HTTP status text
+        connect_code => undef,       # ConnectRPC error code (or undef)
+        data         => {            # Response data
+            accounts => [
+            {
+                account_token => ...,  # string - account_token is empty for the no-account group.
+                account_name => ...,  # string - account_name is empty for the no-account group.
+                subscriptions => ...,  # hashref (AccountSubscription) - subscriptions are the account's live subscriptions.
+                coverage => ...,  # hashref (VendorAccountCoverage) - coverage is unset for the no-account group.
+                attention => ...,  # string (enum: VendorAccountAttention) - attention lists the reasons the account needs staff to act, in enum
+                #   order. Empty when it needs nothing.
+                zones => ...,  # hashref (VendorAccountZone) - zones are Pending first, then Approved, then the rest, each by name.
+                no_account => ...,  # bool - no_account is true only for the group of zones with no account.
+            },
+            # ... more items
+        ],  # arrayref[hashref (VendorAccountAdmin)]
+        },
+        error        => undef,       # Error message (if any)
+        trace_id     => "...",       # OpenTelemetry trace ID
+    }
+
+B<Response Data Structure:>
+
+The C<data> field contains:
+
+=over 4
+
+=item * B<accounts> (arrayref[hashref (VendorAccountAdmin)])
+
+
+=back
+
+B<ConnectRPC Error Codes:>
+
+    unauthenticated, permission_denied, internal, invalid_argument, etc.
+
+B<Example:>
+
+    my $result = list_vendor_accounts_admin(
+        $self->api_auth_params,           # Provides auth and context
+        account => $account->{id_token},  # Account from hashref
+        view => $view,
+        query => $query,
+    );
+
+    if ($result->{error}) {
+        warn "Error: $result->{error}";
+    } else {
+        my $data = $result->{data};
+        # Use response fields...
+    }
+
+=cut
+
+sub list_vendor_accounts_admin {
+    my $validation_error = validate_key_value_args('list_vendor_accounts_admin', @_);
+    return $validation_error if $validation_error;
+
+    my %args = @_;
+
+    # Extract request fields from args
+    my %request = ();
+    $request{'view'} = delete $args{'view'} if exists $args{'view'};
+    $request{'query'} = delete $args{'query'} if exists $args{'query'};
+
+    return connect_rpc(
+        service     => 'ntppool.vendorzone.v1.VendorZoneService',
+        method      => 'ListVendorAccountsAdmin',
         request     => \%request,
         %args  # Pass through auth, account, context
     );

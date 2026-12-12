@@ -6,37 +6,123 @@
 </div>
 [% END %]
 
-<h3>Pending zones</h3>
-
-[% last_account_name = '' %]
-[% FOR admin_zone = pending_zones %]
-[% zone = admin_zone.zone %]
-[% IF last_account_name != admin_zone.account_name;
-   last_account_name = admin_zone.account_name
+[%
+   attention_labels = {
+       VENDOR_ACCOUNT_ATTENTION_OVERDUE      => 'overdue',
+       VENDOR_ACCOUNT_ATTENTION_UNPAID_ZONES => 'approved zones with no subscription',
+       VENDOR_ACCOUNT_ATTENTION_OVER_LIMIT   => "over the plan's limits",
+       VENDOR_ACCOUNT_ATTENTION_NO_ACCOUNT   => 'zones with no account',
+   };
+   agreement_labels = {
+       AGREEMENT_TERMS_STANDARD   => 'standard agreement',
+       AGREEMENT_TERMS_NEGOTIATED => 'negotiated agreement',
+   };
+   view_links = [
+       { name => 'attention', label => 'Needs attention' },
+       { name => 'pending',   label => 'Pending' },
+       { name => 'all',       label => 'All' },
+   ];
 %]
 
+<div class="vendor-admin-toolbar">
+  <ul class="nav nav-pills">
+    [% FOR v IN view_links %]
+    <li class="nav-item">
+      <a class="nav-link[% IF v.name == view %] active[% END %]"
+         [% IF v.name == view %]aria-current="page"[% END %]
+         href="[% IF query %][% combust.manage_url('/manage/vendor/admin', view => v.name, q => query) %][% ELSE %][% combust.manage_url('/manage/vendor/admin', view => v.name) %][% END %]">[% v.label | html %]</a>
+    </li>
+    [% END %]
+  </ul>
 
-[% IF ! loop.first %]
-</ul>
+  <form method="get" action="/manage/vendor/admin" class="vendor-admin-search" role="search">
+    <input type="hidden" name="view" value="[% view | html %]">
+    <input type="search" name="q" class="form-control form-control-sm" value="[% query | html %]"
+           placeholder="Zone, organization, account or email" aria-label="Search vendor zones">
+    <input type="submit" class="btn btn-sm btn-outline-secondary" value="Search">
+  </form>
+</div>
+
+<h3>[% view_heading | html %]</h3>
+
+[% INCLUDE tpl/vendor/_errors.html errors = list_errors %]
+
+[% IF accounts && !accounts.size %]
+<p class="text-muted">No vendor zones in this view.</p>
 [% END %]
 
-<h4>[% admin_zone.account_name | html %]</h4>
+[% FOR account IN accounts %]
+<section class="vendor-admin-account" data-account-token="[% account.account_token | html %]">
+  <h4>
+    [% IF account.no_account %]
+      No account
+    [% ELSE %]
+      [% (account.account_name || account.account_token) | html %]
+      <small class="vendor-admin-links">
+        <a href="[% combust.manage_url('/manage/account', a => account.account_token) %]">account</a>
+        &middot;
+        <a href="[% combust.manage_url('/manage/vendor', a => account.account_token) %]">zones</a>
+      </small>
+    [% END %]
+  </h4>
 
-<ul>
-<li>User: [% admin_zone.user_email | html %]</li>
-[% IF admin_zone.subscription_created_on %]
-<li>Subscription created: [% admin_zone.subscription_created_on %]</li>
+  [% UNLESS account.no_account %]
+  <ul class="list-unstyled mb-1">
+    [% IF !account.subscriptions.size %]
+    <li>no live subscription</li>
+    [% END %]
+    [% IF account.coverage.agreement_terms %]
+    <li>[% agreement_labels.${account.coverage.agreement_terms} | html %]</li>
+    [% END %]
+    [% FOR plan IN account.subscriptions %]
+    <li>
+      [% plan.name | html %] &middot; [% plan.status | html %]
+      [% INCLUDE tpl/vendor/_subscription_status.html %]
+      [% IF plan.ended_on %]&middot; cancels [% plan.ended_on.substr(0, 10) | html %][% END %]
+    </li>
+    [% END %]
+  </ul>
+  [% END %]
+
+  [% IF account.attention.size %]
+  <p class="text-warning-emphasis mb-1">
+    Needs attention:
+    [% FOR reason IN account.attention %]
+      <span data-attention="[% reason | html %]">[% attention_labels.$reason | html %][% IF reason == 'VENDOR_ACCOUNT_ATTENTION_OVER_LIMIT' && account.coverage.limits_error %]
+        ([% account.coverage.limits_error | html %])[% END %]</span>[% UNLESS loop.last %], [% END %]
+    [% END %]
+  </p>
+  [% END %]
+
+  <ul class="mb-0">
+    [% FOR entry IN account.zones %]
+    [% zone = entry.zone %]
+    <li data-zone-token="[% zone.id_token | html %]">
+      <a href="[% combust.manage_url('/manage/vendor/admin', show => 1, id => zone.id_token, a => zone.account_token) %]">[% zone.zone_name | html %]</a>
+      ([% zone.status | html %]) &middot; [% zone.device_count | html %] devices
+      [% IF entry.user_email %]&middot; [% entry.user_email | html %][% END %]
+
+      [% IF entry.unpaid %]
+        <span class="badge text-bg-warning">not paid for</span>
+      [% END %]
+      [% IF zone.status == 'Pending' %]
+        [% IF zone.opensource_requested %]&middot; open source requested[% END %]
+        [% IF account.no_account %]
+          &middot; can't be approved: no account
+        [% ELSIF entry.approval %]
+          [% approval = entry.approval %]
+          &middot;
+          [% SWITCH approval.coverage_state %]
+            [% CASE 'SUBMIT_STATE_COVERED' %]fits the plan
+            [% CASE 'SUBMIT_STATE_NEEDS_SUBSCRIPTION' %]needs a subscription
+            [% CASE 'SUBMIT_STATE_OVER_LIMIT' %]over the plan's limits: [% approval.limits_error | html %]
+          [% END %]
+          [% IF approval.billing && !approval.billing.zone_in_agreement %]&middot; not in the agreement[% END %]
+          [% IF approval.billing && approval.billing.payment_required %]&middot; first invoice unpaid[% END %]
+        [% END %]
+      [% END %]
+    </li>
+    [% END %]
+  </ul>
+</section>
 [% END %]
-<br>
-[% END # new account_name %]
-
-<li>
-    <a href="[% combust.manage_url('/manage/vendor/admin', show=1, id=zone.id_token, a=zone.account_token) %]">
-        [% zone.zone_name | html %]
-    </a>
-    ([% zone.status %])
-</li>
-
-[% END %]
-
-</ul>

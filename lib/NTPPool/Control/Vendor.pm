@@ -16,7 +16,7 @@ use NP::CAPI::VendorZone qw(
     submit_vendor_zone
     update_vendor_zone_status
     update_vendor_zone_settings
-    list_vendor_zones_admin
+    list_vendor_accounts_admin
     get_vendor_zone_form_metadata
 );
 use NP::CAPI::Subscription qw(
@@ -44,6 +44,17 @@ my $LIVE_SUBSCRIPTION_ERROR = "This account already has a live subscription.";
 # What staff can choose for days_until_due; 0 is due on receipt. The API
 # refuses any other value.
 my @DAYS_UNTIL_DUE = (0, 7, 14, 30, 45, 60);
+
+# The vendor admin page's views: the URL's view parameter, the API's view
+# and the page heading.
+my %ADMIN_VIEWS = (
+    attention => {
+        api     => 'VENDOR_ACCOUNTS_VIEW_ATTENTION',
+        heading => 'Vendor zones needing attention'
+    },
+    pending => {api => 'VENDOR_ACCOUNTS_VIEW_PENDING', heading => 'Pending zones'},
+    all     => {api => 'VENDOR_ACCOUNTS_VIEW_ALL',     heading => 'All vendor zones'},
+);
 
 my %AGREEMENT_TERMS = (
     standard   => 'AGREEMENT_TERMS_STANDARD',
@@ -1765,6 +1776,11 @@ sub render_admin {
     return $self->redirect("/manage/vendor")
       unless $self->user_is_vendor_admin;
 
+    # Checked before the approve and reject handling, so a bad view never
+    # changes a zone.
+    my $view_name = $self->req_param('view') // 'pending';
+    my $view      = $ADMIN_VIEWS{$view_name} or return 400;
+
     $self->tpl_params->{page}->{is_vendor_admin} = 1;
 
     if (my $id = $self->_get_id) {
@@ -1907,23 +1923,36 @@ sub render_admin {
         }
     }
 
-    # Fetch pending zones via API
-    my $pending_result = list_vendor_zones_admin(
+    my $query = $self->req_param('q');
+    $query = undef unless defined $query && length $query;
+    $self->tpl_param(view         => $view_name);
+    $self->tpl_param(view_heading => $view->{heading});
+    $self->tpl_param(query        => $query);
+
+    my $list_result = list_vendor_accounts_admin(
         auth    => $self->plain_cookie($self->user_cookie_name),
         context => $self->_get_request_context(),
-        status  => 'Pending',
+        view    => $view->{api},
+        (defined $query ? (query => $query) : ()),
     );
 
-    if ($pending_result->{error}) {
-        warn "Failed to list pending zones: "
-          . $pending_result->{error}
+    if ($list_result->{error}) {
+        warn "Failed to list vendor accounts: "
+          . $list_result->{error}
           . " (trace: "
-          . ($pending_result->{trace_id} || 'none') . ")";
-        $self->tpl_param(pending_zones => []);
+          . ($list_result->{trace_id} || 'none') . ")";
+
+        # The approve and reject handling above uses errors; the list's
+        # error is shown on its own.
+        $self->tpl_param(
+            list_errors => {
+                general  => $list_result->{error},
+                trace_id => $list_result->{trace_id}
+            }
+        );
     }
     else {
-        # API returns VendorZoneAdmin objects with zone + account details
-        $self->tpl_param(pending_zones => $pending_result->{data}{zones});
+        $self->tpl_param(accounts => $list_result->{data}{accounts});
     }
 
     return OK, $self->evaluate_template('tpl/vendor/admin.html');

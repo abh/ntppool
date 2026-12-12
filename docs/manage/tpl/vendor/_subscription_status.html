@@ -1,0 +1,7 @@
+[%# A subscription's status badge, for `plan` (an AccountSubscription). The
+    API's overdue_display is the text; active and trialing show no badge. %]
+[% IF plan.status == 'past_due' || plan.status == 'unpaid' %]
+  <span class="badge text-bg-warning subscription-status">[% (plan.overdue_display || 'Overdue') | html %]</span>
+[% ELSIF plan.status == 'incomplete' %]
+  <span class="badge text-bg-info subscription-status">Payment pending</span>
+[% END %]
