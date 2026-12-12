@@ -1517,6 +1517,17 @@ div.product-group .btn {
     height: 0.75rem;
 }
 
+// Server chart offset points beyond the offset axis, drawn at its edge
+circle.offset-outside {
+    fill: none;
+}
+
+// Note under the server chart about offsets outside the axis; wraps at the
+// same width as .legend-container below it
+.offset-range-note {
+    max-width: 640px;
+}
+
 .graph-desc-visible {
     display: block;
 }

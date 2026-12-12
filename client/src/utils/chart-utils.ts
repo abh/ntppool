@@ -23,7 +23,8 @@ export {
   CHART_DEFAULTS,
   COLORS,
   THRESHOLDS,
-  MONITOR_STATUS
+  MONITOR_STATUS,
+  isScoringStatus
 } from '@/utils/dom-utils.js';
 
 // Import getElementDimensions for use in this file

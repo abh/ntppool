@@ -82,6 +82,13 @@ export const MONITOR_STATUS: Record<string, MonitorStatusConfig> = {
 };
 
 /**
+ * Whether a monitor in this status counts toward the server's score
+ */
+export function isScoringStatus(status: string | null): boolean {
+  return status === 'active' || status === 'testing';
+}
+
+/**
  * Safely query DOM elements with fallback
  */
 export function querySelector<T extends Element = Element>(

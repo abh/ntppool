@@ -13,6 +13,7 @@ import {
   createSvgContainer,
   addAccessibilityLabels,
   MONITOR_STATUS,
+  isScoringStatus,
   sortMonitors,
   clearContainer
 } from '@/utils/chart-utils.js';
@@ -22,6 +23,7 @@ import type {
   ServerHistoryPoint,
   Monitor,
   ServerChartOptions,
+  ServerChartResult,
   TimeScale,
   PowerScale,
   GSelection,
@@ -35,7 +37,7 @@ export function createServerChart(
   container: Element,
   data: ServerScoreHistoryResponse,
   options: ServerChartOptions = {}
-): void {
+): ServerChartResult {
   const config = {
     legend: null,
     showTooltips: true,
@@ -43,6 +45,7 @@ export function createServerChart(
     width: undefined,
     height: undefined,
     showOnlyActiveTesting: false,
+    showAllOffsets: false,
     developerMode: false,
     dateFormat: 'default',
     showYearOnFirstTick: false,
@@ -59,14 +62,23 @@ export function createServerChart(
     offset: d.offset != null ? parseFloat(d.offset.toString()) : null
   }));
 
-  // Calculate offset bounds only from entries with valid offset data (include offset = 0, exclude null)
-  const validOffsetHistory = history.filter(d => d.offset != null);
-  let yOffsetMax = d3.max(validOffsetHistory, d => d.offset!) ?? 0;
-  let yOffsetMin = d3.min(validOffsetHistory, d => d.offset!) ?? 0;
+  // Pre-process chart data for efficient rendering
+  const processedData = processChartData(history);
+  const { offsetPoints } = processedData;
 
-  // Clamp offset values to reasonable bounds
-  if (yOffsetMax > THRESHOLDS.offset.max) yOffsetMax = THRESHOLDS.offset.max;
-  if (yOffsetMin < THRESHOLDS.offset.min) yOffsetMin = THRESHOLDS.offset.min;
+  // By default the offset axis fits the monitors that count toward the score,
+  // so one far-off monitor in another state can't squeeze the scale. Points
+  // outside the axis are drawn hollow at its edge.
+  const scoringMonitorIds = new Set(
+    (data.monitors ?? []).filter(m => isScoringStatus(m.status)).map(m => m.id)
+  );
+  const scoringOffsetPoints = offsetPoints.filter(d => scoringMonitorIds.has(d.monitor_id!));
+  const fitPoints = scoringOffsetPoints.length > 0 ? scoringOffsetPoints : offsetPoints;
+  const fitRange = offsetAxisRange(d3.extent(fitPoints, d => d.offset!));
+  const allRange = offsetAxisRange(d3.extent(offsetPoints, d => d.offset!));
+  const [yOffsetMin, yOffsetMax] = config.showAllOffsets ? allRange : fitRange;
+  const offsetAxisNarrowed = fitRange[0] !== allRange[0] || fitRange[1] !== allRange[1];
+  const isOutsideOffsetAxis = (d: ServerHistoryPoint) => d.offset! > yOffsetMax || d.offset! < yOffsetMin;
 
   // Show graph description if element exists
   const graphDesc = document.querySelector('.graph_desc') as HTMLElement | null;
@@ -140,12 +152,11 @@ export function createServerChart(
     `Time series chart showing NTP server offset and score measurements over time`
   );
 
-  // Pre-process chart data for efficient rendering
-  const processedData = processChartData(history);
+  const outsideOffsetAxis = offsetPoints.filter(isOutsideOffsetAxis).length;
 
   // Draw chart elements
   drawGrid(g, xScale, yOffsetScale, yScoreScale, innerWidth, innerHeight, yOffsetMax, yOffsetMin);
-  drawDataPoints(g, processedData, xScale, yOffsetScale, yScoreScale, sharedDebouncer);
+  drawDataPoints(g, processedData, xScale, yOffsetScale, yScoreScale, isOutsideOffsetAxis, sharedDebouncer);
   drawTotalScoreLine(g, processedData, xScale, yScoreScale);
 
   // Add chart title
@@ -172,6 +183,26 @@ export function createServerChart(
       }));
     }
   }
+
+  return { outsideOffsetAxis, offsetAxisNarrowed };
+}
+
+/**
+ * Turn a d3.extent result into offset axis bounds: within THRESHOLDS.offset,
+ * and padded by 1ms when every point has the same offset so the scale
+ * doesn't collapse
+ */
+function offsetAxisRange(
+  [min = 0, max = 0]: [number, number] | [undefined, undefined]
+): [number, number] {
+  if (min === max) {
+    min -= 0.001;
+    max += 0.001;
+  }
+  return [
+    Math.max(min, THRESHOLDS.offset.min),
+    Math.min(max, THRESHOLDS.offset.max)
+  ];
 }
 
 /**
@@ -378,6 +409,7 @@ function drawDataPoints(
   xScale: TimeScale,
   yOffsetScale: PowerScale,
   yScoreScale: PowerScale,
+  isOutsideOffsetAxis: (d: ServerHistoryPoint) => boolean,
   sharedDebouncer: ReturnType<typeof createHoverDebouncer>
 ): void {
 
@@ -413,15 +445,18 @@ function drawDataPoints(
       }, null);
     });
 
-  // Draw offset points (only data with valid offset values)
+  // Draw offset points (only data with valid offset values). The scale clamps,
+  // so points outside the axis sit on its edge; .offset-outside draws them hollow.
   g.selectAll<SVGCircleElement, ServerHistoryPoint>('circle.offsets')
     .data(processedData.offsetPoints)
     .enter().append('circle')
     .attr('class', 'offsets monitor-data')
-    .attr('r', 1) // Circle radius for offset data points
+    .classed('offset-outside', isOutsideOffsetAxis)
+    .attr('r', d => isOutsideOffsetAxis(d) ? 1.5 : 1) // Circle radius for offset data points
     .attr('cx', d => xScale(d.date))
     .attr('cy', d => yOffsetScale(d.offset!))
     .attr('fill', d => getOffsetColor(d.offset!))
+    .attr('stroke', d => isOutsideOffsetAxis(d) ? getOffsetColor(d.offset!) : null)
     .on('mouseover', function (_event: MouseEvent, d: ServerHistoryPoint) {
       const startTime = performance.now();
       console.log('📊 Offset point mouseover (debounced):', { monitorId: d.monitor_id, timestamp: startTime });
@@ -526,9 +561,7 @@ function createLegend(
   // Filter monitors if showOnlyActiveTesting is enabled
   let filteredMonitors = monitors;
   if (showOnlyActiveTesting) {
-    filteredMonitors = monitors.filter(monitor =>
-      monitor.status === 'active' || monitor.status === 'testing'
-    );
+    filteredMonitors = monitors.filter(monitor => isScoringStatus(monitor.status));
   }
 
   // Sort monitors and group by status
@@ -971,7 +1004,7 @@ function createMonitorRow(monitor: Monitor, includeRtt: boolean, threeColumn = f
 
   if (includeRtt) {
     let rttContent = '';
-    if ((monitor.status === 'active' || monitor.status === 'testing') && monitor.avg_rtt !== undefined) {
+    if (isScoringStatus(monitor.status) && monitor.avg_rtt !== undefined) {
       rttContent = `${monitor.avg_rtt.toFixed(1)}ms`;
     }
     const rttCell = createCell(rttContent, 'monitor-rtt monitor-rtt-fallback');

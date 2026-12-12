@@ -82,6 +82,15 @@ export interface ServerChartOptions {
   height?: number;
   showOnlyActiveTesting?: boolean;
   developerMode?: boolean;
+  /** Fit the offset axis to every monitor instead of only active and testing ones */
+  showAllOffsets?: boolean;
+}
+
+export interface ServerChartResult {
+  /** Offset points outside the offset axis, drawn hollow at its edge */
+  outsideOffsetAxis: number;
+  /** The axis fitted to active and testing monitors is narrower than one fitted to all */
+  offsetAxisNarrowed: boolean;
 }
 
 export interface ZoneChartOptions {

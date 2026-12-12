@@ -15,6 +15,8 @@ export class ServerChartComponent extends BaseChartComponent {
   private legendContainer?: HTMLDivElement;
   private developerMenu?: HTMLDivElement;
   private isDeveloperMode = false;
+  private offsetRangeNote?: { note: HTMLParagraphElement; text: HTMLSpanElement; button: HTMLButtonElement };
+  private showAllOffsets = false;
 
   static override get observedAttributes(): string[] {
     return [...super.observedAttributes, 'server-ip', 'show-legend', 'show-legend-only'];
@@ -48,6 +50,7 @@ export class ServerChartComponent extends BaseChartComponent {
 
     // Reload chart if server IP changes
     if (name === 'server-ip' && oldValue !== newValue && newValue) {
+      this.showAllOffsets = false;
       if (this.validateAttributes()) {
         this.loadChart();
       } else {
@@ -153,18 +156,23 @@ export class ServerChartComponent extends BaseChartComponent {
       const legendElement = this.shouldShowLegend() && this.legendContainer ? this.legendContainer : null;
 
       // Create the D3 chart with explicit dimensions
-      createServerChart(this.chartContainer, this.data as ServerScoreHistoryResponse, {
+      const result = createServerChart(this.chartContainer, this.data as ServerScoreHistoryResponse, {
         legend: legendElement,
         showTooltips: true,
         responsive: true,
         width: this.options.width,
         height: this.options.height,
         showOnlyActiveTesting: this.shouldShowLegendOnly(),
-        developerMode: this.isDeveloperMode
+        developerMode: this.isDeveloperMode,
+        // Only the full chart has the note with the toggle
+        showAllOffsets: this.shouldShowLegend() && this.showAllOffsets
       });
 
       // Update container dimensions
       this.updateContainerDimensions();
+
+      // The small static graph has no legend and no controls
+      this.updateOffsetRangeNote(this.shouldShowLegend() && result.offsetAxisNarrowed, result.outsideOffsetAxis);
 
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Failed to render chart';
@@ -175,6 +183,59 @@ export class ServerChartComponent extends BaseChartComponent {
 
 
   // Private helper methods
+
+  /**
+   * Show a note under the chart when fitting the offset axis to active and
+   * testing monitors left points from other monitors outside it, with a
+   * button to fit the axis to every monitor (or back)
+   */
+  private updateOffsetRangeNote(show: boolean, outsideCount: number): void {
+    if (!show) {
+      this.offsetRangeNote?.note.classList.add('d-none');
+      return;
+    }
+
+    if (!this.offsetRangeNote) {
+      const note = document.createElement('p');
+      note.className = 'offset-range-note small text-muted mb-1';
+      const text = document.createElement('span');
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'btn btn-link btn-sm p-0 align-baseline';
+      button.addEventListener('click', () => {
+        this.showAllOffsets = !this.showAllOffsets;
+        this.render();
+      });
+      note.append(text, ' ', button);
+      this.chartContainer.after(note);
+      this.offsetRangeNote = { note, text, button };
+    }
+
+    const { note, text, button } = this.offsetRangeNote;
+    note.classList.remove('d-none');
+    const points = outsideCount === 1 ? '1 offset point is' : `${outsideCount} offset points are`;
+    if (this.showAllOffsets) {
+      // The axis never goes past ±2s, so some points can still be outside it
+      text.textContent = outsideCount > 0
+        ? `Offset axis fits all monitors up to ±2s; ${points} beyond that, drawn hollow at the edge.`
+        : 'Offset axis fits all monitors.';
+      button.textContent = 'Fit to active and testing monitors';
+    } else {
+      text.textContent = `Offset axis fits active and testing monitors; ${points} outside it, drawn hollow at the edge.`;
+      button.textContent = 'Show all offsets';
+    }
+  }
+
+  // The note describes the rendered chart; hide it while loading or on errors
+  protected override showLoadingState(): void {
+    this.updateOffsetRangeNote(false, 0);
+    super.showLoadingState();
+  }
+
+  protected override showErrorState(message: string): void {
+    this.updateOffsetRangeNote(false, 0);
+    super.showErrorState(message);
+  }
 
   private createLegendContainer(): void {
     if (this.legendContainer) return;

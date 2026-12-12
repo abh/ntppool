@@ -29,6 +29,7 @@ export abstract class BaseChartComponent extends HTMLElement {
   protected hasError = false;
   protected data: any = null;
   protected resizeObserver: ResizeObserver | undefined;
+  private lastObservedWidth: number | undefined;
 
   // Shadow DOM infrastructure kept as stubs for future reusable component use
   protected shadow?: ShadowRoot; // Unused - kept for future Shadow DOM implementation
@@ -282,7 +283,13 @@ export abstract class BaseChartComponent extends HTMLElement {
    */
   protected setupResizeObserver(): void {
     if (typeof ResizeObserver !== 'undefined') {
-      this.resizeObserver = new ResizeObserver(debounce(() => {
+      this.resizeObserver = new ResizeObserver(debounce((entries: ResizeObserverEntry[]) => {
+        // Height changes come from the chart's own content (legend, notes
+        // under it); only a new width calls for a re-render
+        const width = entries[entries.length - 1]?.contentRect.width;
+        if (width === this.lastObservedWidth) return;
+        this.lastObservedWidth = width;
+
         if (this.data && !this.isLoading) {
           this.safeRender();
         }
