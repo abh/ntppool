@@ -82,10 +82,6 @@ export function createServerChart(
   const [yOffsetMin, yOffsetMax] = config.showAllOffsets && offsetAxisNarrowed ? allRange : fitRange;
   const isOutsideOffsetAxis = (d: ServerHistoryPoint) => d.offset! > yOffsetMax || d.offset! < yOffsetMin;
 
-  // Show graph description if element exists
-  const graphDesc = document.querySelector('.graph_desc') as HTMLElement | null;
-  if (graphDesc) graphDesc.classList.add('graph-desc-visible');
-
   // Get dimensions from HTML attributes (via options) or container
   const dimensions = getElementDimensions(container, options);
   const innerWidth = dimensions.width;

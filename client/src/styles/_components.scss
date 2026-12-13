@@ -778,14 +778,69 @@ body.mobile-nav-open {
     }
 }
 
-.graph-desc {
-    display: none;
-    color: #777;
-    margin-top: 5px;
+.score-history {
+    display: block;
+    max-width: 640px;
+
+    .chart-container {
+        display: block;
+        max-width: 100%;
+    }
+
+    .chart-container svg {
+        width: 100%;
+        height: auto;
+    }
+
+    .legend-container {
+        display: block;
+        overflow-x: auto;
+    }
 }
 
-.server-id {
-    font-size: 60%;
+.score-history-help {
+    margin-top: 0.5rem;
+
+    > a {
+        display: inline-block;
+        margin-inline-end: 0.75rem;
+    }
+
+    details {
+        display: inline;
+    }
+
+    summary {
+        display: inline-block;
+        color: var(--bs-link-color);
+        cursor: pointer;
+
+        &::-webkit-details-marker {
+            display: none;
+        }
+
+        &:hover {
+            text-decoration: underline;
+        }
+    }
+
+    details[open] summary span:first-child,
+    details:not([open]) summary span:last-child {
+        display: none;
+    }
+}
+
+.score-history-guide {
+    margin-top: 0.75rem;
+    font-size: 0.875rem;
+
+    strong, h3 {
+        font: 1.0625rem 'Bree Serif', serif;
+    }
+
+    p {
+        margin-bottom: 0.5rem;
+    }
 }
 
 // Active Servers box on homepage
@@ -1026,16 +1081,6 @@ table.servertable {
 
 tr.deleted_server {
     text-decoration: line-through;
-}
-
-// Graph and miscellaneous styles
-.graph_explanation {
-    display: none;
-    width: 400px;
-    margin-left: 30px;
-    margin-top: 10px;
-    padding: 9px;
-    border: 1px dotted #999;
 }
 
 dt {
@@ -1528,10 +1573,6 @@ circle.offset-outside {
     max-width: 640px;
 }
 
-.graph-desc-visible {
-    display: block;
-}
-
 // <server-points> (docs/shared/static/js/server-points.js, built from
 // ntppool-plots/server-points). The component injects no styles of its own.
 .server-points__table {
@@ -1594,11 +1635,6 @@ circle.offset-outside {
 // Chart status link hidden
 .status-link-hidden {
     display: none;
-}
-
-// Chart tooltip box visible
-.tooltip-box-visible {
-    display: block;
 }
 
 // SVG dimension utilities (CSP compliant)

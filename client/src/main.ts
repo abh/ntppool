@@ -12,7 +12,7 @@ import {
   isWebComponentsSupported,
   CHART_TAG_NAMES
 } from '@/components/index';
-import { querySelector, showError, showLegacyMessage, initializeGraphExplanation } from '@/utils/dom-utils';
+import { querySelector, showError, showLegacyMessage } from '@/utils/dom-utils';
 
 
 
@@ -62,9 +62,6 @@ function checkAndInitialize(): void {
   initializeStatusPage().catch(error => {
     console.error('Failed to initialize status page:', error);
   });
-
-  // Initialize graph explanation functionality
-  initializeGraphExplanation();
 
   // Initialize WebForm.dev integration
   initializeWebForm();

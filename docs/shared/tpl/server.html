@@ -108,14 +108,7 @@ This server is <span class="deletion">scheduled for deletion</span>.
 
 <h3>History</h3>
 
-<p>
-<ntp-server-chart server-ip="[% server_data.ip %]" show-legend="true" width="550" height="246" inherit-styles="true"></ntp-server-chart>
-<p class="graph_desc">
-In the graph above the green, orange and red dots are offsets (in milliseconds, using the left axis).<br>
-The blue or red (bigger) dots are the <a href="https://news.ntppool.org/docs/monitoring/">
-calculated scores</a> (using the right axis).<br>
-</p>
-
+<ntp-server-chart class="score-history" server-ip="[% server_data.ip %]" show-legend="true" width="550" height="246" inherit-styles="true">
 <noscript id="graph_noscript">
 
 Please upgrade to a browser that supports SVG
@@ -131,6 +124,27 @@ and enable javascript to see the new graphs.<br><br>
 <div id="legacy-graphs"
    data-offset-graph-url="/scores/graph/[% server_data.id %]-offset.png"
 ></div>
+
+<div class="score-history-help">
+<p>Small dots show offset in ms (left axis). Larger dots show scores (right axis).</p>
+<a href="/scores/[% server_data.ip %]/log?limit=200&amp;monitor=*">[% "CSV log" | l %]</a>
+<a href="/scores/[% server_data.ip %]/json?limit=200&amp;monitor=*">[% "JSON log" | l %]</a>
+<details id="graph_explanation"[% IF graph_explanation %] open[% END %]>
+<summary>
+<span>[% IF manage_site %][% "About the logs" | l %][% ELSE %][% "About the graphs and logs" | l %][% END %]</span>
+<span>[% "Hide explanation" | l %]</span>
+</summary>
+<div class="score-history-guide">
+[% UNLESS manage_site %]
+[% PROCESS tpl/server/graph_explanation.html %]
+[% END %]
+<p><strong>Logs.</strong> Offsets in the logs are in seconds, so <code>0.002</code> is 2 ms on the graph.
+See the <a href="https://docs.ntppool.dev/server-statistics/server-scores-v1">API documentation</a>
+for filters and fields.</p>
+</div>
+</details>
+</div>
+</ntp-server-chart>
 
 [%# Hidden until server-points has data; it stays hidden without javascript
     or when there are no global or zone points. %]
@@ -175,40 +189,9 @@ Both pick servers with the same netspeed weights.
 </div>
 [% END %]
 
-<div class="server-id"># [% server_data.id %]
-[%- UNLESS server_data.history_hidden %]
-, <a href="/scores/[% server_data.ip %]/log?limit=200&amp;monitor=*">[% "CSV log" | l %]</a>,
-<a href="/scores/[% server_data.ip %]/json?limit=200&amp;monitor=*">[% "JSON log" | l %]</a>
-<details class="d-inline">
-<summary class="d-inline-block text-primary border border-primary rounded-circle px-2 fs-6"
-         aria-label="[% 'Score log parameters' | l | html %]">?</summary>
-<div class="fs-6 my-2">
-<p>Both links request up to 200 measurements from all monitors. To change the results,
-edit the query parameters in either URL.</p>
-<ul class="bullet">
-<li><code>limit</code> sets the maximum number of measurements (default 100, up to 10,000).</li>
-<li><code>monitor=*</code> includes all monitors. Use a monitor ID or name prefix for one
-monitor, or omit <code>monitor</code> for the <code>recentmedian</code> score.</li>
-<li><code>since</code> selects measurements after a Unix timestamp in seconds.
-Without it, the API returns the latest measurements from the past four days.</li>
-</ul>
-<a href="https://docs.ntppool.dev/server-statistics/server-scores-v1">Score history API documentation (v1)</a>
+<div class="d-flex gap-3 mt-3 small">
+<span class="text-body-secondary">#[% server_data.id %]</span>
+<a href="#top">[% "go up" | l %]</a>
 </div>
-</details>
-
-[% UNLESS manage_site %]
-<a id="graph_explanation_link"
-   href="/scores/[% server_data.ip %]?graph_explanation=1#graph_explanation">[% "What do the graphs mean?" | l %]</a>
-[% END %]
-
-[% END %]
-
-</div>
-
-<a name="graph_explanation"></a>
-
-[% PROCESS tpl/server/graph_explanation.html %]
-
-<p><a href="#top">[% "go up" | l %]</a></p>
 
 </div>

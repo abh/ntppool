@@ -55,7 +55,8 @@ export abstract class BaseChartComponent extends HTMLElement {
     // Create base structure - always use direct DOM attachment
     this.chartContainer = document.createElement('div');
     this.chartContainer.className = 'chart-container';
-    this.appendChild(this.chartContainer);
+    // Keep any caption supplied by the template between the chart and its legend.
+    this.prepend(this.chartContainer);
 
     // Set up resize handling
     this.setupResizeObserver();
