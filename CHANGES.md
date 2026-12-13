@@ -4,6 +4,25 @@ All notable changes to the NTP Pool Project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
+## prod-2026.12.3
+
+### Server score pages
+
+- Score logs can be downloaded as JSON as well as CSV. The download
+  links sit between the graph and the monitor table, with help on
+  reading the graph and changing the log query.
+- The graph keeps both axes visible on narrow screens, and the monitor
+  table scrolls on its own.
+- Fix: one far-off reading from a monitor that doesn't count toward the
+  score no longer stretches the offset axis. Points outside the axis are
+  drawn at its edge, and a button shows all offsets (thanks theking2).
+
+### Accounts and servers
+
+- The network number (ASN) is now shown only to staff, as "AS64496"
+  with the network name on hover. Server owners no longer see it on
+  their server and monitor pages.
+
 ## prod-2026.12.2
 
 ### Accounts and servers
