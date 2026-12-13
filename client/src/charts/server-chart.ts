@@ -76,8 +76,10 @@ export function createServerChart(
   const fitPoints = scoringOffsetPoints.length > 0 ? scoringOffsetPoints : offsetPoints;
   const fitRange = offsetAxisRange(d3.extent(fitPoints, d => d.offset!));
   const allRange = offsetAxisRange(d3.extent(offsetPoints, d => d.offset!));
-  const [yOffsetMin, yOffsetMax] = config.showAllOffsets ? allRange : fitRange;
-  const offsetAxisNarrowed = fitRange[0] !== allRange[0] || fitRange[1] !== allRange[1];
+  // Narrowed only when some points fall outside the fitted axis; otherwise
+  // "show all" would have nothing to add (or, with padding, would shrink it)
+  const offsetAxisNarrowed = allRange[0] < fitRange[0] || allRange[1] > fitRange[1];
+  const [yOffsetMin, yOffsetMax] = config.showAllOffsets && offsetAxisNarrowed ? allRange : fitRange;
   const isOutsideOffsetAxis = (d: ServerHistoryPoint) => d.offset! > yOffsetMax || d.offset! < yOffsetMin;
 
   // Show graph description if element exists
@@ -188,21 +190,23 @@ export function createServerChart(
 }
 
 /**
- * Turn a d3.extent result into offset axis bounds: within THRESHOLDS.offset,
- * and padded by 1ms when every point has the same offset so the scale
- * doesn't collapse
+ * Turn a d3.extent result into offset axis bounds within THRESHOLDS.offset.
+ * When every point has the same (clamped) offset, the range is widened to
+ * 2ms so the scale doesn't collapse, staying inside the limits.
  */
 function offsetAxisRange(
   [min = 0, max = 0]: [number, number] | [undefined, undefined]
 ): [number, number] {
-  if (min === max) {
-    min -= 0.001;
-    max += 0.001;
-  }
-  return [
-    Math.max(min, THRESHOLDS.offset.min),
-    Math.min(max, THRESHOLDS.offset.max)
-  ];
+  const { min: limitMin, max: limitMax } = THRESHOLDS.offset;
+  const clamp = (v: number) => Math.min(Math.max(v, limitMin), limitMax);
+  const lo = clamp(min);
+  const hi = clamp(max);
+  if (lo !== hi) return [lo, hi];
+
+  const pad = 0.001;
+  if (hi + pad > limitMax) return [limitMax - 2 * pad, limitMax];
+  if (lo - pad < limitMin) return [limitMin, limitMin + 2 * pad];
+  return [lo - pad, hi + pad];
 }
 
 /**
