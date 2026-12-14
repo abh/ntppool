@@ -1,6 +1,6 @@
 <div class="row">
     <div class="col-md-10">
-        <h3>Delete account: [% account.name | html %]</h3>
+        <h3>Delete account: [% account.display_name | html %]</h3>
 
         [% INCLUDE tpl/common/error_alert.html %]
 
@@ -75,7 +75,7 @@
         [% ELSE %]
         <p>
             This will schedule the account
-            <b>[% account.name | html %]</b> for permanent deletion in
+            <b>[% account.display_name | html %]</b> for permanent deletion in
             7 days. Account members keep any other account
             memberships they have.
         </p>

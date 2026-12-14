@@ -10,7 +10,7 @@
     <p>
       Stripe emails the invoice to the billing contact and renews the
       subscription with a new invoice each period. Account:
-      <b>[% account.name | html %]</b>
+      <b>[% account.display_name | html %]</b>
       [% IF origin %]
         &mdash; for the zone <b>[% origin.zone_name | html %]</b>
       [% END %]

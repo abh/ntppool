@@ -1574,6 +1574,7 @@ Hashref with structure:
                 organization_url => ...,  # string - organization_url is the organization URL (if set)
                 public_profile => ...,  # bool - public_profile indicates if the account profile is public
                 url_slug => ...,  # string - url_slug is the URL slug for the account (if set)
+                display_name => ...,  # string - display_name is the account name, organization name, or account ID token.
             },
             # ... more items
         ],  # arrayref[hashref (UserAccount)] - accounts is the list of accounts the user belongs to
@@ -1670,6 +1671,7 @@ Hashref with structure:
                 sent_count => ...,  # int - sent_count is the number of times the invite email has been sent
                 can_resend => ...,  # bool - can_resend is true when the invite may be resent right now
                 resend_available_at => ...,  # string - resend_available_at is when resend becomes available (ISO 8601); empty when can_resend is true
+                account_display_name => ...,  # string - account_display_name is the label for the account issuing this invitation.
             },
             # ... more items
         ],  # arrayref[hashref (AccountInvite)] - invites is the list of account invitations
@@ -2855,7 +2857,8 @@ Hashref with structure:
             accounts => [
             {
                 id_token => ...,  # string - id_token is the account ID token for form submission
-                name => ...,  # string - name is the account name for display
+                name => ...,  # string - name is the raw account name.
+                display_name => ...,  # string - display_name is the account name, organization name, or account ID token.
             },
             # ... more items
         ],  # arrayref[hashref (RelatedAccount)] - accounts is the list of related accounts

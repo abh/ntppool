@@ -47,7 +47,6 @@ Account: [% IF links.name_url OR !manage_site %]
 [% ELSE %]
 [% score_account.display_name | html %]
 [% END %]
-(#[% score_account.id_token | html %])
 [% IF links.manage_url %]
 <a href="[% links.manage_url | html %]">Manage account</a>
 [% END %]
@@ -191,6 +190,9 @@ Both pick servers with the same netspeed weights.
 
 <div class="d-flex gap-3 mt-3 small">
 <span class="text-body-secondary">#[% server_data.id %]</span>
+[% IF manage_site AND score_account.id_token %]
+<span class="text-body-secondary">account [% score_account.id_token | html %]</span>
+[% END %]
 <a href="#top">[% "go up" | l %]</a>
 </div>
 

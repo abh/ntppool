@@ -209,7 +209,8 @@ test("enable then disable the public profile flag persists", async ({
   await expectCleanPage(page, accountUrl());
   await expect(publicProfileCheckbox(page)).not.toBeChecked();
 
-  // Enable it.
+  // Enable it and set its page URL in the same save.
+  await slugInput(page).fill(uniqueSlug());
   await publicProfileCheckbox(page).check();
   await submitForm(page);
   await expectCleanPage(page, accountUrl());
@@ -221,4 +222,61 @@ test("enable then disable the public profile flag persists", async ({
   await submitForm(page);
   await expectCleanPage(page, accountUrl());
   await expect(publicProfileCheckbox(page)).not.toBeChecked();
+});
+
+const profileUrlRequired = "a page URL is required for a public profile page";
+
+test("enabling the profile page without a page URL shows the error", async ({ page, context }) => {
+  await loginAs(context, uniqueTestEmail("acct-public-no-slug"));
+  await expectCleanPage(page, accountUrl());
+
+  await publicProfileCheckbox(page).check();
+  await submitForm(page);
+  await expect(errorAlerts(page).first()).toContainText(profileUrlRequired);
+  await expect(publicProfileCheckbox(page)).toBeChecked();
+
+  await expectCleanPage(page, accountUrl());
+  await expect(publicProfileCheckbox(page)).not.toBeChecked();
+});
+
+test("clearing the page URL of a public profile shows the error", async ({ page, context }) => {
+  await loginAs(context, uniqueTestEmail("acct-public-clear-slug"));
+  await expectCleanPage(page, accountUrl());
+
+  const slug = uniqueSlug();
+  await slugInput(page).fill(slug);
+  await publicProfileCheckbox(page).check();
+  await submitForm(page);
+  await expectCleanPage(page, accountUrl());
+  await expect(slugInput(page)).toHaveValue(slug);
+  await expect(publicProfileCheckbox(page)).toBeChecked();
+
+  await slugInput(page).fill("");
+  await submitForm(page);
+  await expect(errorAlerts(page).first()).toContainText(profileUrlRequired);
+  await expect(slugInput(page)).toHaveValue("");
+
+  await expectCleanPage(page, accountUrl());
+  await expect(slugInput(page)).toHaveValue(slug);
+  await expect(publicProfileCheckbox(page)).toBeChecked();
+});
+
+test("turning the profile off and clearing the page URL together succeeds", async ({ page, context }) => {
+  await loginAs(context, uniqueTestEmail("acct-public-off-clear"));
+  await expectCleanPage(page, accountUrl());
+
+  const slug = uniqueSlug();
+  await slugInput(page).fill(slug);
+  await publicProfileCheckbox(page).check();
+  await submitForm(page);
+  await expectCleanPage(page, accountUrl());
+  await expect(slugInput(page)).toHaveValue(slug);
+  await expect(publicProfileCheckbox(page)).toBeChecked();
+
+  await publicProfileCheckbox(page).uncheck();
+  await slugInput(page).fill("");
+  await submitForm(page);
+  await expectCleanPage(page, accountUrl());
+  await expect(publicProfileCheckbox(page)).not.toBeChecked();
+  await expect(slugInput(page)).toHaveValue("");
 });

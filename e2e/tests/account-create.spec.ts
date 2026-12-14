@@ -1,6 +1,7 @@
 import { test, expect, Page } from "@playwright/test";
 import { loginAs, uniqueTestEmail } from "../lib/auth";
 import { expectCleanPage, createAccount } from "../lib/helpers";
+import { runId } from "../lib/run";
 
 // Account creation flow — automatic account creation and account management.
 //
@@ -58,14 +59,11 @@ test("the default account is named after the user identity", async ({
   page,
   context,
 }) => {
-  // The API names the auto-created default account after the user's email, a
-  // deterministic, non-empty default. A minted user's own name is its run tag
-  // (`E2E run <run id>`), which the account doesn't use.
-  const email = uniqueTestEmail("acct-create-named");
-  await loginAs(context, email);
+  // The session fixture gives the user a name based on the test run ID.
+  await loginAs(context, uniqueTestEmail("acct-create-named"));
 
   await expectCleanPage(page, ACCOUNT_PATH);
-  await expect(nameInput(page)).toHaveValue(email);
+  await expect(nameInput(page)).toHaveValue(`E2E run ${runId()}`);
 });
 
 test('the "New account" button creates an additional account', async ({

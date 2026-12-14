@@ -639,8 +639,7 @@ sub render_account_edit {
         my $v = $self->req_param($f) // '';
         $v =~ s/^\s+//;
         $v =~ s/\s+$//;
-        $v = undef if ($f eq 'url_slug' and $v eq '');
-        if (defined($v) && $v ne ($account->{$f} // '')) {
+        if ($v ne ($account->{$f} // '')) {
             $update_data{$f} = $v;
         }
     }

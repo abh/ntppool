@@ -96,7 +96,7 @@ export async function getServer(
   if (server.account !== undefined) {
     const account = record(server.account, "GetServer account");
     result.account = {
-      idToken: stringField(account.id_token, "GetServer account.id_token"),
+      idToken: stringField(account.id_token ?? "", "GetServer account.id_token", true),
       displayName: stringField(account.display_name, "GetServer account.display_name"),
       publicUrl: stringField(account.public_url ?? "", "GetServer account.public_url", true),
       publicProfile: boolField(account.public_profile, "GetServer account.public_profile"),

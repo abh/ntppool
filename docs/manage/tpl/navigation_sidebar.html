@@ -5,12 +5,12 @@
         <li class="nav-item dropdown">
             <a class="nav-link dropdown-toggle account-name" data-bs-toggle="dropdown" href="#" role="button"
                 aria-haspopup="true" aria-expanded="false">
-                <b>[% account.account_id ? account.name : "New account" | html %]</b>
+                <b>[% account.account_id ? account.display_name : "New account" | html %]</b>
             </a>
             <div class="dropdown-menu">
                 [% FOR a = user_accounts %]
                 <a class="dropdown-item [% account.account_id == a.account_id ? 'active' : '' %]"
-                    href="[% combust.current_url(a => a.id_token) | html %]">[% a.name | html %]</a>
+                    href="[% combust.current_url(a => a.id_token) | html %]">[% a.display_name | html %]</a>
                 [% END %]
                 <div class="dropdown-divider"></div>
                 <form action="/manage/account" method="post">
