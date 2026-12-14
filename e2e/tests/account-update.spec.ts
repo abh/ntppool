@@ -81,6 +81,7 @@ test("update account name saves and persists", { tag: "@smoke" }, async ({ page,
   const newName = `Renamed ${Date.now()}`;
   await nameInput(page).fill(newName);
   await submitForm(page);
+  await expect(page.locator("#sidebar .account-name")).toHaveText(newName);
 
   // Re-fetch the form fresh: the new name must be what the API stored.
   await expectCleanPage(page, accountUrl());

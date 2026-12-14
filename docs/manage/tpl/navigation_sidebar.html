@@ -1,15 +1,16 @@
 [% UNLESS combust.user; RETURN; END; %]
+[% sidebar_account = combust.current_account %]
 
 <div class="manage-sidebar">
     <ul class="nav nav-pills flex-column" aria-label="Current account">
         <li class="nav-item dropdown">
             <a class="nav-link dropdown-toggle account-name" data-bs-toggle="dropdown" href="#" role="button"
                 aria-haspopup="true" aria-expanded="false">
-                <b>[% account.account_id ? account.display_name : "New account" | html %]</b>
+                <b>[% sidebar_account.account_id ? sidebar_account.display_name : "New account" | html %]</b>
             </a>
             <div class="dropdown-menu">
                 [% FOR a = user_accounts %]
-                <a class="dropdown-item [% account.account_id == a.account_id ? 'active' : '' %]"
+                <a class="dropdown-item [% sidebar_account.account_id == a.account_id ? 'active' : '' %]"
                     href="[% combust.current_url(a => a.id_token) | html %]">[% a.display_name | html %]</a>
                 [% END %]
                 <div class="dropdown-divider"></div>
