@@ -5,11 +5,7 @@ function a(o, e, t) {
   return typeof t == "number" && t > 0 && (s.Netspeed = t, s.Ratio = e / t), s;
 }
 function c(o, e) {
-  const t = [];
-  for (const s of o)
-    if ((t.length < 2 || s.Count > 5) && t.push(e(s)), t.length >= 5)
-      break;
-  return t;
+  return o.filter((s, i) => i < 2 || s.Count > 5).map(e);
 }
 function l(o) {
   return typeof o == "object" && o !== null;
@@ -22,7 +18,7 @@ function h(o, e) {
       Global: a("Global", t.Global.Points, void 0),
       TopCCs: c(t.Zones, (s) => a(s.Zone, s.Points, s.Netspeed)),
       PointSymbol: t.PointSymbol,
-      Heading: "Top zones"
+      Heading: "Zones"
     };
   }
   if (l(e) && Array.isArray(e.Server)) {
