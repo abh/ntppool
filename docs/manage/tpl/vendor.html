@@ -51,7 +51,7 @@
     <p><a class="btn btn-primary" href="[% combust.manage_url('/manage/vendor/plan/existing') | html %]">Start a subscription</a></p>
   [% END %]
   [% IF can_invoice %]
-    <p><a class="btn btn-secondary" href="[% combust.manage_url('/manage/vendor/invoice') | html %]">Invoice a subscription</a></p>
+    <p><a class="btn btn-secondary" href="[% combust.manage_url('/manage/vendor/invoice') | html %]">Create an invoiced subscription</a></p>
   [% END %]
   [% PROCESS tpl/vendor/billing.html %]
 

@@ -118,9 +118,9 @@
 
     [% IF combust.user.privileges.vendor_admin %]
     <br /><br />
-    [% IF can_invoice_zone && (vz.status == 'New' || vz.status == 'Pending') %]
+    [% IF invoice_url %]
     <p>
-      <a class="btn btn-secondary btn-sm" href="[% combust.manage_url('/manage/vendor/invoice', id=vz.id_token, a=vz.account_token) | html %]">Invoice a subscription for this zone</a>
+      <a class="btn btn-secondary btn-sm" href="[% invoice_url | html %]">Create an invoiced subscription[% IF invoice_origin %] for this zone[% END %]</a>
     </p>
     [% END %]
     [% IF vz.status == 'Rejected' %]

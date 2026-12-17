@@ -54,8 +54,8 @@ import {
 
 test.describe.configure({ timeout: 150_000 });
 
-const INVOICE_LINK = "Invoice a subscription";
-const ZONE_INVOICE_LINK = "Invoice a subscription for this zone";
+const INVOICE_LINK = "Create an invoiced subscription";
+const ZONE_INVOICE_LINK = "Create an invoiced subscription for this zone";
 const LIVE_SUBSCRIPTION = "This account already has a live subscription.";
 
 // The plan the invoice form offers for the stub's price.
@@ -186,8 +186,10 @@ test("vendor admin sees the invoice action on an account without a subscription"
   await expectCleanPage(page, bust(overview));
   await expect(page.getByRole("link", { name: "Start a subscription" })).toBeVisible();
   await expect(page.getByRole("link", { name: INVOICE_LINK })).toHaveCount(0);
+  // INVOICE_LINK without exact also matches ZONE_INVOICE_LINK, so this
+  // covers both forms of the zone page's link.
   await expectCleanPage(page, bust(`/manage/vendor/zone?id=${account.pending.token}`));
-  await expect(page.getByRole("link", { name: ZONE_INVOICE_LINK })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: INVOICE_LINK })).toHaveCount(0);
 
   await withAdmin(browser, "vendor-invoice-admin", async (ap) => {
     await expectCleanPage(ap, bust(overview));
@@ -201,12 +203,17 @@ test("vendor admin sees the invoice action on an account without a subscription"
     await expect(zoneLink).toBeVisible();
     await expect(zoneLink).toHaveAttribute("href", new RegExp(`id=${account.pending.token}`));
 
-    // ... and not for an Approved zone, which the agreement already covers.
+    // An Approved zone can't be the origin zone, so its page links to the
+    // form without one.
     await expectCleanPage(
       ap,
       bust(`/manage/vendor/zone?id=${account.approved[0].token}&a=${account.accountToken}`),
     );
     await expect(ap.getByRole("link", { name: ZONE_INVOICE_LINK })).toHaveCount(0);
+    const approvedLink = ap.getByRole("link", { name: INVOICE_LINK, exact: true });
+    await expect(approvedLink).toBeVisible();
+    await expect(approvedLink).toHaveAttribute("href", new RegExp(`a=${account.accountToken}`));
+    await expect(approvedLink).not.toHaveAttribute("href", /[?&]id=/);
   });
 });
 
@@ -421,7 +428,7 @@ test("account with a live subscription has no invoice action", async ({ page, co
     await expect(ap.getByRole("heading", { name: "Current plan" })).toBeVisible();
     await expect(ap.getByRole("link", { name: INVOICE_LINK })).toHaveCount(0);
     await expectCleanPage(ap, bust(`/manage/vendor/zone?id=${idToken}&a=${fixture.accountToken}`));
-    await expect(ap.getByRole("link", { name: ZONE_INVOICE_LINK })).toHaveCount(0);
+    await expect(ap.getByRole("link", { name: INVOICE_LINK })).toHaveCount(0);
 
     // A direct GET shows the refusal and no form.
     await expectCleanPage(ap, bust(invoiceUrl(fixture.accountToken, idToken)));

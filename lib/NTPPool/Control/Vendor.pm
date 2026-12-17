@@ -499,7 +499,7 @@ sub render_zone {
             $self->account_logs(vendor_zone_token => $zone->{id_token}));
     }
 
-# Check subscription status for the zone's account (not current_account, which might be admin)
+    # The subscription status of the zone's account (the selected account).
     my $account_token = $zone->{account_token};
     my $sub_status =
       $account_token
@@ -533,8 +533,25 @@ sub render_zone {
     my $can_bill_zone = $self->can_bill_zone($zone);
     $self->tpl_param('can_edit_zone', $self->can_edit_zone($zone));
     $self->tpl_param('can_bill_zone', $can_bill_zone);
-    $self->tpl_param('can_invoice_zone',
-        $can_bill_zone && $self->_can_invoice($sub_data) ? 1 : 0);
+
+    # The invoice link. The API takes only a New or Pending zone as the
+    # invoice's origin zone, so an Approved zone links to the form without
+    # one, and a Rejected zone gets no link.
+    if ($can_bill_zone && $self->_can_invoice($sub_data)) {
+        my $origin = $zone->{status} =~ m/^(?:New|Pending)\z/ ? 1 : 0;
+        if ($origin || $zone->{status} eq 'Approved') {
+            $self->tpl_param('invoice_origin', $origin);
+            $self->tpl_param(
+                'invoice_url',
+                $self->manage_url(
+                    '/manage/vendor/invoice',
+                    {   a => $zone->{account_token},
+                        ($origin ? (id => $zone->{id_token}) : ()),
+                    }
+                )
+            );
+        }
+    }
     $self->tpl_param('is_vendor_admin', $self->user_is_vendor_admin ? 1 : 0);
 
     # For edit mode, render the form when editable (API enforces the details)
