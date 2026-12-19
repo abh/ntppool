@@ -21,6 +21,14 @@
       <dt class="col-sm-4">Quantity</dt>
       <dd class="col-sm-8">[% preview.quantity | format_number %] devices</dd>
 
+      [% IF preview.tax_amount || preview.reverse_charge %]
+      <dt class="col-sm-4">Before tax</dt>
+      <dd class="col-sm-8">[% preview.subtotal_display | html %]</dd>
+
+      <dt class="col-sm-4">Tax</dt>
+      <dd class="col-sm-8">[% IF preview.reverse_charge %]VAT reverse charged: the customer accounts for it[% ELSE %][% preview.tax_amount_display | html %][% END %]</dd>
+      [% END %]
+
       <dt class="col-sm-4">First invoice</dt>
       <dd class="col-sm-8">[% preview.amount_due_display | html %]</dd>
 
@@ -45,6 +53,20 @@
       <dt class="col-sm-4">Billing email</dt>
       <dd class="col-sm-8">[% f.billing_email | html %]</dd>
 
+      <dt class="col-sm-4">Billing address</dt>
+      <dd class="col-sm-8">
+        [% IF f.legal_name %][% f.legal_name | html %]<br>[% END %]
+        [% IF f.billing_line1 %][% f.billing_line1 | html %]<br>[% END %]
+        [% IF f.billing_line2 %][% f.billing_line2 | html %]<br>[% END %]
+        [% f.billing_postal_code | html %] [% f.billing_city | html %] [% f.billing_state | html %]
+        [% f.billing_country | upper | html %]
+      </dd>
+
+      [% IF f.vat_id %]
+      <dt class="col-sm-4">VAT ID</dt>
+      <dd class="col-sm-8">[% f.vat_id | html %]</dd>
+      [% END %]
+
       <dt class="col-sm-4">Payment terms</dt>
       <dd class="col-sm-8">[% preview.payment_terms_display | html %]</dd>
 
@@ -62,6 +84,9 @@
       <input type="hidden" name="days_until_due" value="[% f.days_until_due | html %]">
       <input type="hidden" name="promotion_code" value="[% f.promotion_code | html %]">
       <input type="hidden" name="save_as_draft" value="[% f.save_as_draft %]">
+      [% FOR field = invoice_tax_fields %]
+      <input type="hidden" name="[% field %]" value="[% f.$field | html %]">
+      [% END %]
       [% IF f.terms == 'negotiated' %]
         <input type="hidden" name="quantity" value="[% f.quantity | html %]">
         [% FOR token = f.zones %]

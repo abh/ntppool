@@ -19,6 +19,7 @@ our @EXPORT_OK = qw(
     get_account_subscription_status
     get_account_subscriptions
     preview_invoiced_subscription
+    get_invoice_customer_details
     create_invoiced_subscription
     add_agreement_zone
     SUBMIT_STATE_UNSPECIFIED
@@ -51,7 +52,7 @@ NP::CAPI::Subscription - ConnectRPC client for SubscriptionService
 
 =head1 SYNOPSIS
 
-    use NP::CAPI::Subscription qw(process_stripe_webhook process_stripe_invoice process_stripe_customer update_account_stripe_customer refresh_stripe_billing_email get_stripe_customer_email get_account_subscription_status get_account_subscriptions preview_invoiced_subscription create_invoiced_subscription add_agreement_zone);
+    use NP::CAPI::Subscription qw(process_stripe_webhook process_stripe_invoice process_stripe_customer update_account_stripe_customer refresh_stripe_billing_email get_stripe_customer_email get_account_subscription_status get_account_subscriptions preview_invoiced_subscription get_invoice_customer_details create_invoiced_subscription add_agreement_zone);
     # Call ProcessStripeWebhook RPC method
     my $result = process_stripe_webhook(
         $self->api_auth_params,      # Provides auth and context
@@ -163,6 +164,18 @@ NP::CAPI::Subscription - ConnectRPC client for SubscriptionService
         $self->api_auth_params,      # Provides auth and context
         account => $account->{id_token},
         terms => $terms,
+    );
+
+    # GetInvoiceCustomerDetails returns the billing address, EU VAT ID and name
+    # of the selected account's Stripe customer, as Stripe has them now, to
+    # fill in the invoice form. An account without a Stripe customer gets none,
+    # and a field the customer doesn't have is left unset.
+    # Authorization: vendor_admin only, on a writable account, as for
+    # PreviewInvoicedSubscription. UNAVAILABLE when the billing gateway is not
+    # configured or does not answer.
+    my $result = get_invoice_customer_details(
+        $self->api_auth_params,      # Provides auth and context
+        account => $account->{id_token},
     );
 
     # CreateInvoicedSubscription confirms a preview: it creates the
@@ -1096,6 +1109,11 @@ Hashref with structure:
                 current_billing_email => ...,  # string
                 billing_email_changes => ...,  # bool
                 payment_terms_display => ...,  # string
+                subtotal => ...,  # int
+                subtotal_display => ...,  # string
+                tax_amount => ...,  # int
+                tax_amount_display => ...,  # string
+                reverse_charge => ...,  # bool
             },  # hashref (InvoicePreview)
         },
         error        => undef,       # Error message (if any)
@@ -1155,6 +1173,102 @@ sub preview_invoiced_subscription {
         service     => 'ntppool.subscription.v1.SubscriptionService',
         method      => 'PreviewInvoicedSubscription',
         request     => $request,
+        %args  # Pass through auth, account, context
+    );
+}
+
+
+=head2 get_invoice_customer_details
+
+GetInvoiceCustomerDetails returns the billing address, EU VAT ID and name
+of the selected account's Stripe customer, as Stripe has them now, to
+fill in the invoice form. An account without a Stripe customer gets none,
+and a field the customer doesn't have is left unset.
+Authorization: vendor_admin only, on a writable account, as for
+PreviewInvoicedSubscription. UNAVAILABLE when the billing gateway is not
+configured or does not answer.
+
+B<Arguments:>
+
+    my $result = get_invoice_customer_details(
+        $self->api_auth_params,      # Provides auth (user/session token) and context (X-Forwarded-For)
+        account => $account->{id_token},  # Optional: Account selection token
+    );
+
+B<Returns:>
+
+Hashref with structure:
+
+    {
+        code         => 200,         # HTTP status code
+        status_line  => "200 OK",    # HTTP status text
+        connect_code => undef,       # ConnectRPC error code (or undef)
+        data         => {            # Response data
+            billing_address => {
+                line1 => ...,  # string
+                line2 => ...,  # string
+                city => ...,  # string
+                state => ...,  # string
+                postal_code => ...,  # string
+                country => ...,  # string
+            },  # hashref (BillingAddress)
+            vat_id => ...,  # string
+            legal_name => ...,  # string
+        },
+        error        => undef,       # Error message (if any)
+        trace_id     => "...",       # OpenTelemetry trace ID
+    }
+
+B<Response Data Structure:>
+
+The C<data> field contains:
+
+=over 4
+
+=item * B<billing_address> (hashref (BillingAddress))
+
+
+=item * B<vat_id> (string)
+
+
+=item * B<legal_name> (string)
+
+
+=back
+
+B<ConnectRPC Error Codes:>
+
+    unauthenticated, permission_denied, internal, invalid_argument, etc.
+
+B<Example:>
+
+    my $result = get_invoice_customer_details(
+        $self->api_auth_params,           # Provides auth and context
+        account => $account->{id_token},  # Account from hashref
+    );
+
+    if ($result->{error}) {
+        warn "Error: $result->{error}";
+    } else {
+        my $data = $result->{data};
+        # Use response fields...
+    }
+
+=cut
+
+sub get_invoice_customer_details {
+    my $validation_error = validate_key_value_args('get_invoice_customer_details', @_);
+    return $validation_error if $validation_error;
+
+    my %args = @_;
+
+    # Extract request fields from args
+    my %request = ();
+
+    return connect_rpc(
+        service     => 'ntppool.subscription.v1.SubscriptionService',
+        method      => 'GetInvoiceCustomerDetails',
+        request     => \%request,
         %args  # Pass through auth, account, context
     );
 }
@@ -1229,6 +1343,11 @@ Hashref with structure:
                 current_billing_email => ...,  # string
                 billing_email_changes => ...,  # bool
                 payment_terms_display => ...,  # string
+                subtotal => ...,  # int
+                subtotal_display => ...,  # string
+                tax_amount => ...,  # int
+                tax_amount_display => ...,  # string
+                reverse_charge => ...,  # bool
             },  # hashref (InvoicePreview)
             resumed => ...,  # bool
         },

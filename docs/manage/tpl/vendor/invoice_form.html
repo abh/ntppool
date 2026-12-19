@@ -99,6 +99,71 @@
         </div>
       </div>
 
+      <fieldset class="mb-3">
+        <legend class="fs-6 fw-bold">Billing address</legend>
+        <div class="form-text mb-2">
+          Stripe uses the address to work out tax and prints it on the
+          invoices. It starts as the address Stripe has for this account, and
+          what you enter here replaces it. Only the country is required; for
+          the US and Canada add the postal code too.
+        </div>
+        <div class="row g-2">
+          <div class="col-sm-4">
+            <label class="form-label" for="billing_country">Country</label>
+            <input class="form-control" type="text" name="billing_country" id="billing_country"
+              value="[% f.billing_country | html %]" required maxlength="2" pattern="[A-Za-z]{2}"
+              autocomplete="country" aria-describedby="billing_country_help">
+            <div class="form-text" id="billing_country_help">Two-letter code, for example DE</div>
+          </div>
+          <div class="col-sm-4">
+            <label class="form-label" for="billing_postal_code">Postal code (optional)</label>
+            <input class="form-control" type="text" name="billing_postal_code" id="billing_postal_code"
+              value="[% f.billing_postal_code | html %]" autocomplete="postal-code">
+          </div>
+          <div class="col-sm-4">
+            <label class="form-label" for="billing_state">State or province (optional)</label>
+            <input class="form-control" type="text" name="billing_state" id="billing_state"
+              value="[% f.billing_state | html %]" autocomplete="address-level1">
+          </div>
+          <div class="col-sm-6">
+            <label class="form-label" for="billing_line1">Address (optional)</label>
+            <input class="form-control" type="text" name="billing_line1" id="billing_line1"
+              value="[% f.billing_line1 | html %]" autocomplete="address-line1">
+          </div>
+          <div class="col-sm-6">
+            <label class="form-label" for="billing_line2">Address line 2 (optional)</label>
+            <input class="form-control" type="text" name="billing_line2" id="billing_line2"
+              value="[% f.billing_line2 | html %]" autocomplete="address-line2">
+          </div>
+          <div class="col-sm-6">
+            <label class="form-label" for="billing_city">City (optional)</label>
+            <input class="form-control" type="text" name="billing_city" id="billing_city"
+              value="[% f.billing_city | html %]" autocomplete="address-level2">
+          </div>
+        </div>
+      </fieldset>
+
+      <div class="mb-3">
+        <label class="form-label" for="legal_name"><b>Legal name</b> (optional)</label>
+        <input class="form-control" type="text" name="legal_name" id="legal_name"
+          value="[% f.legal_name | html %]" autocomplete="organization" aria-describedby="legal_name_help">
+        <div class="form-text" id="legal_name_help">
+          The company name Stripe prints on the invoices. It starts as the
+          customer's name in Stripe; left empty, the account name is used.
+        </div>
+      </div>
+
+      <div class="mb-3">
+        <label class="form-label" for="vat_id"><b>VAT ID</b> (optional)</label>
+        <input class="form-control" type="text" name="vat_id" id="vat_id"
+          value="[% f.vat_id | html %]" autocomplete="off" aria-describedby="vat_id_help">
+        <div class="form-text" id="vat_id_help">
+          For a company in the EU, for example DE123456789. With a valid VAT
+          ID the VAT is reverse charged. It starts as the customer's EU VAT ID
+          in Stripe; a new number replaces it, and an empty field removes it.
+        </div>
+      </div>
+
       <div class="mb-3">
         <label class="form-label" for="days_until_due"><b>Payment terms</b></label>
         <select class="form-select" name="days_until_due" id="days_until_due">

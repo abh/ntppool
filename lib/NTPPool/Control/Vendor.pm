@@ -5,6 +5,7 @@ use Combust::Constant qw(OK NOT_FOUND FORBIDDEN);
 use Sys::Hostname     qw(hostname);
 use JSON              ();
 use NP::Stripe;
+use NP::InvoiceTax       qw(invoice_tax_terms customer_form_fields @INVOICE_TAX_FIELDS);
 use URI                  ();
 use List::Util           qw(uniq);
 use Data::Dump           qw(pp);
@@ -26,6 +27,7 @@ use NP::CAPI::Subscription qw(
     update_account_stripe_customer
     refresh_stripe_billing_email
     preview_invoiced_subscription
+    get_invoice_customer_details
     create_invoiced_subscription
     add_agreement_zone
 );
@@ -1502,8 +1504,8 @@ sub _capi_failure {
 # _invoice_input reads the invoice form. It returns ($form, $terms, $error):
 # $form holds the values as entered, to show the form or the preview again;
 # $terms is the InvoiceTerms for the API; $error is a message for a value
-# that isn't a number where it has to be one. Everything else is the API's to
-# check.
+# that isn't a number where it has to be one, or for a missing country.
+# Everything else is the API's to check.
 #
 # The confirm step posts these same values back and not the terms the
 # preview resolved: the preview always has a quantity, and the API refuses
@@ -1512,7 +1514,9 @@ sub _invoice_input {
     my $self = shift;
 
     my %form;
-    for my $field (qw(terms price_id billing_email promotion_code origin_zone quantity)) {
+    for my $field (qw(terms price_id billing_email promotion_code origin_zone quantity),
+        @INVOICE_TAX_FIELDS)
+    {
         my $value = $self->req_param($field) // '';
         $value =~ s/\A\s+|\s+\z//g;
         $form{$field} = $value;
@@ -1542,6 +1546,10 @@ sub _invoice_input {
         $terms{vendor_zone_tokens} = $form{zones};
         $terms{quantity}           = 0 + int($form{quantity}) if length $form{quantity};
     }
+
+    my ($tax_terms, $tax_error) = invoice_tax_terms(\%form);
+    return \%form, undef, $tax_error if $tax_error;
+    %terms = (%terms, %$tax_terms);
 
     return \%form, \%terms, undef;
 }
@@ -1586,6 +1594,7 @@ sub render_invoice_form {
 
     my $account = $self->_invoice_account or return FORBIDDEN;
 
+    my $first_showing = !$form;
     $form ||= {
         terms          => 'standard',
         days_until_due => 30,
@@ -1654,6 +1663,28 @@ sub render_invoice_form {
         $self->tpl_param('price_devices',      $price_devices);
     }
 
+    # The first showing starts from the address, VAT ID and legal name Stripe
+    # has for the account's customer, so they are kept unless the admin
+    # changes them.
+    if ($first_showing && !$errors) {
+        my $result = get_invoice_customer_details($self->api_auth_params,
+            account => $account->{id_token},);
+        if ($result->{error}) {
+            my $failure =
+              _capi_failure("Failed to read the customer's billing details", $result);
+            $errors = {
+                %$failure,
+                general =>
+                  "Could not read the billing details Stripe has for this account ("
+                  . $result->{error}
+                  . "). Enter them below.",
+            };
+        }
+        else {
+            %$form = (%$form, customer_form_fields($result->{data}));
+        }
+    }
+
     $self->tpl_param('errors', $errors) if $errors;
     return OK, $self->evaluate_template('tpl/vendor/invoice_form.html');
 }
@@ -1684,12 +1715,13 @@ sub render_invoice_preview {
 sub _render_invoice_preview {
     my ($self, $form, $preview, $errors, $notice) = @_;
 
-    $self->tpl_param('f',            $form);
-    $self->tpl_param('preview',      $preview);
-    $self->tpl_param('preview_json', $preview_json->encode($preview));
-    $self->tpl_param('account',      $self->current_account);
-    $self->tpl_param('errors',       $errors) if $errors;
-    $self->tpl_param('notice',       $notice) if $notice;
+    $self->tpl_param('f',                  $form);
+    $self->tpl_param('preview',            $preview);
+    $self->tpl_param('preview_json',       $preview_json->encode($preview));
+    $self->tpl_param('account',            $self->current_account);
+    $self->tpl_param('invoice_tax_fields', \@INVOICE_TAX_FIELDS);
+    $self->tpl_param('errors',             $errors) if $errors;
+    $self->tpl_param('notice',             $notice) if $notice;
     return OK, $self->evaluate_template('tpl/vendor/invoice_preview.html');
 }
 
