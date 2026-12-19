@@ -113,6 +113,8 @@ interface InvoiceOptions {
   promotionCode?: string;
   draft?: boolean;
   quantity?: string;
+  /** The billing country; DE unless set. */
+  country?: string;
 }
 
 const invoiceUrl = (accountToken: string, zoneToken?: string) =>
@@ -151,6 +153,7 @@ async function fillTerms(page: Page, opts: InvoiceOptions) {
   await page.locator(`#terms_${opts.terms}`).check();
   await page.locator("#price_id").selectOption({ label: await planLabel(page) });
   await page.locator("#billing_email").fill(opts.email);
+  await page.locator("#billing_country").fill(opts.country ?? "DE");
   await page.locator("#days_until_due").selectOption(opts.days ?? "30");
   if (opts.promotionCode !== undefined) await page.locator("#promotion_code").fill(opts.promotionCode);
   if (opts.draft) await page.locator("#save_as_draft_yes").check();
@@ -270,6 +273,9 @@ test("invoice preview shows the reviewed terms", async ({ page, context, browser
     await expect(term("Then")).toHaveText(`${STUB_PREVIEW.recurringAmountDisplay} per ${STUB_PREVIEW.interval}`);
     await expect(term("Discount")).toHaveText(STUB_PREVIEW.discount);
     await expect(term("Billing email")).toHaveText("billing@example.com");
+    await expect(term("Billing address")).toHaveText("DE");
+    await expect(term("Legal name")).toHaveText("The account name");
+    await expect(term("VAT ID")).toHaveText("None");
     await expect(term("Payment terms")).toHaveText("Due in 30 days");
     // Standard terms cover the account's approved zones, 5,000 + 10,000
     // devices, and leave out the Pending one.
@@ -293,6 +299,8 @@ test("invoice preview shows the reviewed terms", async ({ page, context, browser
     await expect(create.locator('input[name="zone"]')).toHaveCount(0);
     await expect(create.locator('input[name="terms"]')).toHaveValue("standard");
     await expect(create.locator('input[name="billing_email"]')).toHaveValue("billing@example.com");
+    await expect(create.locator('input[name="billing_country"]')).toHaveValue("DE");
+    await expect(create.locator('input[name="vat_id"]')).toHaveValue("");
     await expect(create.locator('input[name="days_until_due"]')).toHaveValue("30");
     await expect(create.locator('input[name="promotion_code"]')).toHaveValue("WELCOME20");
     await expect(create.locator('input[name="reviewed_amount_due"]')).toHaveValue(String(STUB_PREVIEW.amountDue));
@@ -444,6 +452,7 @@ test("account with a live subscription has no invoice action", async ({ page, co
         terms: "standard",
         price_id: STUB_PRICE_ID,
         billing_email: "billing@example.com",
+        billing_country: "DE",
         days_until_due: "30",
       },
       maxRedirects: 0,

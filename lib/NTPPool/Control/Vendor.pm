@@ -1664,8 +1664,9 @@ sub render_invoice_form {
     }
 
     # The first showing starts from the address, VAT ID and legal name Stripe
-    # has for the account's customer, so they are kept unless the admin
-    # changes them.
+    # has for the account's customer. Saving replaces what Stripe has with
+    # the form's fields, so without them the form isn't offered: blank
+    # fields would remove the customer's VAT ID and address.
     if ($first_showing && !$errors) {
         my $result = get_invoice_customer_details($self->api_auth_params,
             account => $account->{id_token},);
@@ -1677,8 +1678,9 @@ sub render_invoice_form {
                 general =>
                   "Could not read the billing details Stripe has for this account ("
                   . $result->{error}
-                  . "). Enter them below.",
+                  . "). Reload the page to try again.",
             };
+            $self->tpl_param('form_unavailable', 1);
         }
         else {
             %$form = (%$form, customer_form_fields($result->{data}));

@@ -53,19 +53,19 @@
       <dt class="col-sm-4">Billing email</dt>
       <dd class="col-sm-8">[% f.billing_email | html %]</dd>
 
+      <dt class="col-sm-4">Legal name</dt>
+      <dd class="col-sm-8">[% IF f.legal_name %][% f.legal_name | html %][% ELSE %]The account name[% END %]</dd>
+
       <dt class="col-sm-4">Billing address</dt>
       <dd class="col-sm-8">
-        [% IF f.legal_name %][% f.legal_name | html %]<br>[% END %]
         [% IF f.billing_line1 %][% f.billing_line1 | html %]<br>[% END %]
         [% IF f.billing_line2 %][% f.billing_line2 | html %]<br>[% END %]
         [% f.billing_postal_code | html %] [% f.billing_city | html %] [% f.billing_state | html %]
         [% f.billing_country | upper | html %]
       </dd>
 
-      [% IF f.vat_id %]
       <dt class="col-sm-4">VAT ID</dt>
-      <dd class="col-sm-8">[% f.vat_id | html %]</dd>
-      [% END %]
+      <dd class="col-sm-8">[% IF f.vat_id %][% f.vat_id | html %][% ELSE %]None[% END %]</dd>
 
       <dt class="col-sm-4">Payment terms</dt>
       <dd class="col-sm-8">[% preview.payment_terms_display | html %]</dd>
