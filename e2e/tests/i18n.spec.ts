@@ -34,6 +34,24 @@ const NATIVE_NAME = {
 } as const;
 
 test.describe("internationalization", () => {
+  test("German desktop navigation keeps wrapped labels above the page content", async ({ page }) => {
+    await page.goto("/de/use.html");
+    const nav = page.locator("#topbar-navigation");
+    const heading = page.locator("#use");
+    await expect(nav.getByRole("link", { name: "Wie kann man pool.ntp.org benutzen?" })).toBeVisible();
+    await expect(nav.getByRole("link", { name: "Wie kann man sich an pool.ntp.org beteiligen?" })).toBeVisible();
+    await page.evaluate(() => document.fonts.ready);
+
+    for (const width of [768, 1024, 1280]) {
+      await page.setViewportSize({ width, height: 900 });
+      const headingBox = (await heading.boundingBox())!;
+      for (const label of await nav.locator(".use a span, .join a span").all()) {
+        const labelBox = (await label.boundingBox())!;
+        expect(labelBox.y + labelBox.height, `label bottom at ${width}px`).toBeLessThanOrEqual(headingBox.y);
+      }
+    }
+  });
+
   test("Thai (th): site root renders translated and clean", async ({
     page,
   }) => {

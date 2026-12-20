@@ -176,6 +176,11 @@ ul.site-nav {
     }
 }
 
+.public-site #topbar-navigation .site-nav a {
+    height: auto;
+    overflow-wrap: anywhere;
+}
+
 // Main content area headers with Bree Serif
 #mainbar h1,
 h2,
