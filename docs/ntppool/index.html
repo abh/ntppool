@@ -2,7 +2,7 @@
 
 [% BLOCK homepage_actions %]
         <div class="home-actions d-md-none">
-            <a class="btn btn-primary" href="[% language_url('/use.html') %]">[% 'Use the pool' | l %]</a>
+            <a class="btn btn-outline-primary" href="[% language_url('/use.html') %]">[% 'Use the pool' | l %]</a>
             <a class="btn btn-outline-primary" href="[% language_url('/join.html') %]">[% 'Join the pool' | l %]</a>
         </div>
 [% END %]
@@ -13,7 +13,7 @@
 		<ul id="servers">
 			[% FOR zone = combust.count_by_continent %]
                         [% IF zone.server_count %]
-			<li class="area">
+			<li class="area[% IF zone.name == '@' OR zone.name == '.' %] area-summary[% END %]">
                                 [% zone_class = zone.name;
                                    IF zone.name == '@'; zone_class = "global"; END;
                                    IF zone.name == '.'; zone_class = "all-servers"; END; ""

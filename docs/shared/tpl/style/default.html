@@ -8,6 +8,7 @@
 
 <div class="container">
 	<div id="hd" class="row">
+		[% PROCESS "tpl/common/development_notice.html" %]
 		<div class="col-12 d-flex justify-content-between align-items-center">
 			<h1>pool.ntp.org</h1>
 			[% IF combust.site == 'ntppool' %]
@@ -23,7 +24,6 @@
 				[% 'Menu' | l %]
 			</button>
 		</div>
-		[% PROCESS "tpl/common/development_notice.html" %]
 	</div>
 
 	<!-- Mobile navigation overlay -->

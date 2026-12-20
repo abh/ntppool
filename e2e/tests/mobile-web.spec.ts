@@ -32,6 +32,55 @@ test("mobile homepage puts the usage paragraph between its actions and zone list
   await expect(page).toHaveURL(/\/zone\/north-america$/);
 });
 
+test("mobile homepage keeps the banner above navigation and compacts the server list", async ({ page }) => {
+  await page.goto("/en/");
+  const header = page.locator("#hd");
+  const banner = header.getByRole("alert");
+  const logo = header.getByRole("link", { name: "NTP Pool Project" });
+  const menu = header.getByRole("button", { name: "Menu" });
+  await expect(banner).toBeVisible();
+  await expect(header).toHaveCSS("border-top-width", "0px");
+  const [bannerBox, logoBox, menuBox] = await Promise.all([
+    banner.boundingBox(), logo.boundingBox(), menu.boundingBox(),
+  ]);
+  expect(bannerBox!.y + bannerBox!.height).toBeLessThanOrEqual(Math.min(logoBox!.y, menuBox!.y));
+
+  const rows = page.locator("#servers .area:not(.area-summary)");
+  // The stack seeds a single populated region. Add a second row to test the
+  // regional grid alongside the full-width Global summary.
+  await rows.first().evaluate(row => row.after(row.cloneNode(true)));
+  const [firstRow, secondRow] = [rows.nth(0), rows.nth(1)];
+  await expect(firstRow).toBeVisible();
+  await expect(secondRow).toBeVisible();
+  expect((await firstRow.boundingBox())!.y).toBe((await secondRow.boundingBox())!.y);
+  // WebKit with a visible 18 px scrollbar evaluates the 375 px SE layout
+  // against 357 px, so exercise the equivalent available viewport width.
+  await page.setViewportSize({ width: 357, height: 667 });
+  expect((await firstRow.boundingBox())!.y).toBe((await secondRow.boundingBox())!.y);
+  const summary = page.locator("#servers .area-summary").first();
+  expect((await summary.boundingBox())!.width).toBe((await page.locator("#servers").boundingBox())!.width);
+  await expectNoPageOverflow(page);
+  await page.setViewportSize({ width: 320, height: 700 });
+  expect((await firstRow.boundingBox())!.y).toBeLessThan((await secondRow.boundingBox())!.y);
+  await expectNoPageOverflow(page);
+});
+
+test("mobile homepage actions use matching normal and hover colors", async ({ page }) => {
+  await page.goto("/en/");
+  const actions = page.locator(".home-actions");
+  const use = actions.getByRole("link", { name: "Use the pool" });
+  const join = actions.getByRole("link", { name: "Join the pool" });
+  const normalBackground = await use.evaluate(link => getComputedStyle(link).backgroundColor);
+  await expect(join).toHaveCSS("background-color", normalBackground);
+  await expect(join).toHaveCSS("color", await use.evaluate(link => getComputedStyle(link).color));
+  await use.hover();
+  await expect(use).toHaveCSS("color", "rgb(255, 255, 255)");
+  await expect(use).toHaveCSS("background-color", "rgb(22, 67, 97)");
+  await join.hover();
+  await expect(join).toHaveCSS("color", "rgb(255, 255, 255)");
+  await expect(join).toHaveCSS("background-color", "rgb(22, 67, 97)");
+});
+
 test("mobile navigation restores focus and keeps collapsed translations out of the tab order", async ({ page }) => {
   await page.goto("/en/use.html");
   const toggle = page.locator(".mobile-nav-toggle");
@@ -41,6 +90,15 @@ test("mobile navigation restores focus and keeps collapsed translations out of t
   await expect(drawer.getByRole("button", { name: "Close navigation" })).toBeFocused();
   await expect(toggle).toHaveAttribute("aria-expanded", "true");
   await expect(drawer).toBeVisible();
+  const mainLinks = drawer.locator(".site-nav a");
+  const bodyFont = await page.locator("body").evaluate(body => getComputedStyle(body).fontFamily);
+  await expect(mainLinks.first()).toHaveCSS("font-family", bodyFont);
+  await expect(mainLinks.first()).toHaveCSS("font-variant", "normal");
+  const [firstLink, secondLink] = await Promise.all([
+    mainLinks.nth(0).boundingBox(), mainLinks.nth(1).boundingBox(),
+  ]);
+  expect(firstLink!.height).toBeGreaterThanOrEqual(44);
+  expect(secondLink!.y - firstLink!.y - firstLink!.height).toBeLessThanOrEqual(1);
   const translations = drawer.getByText("Translations", { exact: true });
   const german = drawer.locator('a[href="/de/use.html"]');
   await expect(german).toBeHidden();
