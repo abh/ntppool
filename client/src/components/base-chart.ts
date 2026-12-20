@@ -170,6 +170,11 @@ export abstract class BaseChartComponent extends HTMLElement {
     return this.getAttribute('inherit-styles') !== 'false'; // Default to true
   }
 
+  protected plotWidth(horizontalPadding = 0): number {
+    if (!this.closest('.public-site') || !this.clientWidth) return this.options.width;
+    return Math.max(1, Math.min(this.options.width, this.clientWidth - horizontalPadding));
+  }
+
   // Abstract methods to be implemented by subclasses
 
   /**

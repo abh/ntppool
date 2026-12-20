@@ -110,7 +110,7 @@ h1, h2, h3, h4, h5 {
 }
 
 // Navigation icons
-#nav .feather {
+.site-nav .feather {
     width: 30px;
     height: 30px;
     stroke: currentColor;
@@ -138,15 +138,15 @@ h1, h2, h3, h4, h5 {
     margin: 0;
 }
 
-#translations ul,
-#quickstart ul {
+.translations ul,
+.quickstart ul {
     padding: 0;
     margin: 0 0 0 15px;
     list-style: none;
 }
 
 // Navigation styling with Economica font
-ul#nav {
+ul.site-nav {
     // Work with Bootstrap 5's flexbox nav
     flex-wrap: nowrap !important;
     justify-content: flex-start !important;
@@ -172,48 +172,6 @@ ul#nav {
             &:hover {
                 color: #3885B4;
             }
-        }
-    }
-}
-
-// Mobile responsive navigation
-@media (max-width: $breakpoint-mobile-max) {
-    ul#nav {
-        // Allow wrapping on mobile
-        flex-wrap: wrap !important;
-
-        li {
-            font-size: 14px;
-
-            a {
-                height: 24px;
-                padding: 4px 8px 4px 0;
-                margin-right: 15px;
-            }
-        }
-
-        .feather {
-            width: 20px;
-            height: 20px;
-        }
-    }
-}
-
-@media (max-width: 480px) {
-    ul#nav {
-        li {
-            font-size: 12px;
-
-            a {
-                height: 20px;
-                padding: 3px 6px 3px 0;
-                margin-right: 10px;
-            }
-        }
-
-        .feather {
-            width: 16px;
-            height: 16px;
         }
     }
 }
@@ -286,12 +244,10 @@ div#tagline {
         width: 125px;
         font-size: 100%;
 
-        a {
-            text-decoration: none;
+        text-decoration: none;
 
-            &:hover {
-                border-bottom: 1px solid #7EC6EC;
-            }
+        &:hover {
+            text-decoration: underline;
         }
     }
 
@@ -343,73 +299,65 @@ a.up {
 }
 
 // Other missing styles from content.css
-#quickstart li {
+.quickstart li {
     margin-bottom: 10px;
 }
 
 // Mobile Navigation System
 .mobile-nav-toggle {
-    background: none;
-    border: none;
-    padding: 8px;
-    cursor: pointer;
     display: flex;
-    flex-direction: column;
     align-items: center;
-    justify-content: center;
-    width: 44px;
-    height: 44px;
+    gap: 0.5rem;
+    min-height: 44px;
+    padding: 0.375rem 0.625rem;
+    color: #164361;
+    background: white;
+    border: 1px solid #dce5eb;
+    border-radius: 0.375rem;
 
-    .burger-line {
-        display: block;
-        width: 24px;
-        height: 3px;
-        background-color: #454545;
-        margin: 2px 0;
-        transition: all 0.3s ease;
-        transform-origin: center;
+    &[hidden] {
+        display: none;
+    }
 
-        @media (prefers-reduced-motion: reduce) {
-            transition: none;
+    .burger-icon {
+        display: inline-block;
+        width: 1rem;
+        height: 0.75rem;
+        border-block: 2px solid currentColor;
+        background: linear-gradient(currentColor, currentColor) center / 100% 2px no-repeat;
+    }
+}
+
+.public-mobile-brand {
+    display: flex;
+    align-items: center;
+    min-height: 44px;
+}
+
+@media (max-width: $breakpoint-mobile-max) {
+    .public-site #hd {
+        border-block: 3px solid #24638b;
+        border-block-end: 1px solid #dce5eb;
+
+        > .col-12 {
+            padding-block: 0.5rem;
         }
     }
 
-    &:hover .burger-line {
-        background-color: #3885B4;
-    }
-
-    &:focus {
-        outline: 2px solid #3885B4;
-        outline-offset: 2px;
-    }
-
-    // Burger to X animation when active
-    &.active {
-        .burger-line:nth-child(1) {
-            transform: rotate(45deg) translate(5px, 5px);
-        }
-
-        .burger-line:nth-child(2) {
-            opacity: 0;
-        }
-
-        .burger-line:nth-child(3) {
-            transform: rotate(-45deg) translate(7px, -6px);
-        }
+    .public-site #mainbar {
+        padding-block-start: 0.75rem;
+        overflow-wrap: anywhere;
     }
 }
 
 .mobile-nav-overlay {
     position: fixed;
-    top: 0;
-    left: 0;
-    width: 100%;
-    height: 100vh;
+    inset: 0;
     background-color: rgba(0, 0, 0, 0.5);
     z-index: 1050;
     opacity: 0;
     visibility: hidden;
-    transition: all 0.3s ease;
+    transition: opacity 0.3s ease;
 
     @media (prefers-reduced-motion: reduce) {
         transition: none;
@@ -422,11 +370,8 @@ a.up {
 
     .mobile-nav-content {
         position: absolute;
-        top: 0;
-        left: 0;
-        width: 90%;
-        max-width: 320px;
-        height: 100vh;
+        inset: 0 auto 0 0;
+        width: min(88%, 320px);
         background-color: #ffffff;
         box-shadow: 2px 0 10px rgba(0, 0, 0, 0.1);
         transform: translateX(-100%);
@@ -475,8 +420,9 @@ a.up {
         cursor: pointer;
         color: #6c757d;
         line-height: 1;
-        width: 32px;
-        height: 32px;
+        width: 44px;
+        height: 44px;
+        flex-shrink: 0;
         display: flex;
         align-items: center;
         justify-content: center;
@@ -496,10 +442,10 @@ a.up {
     padding: 1rem 0;
 
     // Style the top navigation in mobile menu
-    ul#nav {
+    ul.site-nav {
         flex-direction: column;
-        padding: 0 1rem;
-        margin-bottom: 1.5rem;
+        padding-inline: 1rem !important;
+        margin-bottom: 1rem !important;
 
         li {
             margin-bottom: 0.5rem;
@@ -508,10 +454,13 @@ a.up {
             a {
                 display: flex;
                 align-items: center;
-                padding: 0.75rem;
+                height: auto;
+                min-height: 44px;
+                margin: 0;
+                padding: 0.5rem 0.75rem;
                 border-radius: 0.375rem;
                 transition: background-color 0.2s ease;
-                font-size: 1.75rem;
+                font-size: 1.375rem;
                 font-weight: 600;
 
                 @media (prefers-reduced-motion: reduce) {
@@ -532,7 +481,7 @@ a.up {
     }
 
     // Style the sidebar navigation in mobile menu
-    #quickstart {
+    .quickstart {
         margin: 0 1rem 1.5rem;
 
         ul {
@@ -544,7 +493,9 @@ a.up {
                 margin-bottom: 0.25rem;
 
                 a {
-                    display: block;
+                    display: flex;
+                    align-items: center;
+                    min-height: 44px;
                     padding: 0.5rem 0.75rem;
                     color: #454545;
                     text-decoration: none;
@@ -564,28 +515,20 @@ a.up {
         }
     }
 
-    // Style translations in mobile menu
-    #translations {
+    .translations {
         margin: 0 1rem;
 
-        .translations-header {
-            margin-bottom: 0.5rem;
-
-            .translations-label {
-                padding-left: 0.75rem;
-            }
+        summary {
+            min-height: 44px;
+            padding: 0.625rem 0.75rem;
+            border-top: 1px solid #dce5eb;
+            cursor: pointer;
         }
 
-        .translations-list ul {
-            padding-left: 1.5rem;
-
-            li a {
-                padding: 0.25rem 0.5rem;
-
-                &:hover {
-                    background-color: #f8f9fa;
-                }
-            }
+        li a {
+            display: inline-flex;
+            align-items: center;
+            min-height: 44px;
         }
     }
 
@@ -685,96 +628,9 @@ body.mobile-nav-open {
     }
 }
 
-// CSS-only mobile translations collapse
-#translations {
-    .translations-checkbox {
-        display: none;
-    }
-
-    .translations-label {
-        color: #454545;
-        text-decoration: none;
-        padding: 0;
-        border: none;
-        background: none;
-        display: flex;
-        align-items: center;
-        gap: 6px;
+@media (min-width: $breakpoint-desktop-min) and (max-width: $breakpoint-tablet-max) {
+    .translations-header {
         font-size: 114%;
-        font-weight: normal;
-        margin-bottom: 2px;
-        cursor: pointer;
-
-        &:hover {
-            color: #3885B4;
-        }
-
-        .translations-globe {
-            flex-shrink: 0;
-            min-width: 18px;
-            width: 18px;
-            height: 18px;
-        }
-
-        .translations-text {
-            font-size: inherit;
-        }
-
-        .translations-chevron {
-            transition: transform 0.3s ease;
-            flex-shrink: 0;
-            min-width: 12px;
-
-            @media (prefers-reduced-motion: reduce) {
-                transition: none;
-            }
-        }
-    }
-
-    // Mobile behavior: collapsed by default, expanded when checked
-    @media (max-width: $breakpoint-mobile-max) {
-        .translations-list {
-            max-height: 0;
-            overflow: hidden;
-            transition: max-height 0.3s ease;
-
-            @media (prefers-reduced-motion: reduce) {
-                transition: none;
-            }
-        }
-
-        .translations-checkbox:checked + .translations-header .translations-label .translations-chevron {
-            transform: rotate(180deg);
-        }
-
-        .translations-checkbox:checked ~ .translations-list {
-            max-height: 2000px; // Large enough to accommodate all languages
-        }
-    }
-
-    // Very small screens: align globe with list text
-    @media (max-width: 575px) {
-        .translations-label {
-            padding-left: 15px; // Match the margin from #translations ul
-        }
-    }
-
-    // Desktop behavior: always visible
-    @media (min-width: $breakpoint-desktop-min) {
-        .translations-list {
-            display: block;
-        }
-
-        .translations-label {
-            display: none;
-        }
-    }
-
-    // Tablet/intermediate sizes: reduce header font size to match sidebar scale
-    @media (min-width: $breakpoint-desktop-min) and (max-width: $breakpoint-tablet-max) {
-        .translations-header {
-            font-size: 114%; // Match the .mod font-size instead of h3 144%
-        }
     }
 }
 
@@ -843,78 +699,123 @@ body.mobile-nav-open {
     }
 }
 
-// Active Servers box on homepage
+// Homepage introduction and active server counts
+.home-intro {
+    clear: both;
+
+    @media (min-width: $breakpoint-desktop-min) {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        column-gap: 0.875rem;
+
+        > :not(#activity) {
+            grid-column: 1;
+        }
+    }
+
+    h1 {
+        margin-bottom: 0.5rem;
+    }
+}
+
+.home-actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.5rem;
+    margin-bottom: 1rem;
+
+    .btn {
+        display: grid;
+        place-items: center;
+        min-height: 44px;
+        padding-inline: 0.375rem;
+    }
+}
+
 #activity {
-    float: right;
+    align-self: start;
+    grid-column: 2;
+    grid-row: 1 / span 6;
     padding: 10px;
     border: 1px solid #ddd;
-    margin: 0 0 10px 10px;
 
     h3 {
         margin: 0;
     }
 
-    ul {
-        padding-inline-start: 0px;
-    }
-
     .date {
         display: block;
         font-size: 92%;
-        text-align: right;
-        clear: both;
-        margin-top: 40px;
+        text-align: end;
+        margin-top: 0.5rem;
     }
 }
 
-// Mobile responsive styles for Active Servers box
 @media (max-width: $breakpoint-mobile-max) {
+    div#tagline {
+        float: none;
+        text-align: start;
+        font-size: 0.875rem;
+    }
+
+    #news,
+    .home-links {
+        // Individual translated items can place their list marker on either side.
+        padding-inline: 1.25rem;
+    }
+
     #activity {
-        float: right;
-        padding: 6px;
-        margin: 0 0 15px 10px;
-        width: auto;
-        max-width: 45%;
-        box-sizing: border-box;
+        margin-block: 1.25rem;
+        padding: 0;
+        border: 0;
 
         h3 {
-            font-size: 110%;
-            margin-bottom: 8px;
-        }
-
-        span.date {
-            display: none !important; // Hide date on mobile
+            margin-block-end: 0.5rem;
         }
     }
 
-    .date {
-        display: none;
-    }
+    #servers {
+        padding: 0;
+        border-block-end: 1px solid #dce5eb;
 
-    #servers .area {
-        padding: 2px 0;
-        font-size: 95%;
+        .area {
+            position: relative;
+            gap: 0.5rem;
+            padding-inline: 0.25rem;
+            border-block-start: 1px solid #dce5eb;
+            font-size: 1rem;
 
-        .location {
-            width: 80px;
-            height: auto; // Allow height to adjust for wrapped text
-            font-size: 90%;
-            line-height: 1.0; // Very tight line spacing for wrapped text
-            margin-bottom: 4px; // Add spacing between location items
+            .location-img {
+                display: none;
+            }
+
+            .location {
+                display: flex;
+                align-items: center;
+                flex: 1;
+                min-width: 0;
+                min-height: 44px;
+
+                &::after {
+                    position: absolute;
+                    inset: 0;
+                    content: '';
+                }
+
+                &:focus-visible::after {
+                    outline: 2px solid currentColor;
+                    outline-offset: -2px;
+                }
+            }
         }
 
-        .location-img {
-            width: 35px;
-            height: 28px;
+        .count {
+            flex-shrink: 0;
+            margin-inline: 0;
+            font-variant-numeric: tabular-nums;
         }
-    }
-
-    #servers .count {
-        margin: 6px;
-        font-size: 90%;
     }
 }
-
 
 // Italic text styling
 em {
@@ -1343,11 +1244,6 @@ p.serverurls {
     font-size: 0.8em;
 }
 
-#zone_counts td {
-    padding-right: 8px;
-    vertical-align: text-top;
-}
-
 em.beta {
     color: #888;
 }
@@ -1506,6 +1402,36 @@ div.product-group .btn {
     }
 }
 
+.public-site {
+    ntp-zone-chart,
+    ntp-server-chart {
+        display: block;
+    }
+
+    .chart-container,
+    .chart-container svg,
+    #mainbar img {
+        max-width: 100%;
+        height: auto;
+    }
+
+    .legend-container {
+        overflow-x: auto;
+    }
+
+    @media (max-width: $breakpoint-mobile-max) {
+        .block pre {
+            overflow-x: auto;
+            padding: 0.625rem;
+            background: #f2f6f9;
+        }
+
+        .block :not(pre) > code {
+            overflow-wrap: anywhere;
+        }
+    }
+}
+
 // Chart container styles to avoid inline CSS and maintain proper SVG sizing
 .chart-container {
     // Size to the SVG's intrinsic width/height attributes (set in JS)
@@ -1519,8 +1445,7 @@ div.product-group .btn {
     box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
 
     svg {
-        // Don't let Bootstrap's `svg { max-width: 100% }` shrink the chart
-        max-width: none !important;
+        max-width: none;
         display: block;
     }
 }
@@ -1592,6 +1517,13 @@ circle.offset-outside {
 
 .server-points__error {
     color: red;
+}
+
+// Match the monitor name cells while keeping the RTT popover tappable.
+.monitor-rtt-trigger {
+    font: inherit;
+    text-decoration: underline dotted;
+    white-space: normal;
 }
 
 // RTT cell fallback styles (for CSP compliance)

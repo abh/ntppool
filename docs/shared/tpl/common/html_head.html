@@ -1,5 +1,8 @@
 [% title = page.title || 'the internet cluster of ntp servers' %]
 <title>pool.ntp.org: [% title | html %]</title>
+[% IF combust.site == 'ntppool' %]
+<meta name="viewport" content="width=device-width, initial-scale=1">
+[% END %]
 
 [% IF trace_id %]
 <meta name="trace-id" content="[% trace_id | html %]">

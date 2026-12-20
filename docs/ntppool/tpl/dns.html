@@ -1,4 +1,4 @@
-<h2>dns status</h2>
+<h2 id="dns-status-title">dns status</h2>
 
 [% USE time_dur = Time::Duration;
    USE Number.Format
@@ -9,16 +9,11 @@ The DNS data was updated
 <span class="[% master.age_css_class %]">[% master.age_text %] ago</span> (current time: [% now.iso8601 %]).
 </p>
 
-<p>
-
+<div class="table-responsive" role="region" aria-labelledby="dns-status-title" tabindex="0">
 <table id="dnsinfo">
 <tr>
-<td>
-<b>NS</b>
-</td>
-<td>
-<b>Lag</b>
-</td>
+<th scope="col">NS</th>
+<th scope="col">Lag</th>
 </tr>
 
 [% FOR ns = servers %]
@@ -44,5 +39,4 @@ uptime: [% time_dur.duration(ns.status.up) | html %]<br>
 </tr>
 [% END %]
 </table>
-
-</p>
+</div>

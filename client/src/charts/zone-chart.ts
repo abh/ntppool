@@ -138,7 +138,7 @@ export function createZoneChart(
     .attr('y', -5)
     .attr('font-weight', 'bold')
     .attr('font-size', '14px')
-    .text(`Server counts for ${config.name}`);
+    .text(dimensions.width < 420 ? 'Server counts' : `Server counts for ${config.name}`);
 
   // Add legend if showing both versions
   if (config.showBothVersions) {
@@ -173,7 +173,8 @@ function drawGrid(
   yMax: number
 ): void {
   // X-axis grid lines and labels
-  const xTicks = xScale.ticks(CHART_DEFAULTS.ticks.x);
+  const tickCount = Math.min(CHART_DEFAULTS.ticks.x, Math.max(2, Math.floor(width / 60)));
+  const xTicks = xScale.ticks(tickCount);
   const xAxisGroup = g.selectAll<SVGGElement, Date>('g.x-axis')
     .data(xTicks)
     .enter().append('g')
@@ -193,7 +194,7 @@ function drawGrid(
     .attr('dy', '.71em')
     .attr('text-anchor', 'middle')
     .attr('font-size', '12px')
-    .text(xScale.tickFormat(CHART_DEFAULTS.ticks.x));
+    .text(xScale.tickFormat(tickCount));
 
   // Y-axis grid lines and labels
   const yTicks = yMax > 8 ? 8 : yMax;

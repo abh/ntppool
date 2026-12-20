@@ -1,88 +1,74 @@
-/**
- * Simple Mobile Navigation Toggle
- * CSP-compliant mobile navigation for NTP Pool
- */
-
 function initializeMobileNavigation(): void {
-  const toggleButton = document.querySelector('.mobile-nav-toggle') as HTMLButtonElement;
-  const closeButton = document.querySelector('.mobile-nav-close') as HTMLButtonElement;
-  const overlay = document.querySelector('.mobile-nav-overlay') as HTMLElement;
+  const toggle = document.querySelector<HTMLButtonElement>('.mobile-nav-toggle');
+  const close = document.querySelector<HTMLButtonElement>('.mobile-nav-close');
+  const overlay = document.getElementById('mobile-nav');
+  if (!toggle || !close || !overlay) return;
 
-  if (!toggleButton || !closeButton || !overlay) {
-    return;
-  }
+  const toggleButton = toggle;
+  const closeButton = close;
+  const drawerOverlay = overlay;
+  const desktop = window.matchMedia('(min-width: 768px)');
+  const background = document.querySelectorAll<HTMLElement>('#hd, #mainbar, #sidebar, footer');
+  let open = false;
+  toggleButton.hidden = false;
 
-  let isOpen = false;
-  let lastFocusedElement: HTMLElement | null = null;
+  function setOpen(next: boolean, restoreFocus = true): void {
+    open = next;
+    toggleButton.setAttribute('aria-expanded', String(open));
+    drawerOverlay.classList.toggle('active', open);
+    document.body.classList.toggle('mobile-nav-open', open);
+    background.forEach(element => { element.inert = open; });
 
-  function openMenu(): void {
-    if (isOpen) return;
-
-    isOpen = true;
-    lastFocusedElement = document.activeElement as HTMLElement;
-
-    toggleButton.classList.add('active');
-    toggleButton.setAttribute('aria-expanded', 'true');
-    overlay.classList.add('active');
-    document.body.classList.add('mobile-nav-open');
-
-    // Focus close button after animation (or immediately if reduced motion)
-    const delay = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 300;
-    setTimeout(() => closeButton.focus(), delay);
-  }
-
-  function closeMenu(): void {
-    if (!isOpen) return;
-
-    isOpen = false;
-
-    toggleButton.classList.remove('active');
-    toggleButton.setAttribute('aria-expanded', 'false');
-    overlay.classList.remove('active');
-    document.body.classList.remove('mobile-nav-open');
-
-    // Restore focus
-    if (lastFocusedElement) {
-      lastFocusedElement.focus();
+    if (open) {
+      closeButton.focus();
+    } else if (restoreFocus) {
+      const target = desktop.matches ? document.querySelector<HTMLElement>('#sidebar h1 a') : toggleButton;
+      target?.focus({ preventScroll: true });
     }
   }
 
-  function toggleMenu(): void {
-    if (isOpen) {
-      closeMenu();
-    } else {
-      openMenu();
-    }
-  }
+  toggleButton.addEventListener('click', () => setOpen(!open));
+  closeButton.addEventListener('click', () => setOpen(false));
 
-  // Event listeners
-  toggleButton.addEventListener('click', toggleMenu);
-  closeButton.addEventListener('click', closeMenu);
+  drawerOverlay.addEventListener('click', event => {
+    if (event.target === drawerOverlay) setOpen(false);
 
-  // Close on overlay click (outside menu content)
-  overlay.addEventListener('click', (e) => {
-    if (e.target === overlay) {
-      closeMenu();
+    const link = (event.target as Element).closest<HTMLAnchorElement>('a[href]');
+    if (link?.hash && link.origin === location.origin &&
+        link.pathname === location.pathname && link.search === location.search) {
+      setOpen(false, false);
     }
   });
 
-  // Keyboard support
-  document.addEventListener('keydown', (e) => {
-    if (isOpen && e.key === 'Escape') {
-      e.preventDefault();
-      closeMenu();
+  document.addEventListener('keydown', event => {
+    if (!open || event.defaultPrevented) return;
+
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      setOpen(false);
+    }
+
+    if (event.key === 'Tab') {
+      const focusable = Array.from(drawerOverlay.querySelectorAll<HTMLElement>(
+        'a[href], button:not(:disabled), summary, input:not([type="hidden"]):not(:disabled)'
+      )).filter(element => element.getClientRects().length > 0 &&
+        (element.matches('summary') || !element.closest('details:not([open])')));
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      const active = document.activeElement;
+      const backwards = event.shiftKey;
+      if (active === (backwards ? first : last) || !drawerOverlay.contains(active)) {
+        event.preventDefault();
+        (backwards ? last : first)?.focus();
+      }
     }
   });
 
-  // Close menu when window becomes desktop size
   window.addEventListener('resize', () => {
-    if (window.innerWidth >= 768 && isOpen) {
-      closeMenu();
-    }
+    if (desktop.matches && open) setOpen(false);
   });
 }
 
-// Initialize when DOM is ready
 if (document.readyState === 'loading') {
   document.addEventListener('DOMContentLoaded', initializeMobileNavigation);
 } else {

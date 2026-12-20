@@ -4,7 +4,8 @@
 
 
 <div class="block">
-	<h1>[% zone.description %] [% IF zone.dns %] &#8212; [% zone.fqdn %][% END %]</h1>
+	<h1>[% zone.description %]</h1>
+	[% IF zone.dns %]<p class="text-body-secondary"><code>[% zone.fqdn %]</code></p>[% END %]
 
 	[% IF zone.dns and !zone.children and (zone.server_counts.total || 0) < 50 %]
 	<p>
@@ -19,15 +20,16 @@
 	[% IF zone.dns and zone.parents.0.dns and (zone.server_counts.total || 0) >= 6 %]
 	<p>
 	To use this specific pool zone, add the following to your ntp.conf file:
+	</p>
 
 	[% IF (zone.server_counts.total || 0) >= 20  %]
 
-	<pre>[% FOR i = [0..max_zone_number] %]
+	<pre tabindex="0">[% FOR i = [0..max_zone_number] %]
 	   server [% i %].[% zone.fqdn %][%- END %]</pre>
 
 	[% ELSE # server count >= 6 and < 20  %]
 
-	<pre>
+	<pre tabindex="0">
 	[%- i = combust.random_subzone_ids(1) %]
 	   server [% i %].[% zone.fqdn %]
 	[%- FOR i = combust.random_subzone_ids(2) %]
@@ -35,7 +37,6 @@
 
 	[% END  # server_count >= 20 %]
 
-	</p>
 	[% ELSIF (zone.parents.0.dns)  %]
 	<p>
 
@@ -50,7 +51,7 @@
 
 	</p>
 
-	<pre>[% FOR i = [0..max_zone_number] %]
+	<pre tabindex="0">[% FOR i = [0..max_zone_number] %]
 	   server [% i %].[% parent.fqdn %][%- END %]</pre>
 
 	[% END %]
@@ -64,15 +65,14 @@
         our <a href="/vendors.html">information for vendors</a>.
         </p>
 
-        <table id="zone_counts">
-        <tr>
+        <div class="row row-cols-1 row-cols-sm-2">
 
         [% FOR ip_version = [ "v4", "v6" ];
             server_count = ip_version == 'v4' ? zone.server_counts.ipv4 : zone.server_counts.ipv6;
 
          %]
 
-        <td>
+        <div class="col">
            <h4>IP[% ip_version %]</h4>
 	<p>
 
@@ -93,9 +93,9 @@
 	[% END %]
 	</p>
 
-        </td>
+        </div>
         [% END %]
-        </tr></table>
+        </div>
 
 	[% IF zone.parents.0 %]
 	<p>

@@ -4,19 +4,23 @@
     [% PROCESS tpl/common/html_head.html %]
   </head>
 
-<body>
+<body[% IF combust.site == 'ntppool' %] class="public-site"[% END %]>
 
 <div class="container">
 	<div id="hd" class="row">
 		<div class="col-12 d-flex justify-content-between align-items-center">
 			<h1>pool.ntp.org</h1>
+			[% IF combust.site == 'ntppool' %]
+			<a class="public-mobile-brand d-md-none" href="[% combust.www_url("/") %]">
+				<img src="[% combust.static_url('/images/logo-2019-wide@x2.png') %]" width="122" height="39" alt="NTP Pool Project">
+			</a>
+			[% ELSE %]
 			<h1 class="d-md-none"><a href="[% combust.www_url("/") %]">NTP Pool</a></h1>
+			[% END %]
 
-			<!-- Mobile burger menu button -->
-			<button class="mobile-nav-toggle d-md-none" type="button" aria-label="Toggle navigation" aria-expanded="false">
-				<span class="burger-line"></span>
-				<span class="burger-line"></span>
-				<span class="burger-line"></span>
+			<button class="mobile-nav-toggle d-md-none" type="button" aria-label="[% 'Menu' | l | html %]" aria-controls="mobile-nav" aria-expanded="false" hidden>
+				<span class="burger-icon" aria-hidden="true"></span>
+				[% 'Menu' | l %]
 			</button>
 		</div>
 		[% PROCESS "tpl/common/development_notice.html" %]
@@ -24,16 +28,16 @@
 
 	<!-- Mobile navigation overlay -->
 	<div class="mobile-nav-overlay d-md-none" id="mobile-nav">
-		<div class="mobile-nav-content">
+		<div class="mobile-nav-content" role="dialog" aria-modal="true" aria-labelledby="mobile-nav-title">
 			<div class="mobile-nav-header">
-				<h2><a href="[% combust.www_url("/") %]">NTP Pool Project</a></h2>
-				<button class="mobile-nav-close" type="button" aria-label="Close navigation">
-					<span>&times;</span>
+				<h2 id="mobile-nav-title"><a href="[% combust.www_url("/") %]">NTP Pool Project</a></h2>
+				<button class="mobile-nav-close" type="button" aria-label="[% 'Close navigation' | l | html %]">
+					<span aria-hidden="true">&times;</span>
 				</button>
 			</div>
 			<nav class="mobile-nav-body">
 				[% PROCESS tpl/navigation_topbar.html %]
-				[% sidebar_context = '-mobile'; PROCESS tpl/navigation_sidebar.html %]
+				[% sidebar_context = 'mobile'; PROCESS tpl/navigation_sidebar.html %]
 			</nav>
 		</div>
 	</div>
@@ -43,7 +47,7 @@
 		<div id="sidebar" class="col-md-3 d-none d-md-block">
 			<h1><a href="[% combust.www_url("/") %]">NTP Pool Project</a></h1>
 			<div id="navigation-container">
-				[% sidebar_context = '-desktop'; PROCESS tpl/navigation_sidebar.html %]
+				[% sidebar_context = 'desktop'; PROCESS tpl/navigation_sidebar.html %]
 			</div>
 		</div>
 
@@ -53,7 +57,14 @@
 			<div class="d-none d-md-block" id="topbar-navigation">
 				[% PROCESS tpl/navigation_topbar.html %]
 			</div>
-			<br class="clearboth">
+			[% IF combust.site == 'ntppool' %]
+			<noscript>
+				<nav class="mobile-nav-body d-md-none" aria-label="[% 'Menu' | l | html %]">
+					[% PROCESS tpl/navigation_topbar.html %]
+				</nav>
+			</noscript>
+			[% END %]
+			<br class="clearboth d-none d-md-block">
 			[% content %]
 		</div>
 	</div>

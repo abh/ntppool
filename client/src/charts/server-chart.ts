@@ -163,7 +163,7 @@ export function createServerChart(
     .attr('y', -5)
     .attr('font-weight', 'bold')
     .attr('font-size', '14px')
-    .text(`Offset and scores for ${data.server.ip}`);
+    .text(totalWidth < 420 ? 'Offset and scores' : `Offset and scores for ${data.server.ip}`);
 
   // Create legend if specified and monitors data is available
   if (config.legend && data.monitors && data.monitors.length > 0) {
@@ -256,7 +256,7 @@ function drawGrid(
   const domain = xScale.domain();
   const timeRange = (domain[0] && domain[1]) ? domain[1].getTime() - domain[0].getTime() : 24 * 60 * 60 * 1000;
   const oneDay = 24 * 60 * 60 * 1000;
-  const xTicks = timeRange <= oneDay ? 6 : 5; // Fewer ticks for longer ranges
+  const xTicks = Math.min(timeRange <= oneDay ? 6 : 5, Math.max(2, Math.floor(width / 72)));
 
   const xAxisGroup = g.selectAll<SVGGElement, Date>('g.x-axis')
     .data(xScale.ticks(xTicks))
@@ -991,12 +991,15 @@ function createMonitorRow(monitor: Monitor, includeRtt: boolean, threeColumn = f
 
   // Add popover with RTT data for monitors in "other statuses" table (3-column layout without RTT column)
   if (threeColumn && !includeRtt && monitor.avg_rtt !== undefined) {
-    nameCell.setAttribute('data-bs-toggle', 'popover');
-    nameCell.setAttribute('data-bs-trigger', 'hover');
-    nameCell.setAttribute('data-bs-placement', 'top');
-    nameCell.setAttribute('data-bs-content', `RTT: ${monitor.avg_rtt.toFixed(1)}ms`);
-    // Remove title attribute to prevent native tooltip conflicts
-    // Keep normal cursor (no special cursor styling)
+    const rttTrigger = document.createElement('button');
+    rttTrigger.type = 'button';
+    rttTrigger.className = 'btn btn-link p-0 text-start align-baseline monitor-rtt-trigger';
+    rttTrigger.textContent = displayName;
+    rttTrigger.setAttribute('data-bs-toggle', 'popover');
+    rttTrigger.setAttribute('data-bs-trigger', 'hover click');
+    rttTrigger.setAttribute('data-bs-placement', 'top');
+    rttTrigger.setAttribute('data-bs-content', `RTT: ${monitor.avg_rtt.toFixed(1)}ms`);
+    nameCell.replaceChildren(rttTrigger);
   }
 
   row.appendChild(nameCell);

@@ -5,6 +5,7 @@
 
 import { BaseChartComponent } from './base-chart.js';
 import { createServerChart } from '@/charts/server-chart.js';
+import { CHART_DEFAULTS } from '@/utils/chart-utils.js';
 import type { ServerScoreHistoryResponse } from '@/types/index.js';
 
 /**
@@ -160,16 +161,13 @@ export class ServerChartComponent extends BaseChartComponent {
         legend: legendElement,
         showTooltips: true,
         responsive: true,
-        width: this.options.width,
+        width: this.plotWidth(2 * CHART_DEFAULTS.padding.horizontal),
         height: this.options.height,
         showOnlyActiveTesting: this.shouldShowLegendOnly(),
         developerMode: this.isDeveloperMode,
         // Only the full chart has the note with the toggle
         showAllOffsets: this.shouldShowLegend() && this.showAllOffsets
       });
-
-      // Update container dimensions
-      this.updateContainerDimensions();
 
       // The small static graph has no legend and no controls
       this.updateOffsetRangeNote(this.shouldShowLegend() && result.offsetAxisNarrowed, result.outsideOffsetAxis);
@@ -242,6 +240,9 @@ export class ServerChartComponent extends BaseChartComponent {
 
     this.legendContainer = document.createElement('div');
     this.legendContainer.className = 'legend-container';
+    this.legendContainer.tabIndex = 0;
+    this.legendContainer.setAttribute('role', 'region');
+    this.legendContainer.setAttribute('aria-label', 'Monitoring station legend');
 
     // Always use direct DOM attachment (inherit-styles="true" in all templates)
     this.appendChild(this.legendContainer);
@@ -251,27 +252,6 @@ export class ServerChartComponent extends BaseChartComponent {
     if (this.legendContainer) {
       this.removeChild(this.legendContainer);
       delete this.legendContainer;
-    }
-  }
-
-  private updateContainerDimensions(): void {
-    const svg = this.chartContainer.querySelector('svg');
-    if (svg) {
-      // Calculate total dimensions from chart content + padding
-      const totalWidth = this.options.width + (45 * 2);   // Chart width + horizontal padding
-      const totalHeight = this.options.height + (19 * 2); // Chart height + vertical padding
-
-
-      // Set specific dimensions to avoid scaling issues
-      svg.setAttribute('width', totalWidth.toString());
-      svg.setAttribute('height', totalHeight.toString());
-      svg.setAttribute('viewBox', `0 0 ${totalWidth} ${totalHeight}`);
-      svg.setAttribute('preserveAspectRatio', 'xMidYMid meet');
-
-      // Set CSS dimensions to match exactly
-      svg.setAttribute('width', totalWidth.toString());
-      svg.setAttribute('height', totalHeight.toString());
-
     }
   }
 

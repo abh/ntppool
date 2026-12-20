@@ -148,9 +148,11 @@ for filters and fields.</p>
 [%# Hidden until server-points has data; it stays hidden without javascript
     or when there are no global or zone points. %]
 <div id="client-distribution" hidden>
-<h3>Client distribution</h3>
+<h3 id="client-distribution-title">Client distribution</h3>
 [% page.js.push("module:server-points.js"); %]
+<div class="table-responsive" role="region" aria-labelledby="client-distribution-title" tabindex="0">
 <server-points serverip="[% server_data.ip %]" section="client-distribution" apiurl="[% combust.www_url('/api/data/server/dns/answers/zone/') %]"></server-points>
+</div>
 
 <p>
 The units are in permyriad (&pertenk;, 1/10000). "100" equals one percent of the DNS answers from the zone.<br>

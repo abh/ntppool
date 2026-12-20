@@ -126,15 +126,12 @@ export class ZoneChartComponent extends BaseChartComponent {
         name: this.getZone() || 'Zone',
         ipVersion: this.getIpVersion(),
         showBothVersions: this.shouldShowBothVersions(),
-        width: this.options.width,
+        width: this.plotWidth(),
         height: this.options.height
       };
 
 
       createZoneChart(this.chartContainer, this.data as ZoneCountsResponse, chartOptions);
-
-      // Update container dimensions
-      this.updateContainerDimensions();
 
       // Add zone info display
       this.addZoneInfo();
@@ -147,19 +144,6 @@ export class ZoneChartComponent extends BaseChartComponent {
 
 
   // Private helper methods
-
-  private updateContainerDimensions(): void {
-    const svg = this.chartContainer.querySelector('svg');
-    if (svg) {
-
-      // Use fixed dimensions from HTML attributes instead of responsive 100%
-      svg.setAttribute('width', this.options.width.toString());
-      svg.setAttribute('height', this.options.height.toString());
-      svg.setAttribute('viewBox', `0 0 ${this.options.width} ${this.options.height}`);
-      svg.setAttribute('preserveAspectRatio', 'xMidYMid meet');
-
-    }
-  }
 
   private addZoneInfo(): void {
     // Remove existing zone info

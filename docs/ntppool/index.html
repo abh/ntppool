@@ -1,6 +1,13 @@
 <div id="tagline">pool.ntp.org: <bdi>[% 'public ntp time server for everyone' | l %]</bdi></div>
 
-<h3 dir="auto">[% 'Introduction' | l %]</h3>
+[% BLOCK homepage_actions %]
+        <div class="home-actions d-md-none">
+            <a class="btn btn-primary" href="[% language_url('/use.html') %]">[% 'Use the pool' | l %]</a>
+            <a class="btn btn-outline-primary" href="[% language_url('/join.html') %]">[% 'Join the pool' | l %]</a>
+        </div>
+[% END %]
+
+[% BLOCK homepage_activity %]
 	<div id="activity">
 		<h3 dir="auto">[% 'Active Servers' | l %]</h3>
 		<ul id="servers">
@@ -12,9 +19,7 @@
                                    IF zone.name == '.'; zone_class = "all-servers"; END; ""
                                 %]
 				<span class="location-img [% zone.name %] [% zone_class %]-img"></span>
-                                <span class="location [% zone.name %] [% zone_class %]">
-				<a href="[% zone.url %]" dir="auto">[% zone.description | l %]</a>
-                                </span>
+                                <a class="location [% zone.name %] [% zone_class %]" href="[% zone.url %]" dir="auto">[% zone.description | l %]</a>
                                 <span class="count">[% zone.server_count %]</span>
 			</li>
                         [% END %]
@@ -22,8 +27,12 @@
 		</ul>
 		<span class="date">As of [% USE date; date.format(date.now, '%Y-%m-%d'); %]</span>
 	</div>
+[% END %]
 
+<div class="home-intro">
+    <h1 dir="auto">[% 'Introduction' | l %]</h1>
     [% PROCESS homepage/intro.html %]
+</div>
 
 <a href="#top" class="up" dir="auto">[% 'go up' | l %]</a>
 
@@ -58,7 +67,7 @@
 
 <a name="links"></a>
 	<h3 dir="auto">[% 'Links' | l %]</h3>
-	<ul>
+	<ul class="home-links">
                 <li dir="auto"><a href="/tos.html">[% 'Terms of service' | l %]</a>
                 </li>
 
