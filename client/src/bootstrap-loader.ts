@@ -16,6 +16,16 @@ export interface BootstrapModalStatic {
   getInstance(element: Element): BootstrapModal | null;
 }
 
+interface BootstrapPopover {
+  hide(): void;
+  dispose(): void;
+}
+
+interface BootstrapPopoverStatic {
+  getInstance(element: Element): BootstrapPopover | null;
+  getOrCreateInstance(element: Element): BootstrapPopover;
+}
+
 // Extend Window interface to include bootstrap
 declare global {
   interface Window {
@@ -23,7 +33,7 @@ declare global {
       Dropdown?: any;
       Alert?: any;
       Collapse?: any;
-      Popover?: any;
+      Popover?: BootstrapPopoverStatic;
       Modal?: BootstrapModalStatic;
     };
   }
@@ -49,6 +59,14 @@ function hasBootstrapComponents(): boolean {
  * Initialize Bootstrap if needed
  */
 export async function initializeBootstrap(): Promise<void> {
+  document.addEventListener('click', event => {
+    const target = event.target;
+    if (!(target instanceof Node)) return;
+    document.querySelectorAll('.monitor-rtt-trigger[aria-describedby]').forEach(trigger => {
+      if (!trigger.contains(target)) window.bootstrap?.Popover?.getInstance(trigger)?.hide();
+    });
+  });
+
   // Charts build their legend popovers after the chart data loads, which is
   // after the bundle's own page-load initialization. Listen for them whether
   // or not the page had other Bootstrap components at load time.
@@ -59,7 +77,7 @@ export async function initializeBootstrap(): Promise<void> {
 
     // After Bootstrap loads, manually initialize the specific popovers
     if (customEvent.detail && customEvent.detail.popovers) {
-      await initializeSpecificPopovers(customEvent.detail.popovers);
+      initializeSpecificPopovers(customEvent.detail.popovers);
     }
   });
 
@@ -69,6 +87,14 @@ export async function initializeBootstrap(): Promise<void> {
   }
 
   await loadBootstrapBundle();
+}
+
+export function disposeRTTPopovers(container: Element): void {
+  container.querySelectorAll('.monitor-rtt-trigger').forEach(trigger => {
+    const popover = window.bootstrap?.Popover?.getInstance(trigger);
+    popover?.hide();
+    popover?.dispose();
+  });
 }
 
 /**
@@ -96,14 +122,12 @@ export async function loadBootstrapBundle(): Promise<void> {
 /**
  * Initialize specific popover elements after Bootstrap is loaded
  */
-async function initializeSpecificPopovers(elements: Element[]): Promise<void> {
-  // Wait a bit to ensure Bootstrap is fully initialized
-  await new Promise(resolve => setTimeout(resolve, 100));
-
+function initializeSpecificPopovers(elements: Element[]): void {
   try {
     // Use globally available Bootstrap.Popover
     if (typeof window !== 'undefined' && window.bootstrap && window.bootstrap.Popover) {
       elements.forEach(element => {
+        if (!element.isConnected) return;
         try {
           // The bundle's page-load init may already have bound this element
           // (when it was imported after the legend was built); reuse it.

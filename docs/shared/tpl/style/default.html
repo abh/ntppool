@@ -61,6 +61,7 @@
 			<noscript>
 				<nav class="mobile-nav-body d-md-none" aria-label="[% 'Menu' | l | html %]">
 					[% PROCESS tpl/navigation_topbar.html %]
+					[% INCLUDE tpl/navigation_sidebar.html sidebar_context = 'mobile' %]
 				</nav>
 			</noscript>
 			[% END %]

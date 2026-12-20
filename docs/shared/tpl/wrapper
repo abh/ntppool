@@ -4,6 +4,15 @@
        combust.www_url("/" _ current_language _ url);
    END;
 
+   MACRO navigation_label(short_label, fallback_label) BLOCK;
+       translated = BLOCK; short_label | l; END;
+       IF current_language != 'en' AND translated == short_label;
+           fallback_label | l;
+       ELSE;
+           translated;
+       END;
+   END;
+
    content = PROCESS $template;
 
    #USE Dumper; Dumper.dump_html(page template)

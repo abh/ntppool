@@ -121,6 +121,25 @@ msgstr "What do the graphs mean?"
 msgid  "CSV log"
 msgstr "CSV log"
 
+# Public navigation
+msgid  "Menu"
+msgstr "Menu"
+
+msgid  "Close navigation"
+msgstr "Close navigation"
+
+msgid  "Use the pool"
+msgstr "Use the pool"
+
+msgid  "Join the pool"
+msgstr "Join the pool"
+
+msgid  "Manage servers"
+msgstr "Manage servers"
+
+msgid  "Browse zones"
+msgstr "Browse zones"
+
 # tpl/navigation_sidebar.html
 msgid  "News"
 msgstr "News"

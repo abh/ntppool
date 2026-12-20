@@ -4,6 +4,7 @@
  */
 
 import { BaseChartComponent } from './base-chart.js';
+import { disposeRTTPopovers } from '@/bootstrap-loader.js';
 import { createServerChart } from '@/charts/server-chart.js';
 import { CHART_DEFAULTS } from '@/utils/chart-utils.js';
 import type { ServerScoreHistoryResponse } from '@/types/index.js';
@@ -44,6 +45,11 @@ export class ServerChartComponent extends BaseChartComponent {
 
     // Set up developer mode keypress handler
     this.setupDeveloperMode();
+  }
+
+  override disconnectedCallback(): void {
+    this.removeLegendContainer();
+    super.disconnectedCallback();
   }
 
   override attributeChangedCallback(name: string, oldValue: string | null, newValue: string | null): void {
@@ -250,6 +256,7 @@ export class ServerChartComponent extends BaseChartComponent {
 
   private removeLegendContainer(): void {
     if (this.legendContainer) {
+      disposeRTTPopovers(this.legendContainer);
       this.removeChild(this.legendContainer);
       delete this.legendContainer;
     }

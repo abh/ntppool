@@ -18,6 +18,7 @@ import {
   clearContainer
 } from '@/utils/chart-utils.js';
 import { createHoverDebouncer, DEFAULT_HOVER_DEBOUNCE_DELAY } from '@/utils/debounce-utils.js';
+import { disposeRTTPopovers } from '@/bootstrap-loader.js';
 import type {
   ServerScoreHistoryResponse,
   ServerHistoryPoint,
@@ -164,6 +165,11 @@ export function createServerChart(
     .attr('font-weight', 'bold')
     .attr('font-size', '14px')
     .text(totalWidth < 420 ? 'Offset and scores' : `Offset and scores for ${data.server.ip}`);
+
+  if (config.legend) {
+    disposeRTTPopovers(config.legend);
+    clearContainer(config.legend);
+  }
 
   // Create legend if specified and monitors data is available
   if (config.legend && data.monitors && data.monitors.length > 0) {
@@ -567,9 +573,6 @@ function createLegend(
   // Sort monitors and group by status
   const sortedMonitors = sortMonitors(filteredMonitors);
   const statusGroups = groupMonitorsByStatus(sortedMonitors);
-
-  // Clear container
-  clearContainer(legendContainer);
 
   // Create single table with multi-column layout
   createSingleTableLegend(legendContainer, statusGroups, chartGroup, sharedDebouncer);
@@ -996,7 +999,9 @@ function createMonitorRow(monitor: Monitor, includeRtt: boolean, threeColumn = f
     rttTrigger.className = 'btn btn-link p-0 text-start align-baseline monitor-rtt-trigger';
     rttTrigger.textContent = displayName;
     rttTrigger.setAttribute('data-bs-toggle', 'popover');
-    rttTrigger.setAttribute('data-bs-trigger', 'hover click');
+    const canHover = window.matchMedia('(hover: hover) and (pointer: fine)').matches;
+    rttTrigger.setAttribute('data-bs-trigger', canHover ? 'hover focus' : 'click');
+    rttTrigger.setAttribute('data-bs-animation', 'false');
     rttTrigger.setAttribute('data-bs-placement', 'top');
     rttTrigger.setAttribute('data-bs-content', `RTT: ${monitor.avg_rtt.toFixed(1)}ms`);
     nameCell.replaceChildren(rttTrigger);

@@ -113,6 +113,14 @@ test("mobile navigation restores focus and keeps collapsed translations out of t
   await german.tap();
   await expect(page).toHaveURL(/\/de\/use.html$/);
   await expectNoPageOverflow(page);
+  await toggle.tap();
+  await expect(drawer.getByRole("link", { name: "Wie kann man pool.ntp.org benutzen?" })).toBeVisible();
+  await expect(drawer.getByRole("link", { name: "Wie kann man sich an pool.ntp.org beteiligen?" })).toBeVisible();
+  await page.goto("/de/");
+  const actions = page.locator(".home-actions");
+  await expect(actions.getByRole("link", { name: "Wie kann man pool.ntp.org benutzen?" })).toBeVisible();
+  await expect(actions.getByRole("link", { name: "Wie kann man sich an pool.ntp.org beteiligen?" })).toBeVisible();
+  await expectNoPageOverflow(page);
   await page.goto("/en/use.html");
   await expect.poll(() => page.locator("#mainbar pre").evaluateAll(
     examples => examples.some(example => example.scrollWidth > example.clientWidth),
@@ -144,7 +152,7 @@ test("the zone and score charts fit a narrow phone after rendering", async ({ pa
     json: {
       server: { ip: serverIP },
       history: timestamps.map(ts => ({ ts, offset: 0.001, score: 19, step: 1, monitor_id: 1 })),
-      monitors: [{ id: 1, name: "Example monitor", type: "monitor", status: "active", score: 19, ts: "2025-12-01T00:00:00Z" }],
+      monitors: [{ id: 1, name: "Example monitor", type: "monitor", status: "candidate", score: 19, ts: "2025-12-01T00:00:00Z", avg_rtt: 8.5 }],
     },
   }));
   for (const [url, chart] of [
@@ -164,6 +172,28 @@ test("the zone and score charts fit a narrow phone after rendering", async ({ pa
     await page.setViewportSize({ width: 700, height: 320 });
     await expect.poll(async () => Number(await plot.getAttribute("width"))).toBeGreaterThan(portraitWidth);
     await expectNoPageOverflow(page);
+
+    if (chart === "ntp-server-chart") {
+      const popover = page.getByRole("tooltip").filter({ hasText: "RTT: 8.5ms" });
+      const rtt = page.getByRole("button", { name: "Example monitor" });
+      await expect.poll(() => rtt.evaluate(element =>
+        Boolean(Reflect.get(window, "bootstrap")?.Popover?.getInstance(element))
+      )).toBe(true);
+      await rtt.tap();
+      await expect(popover).toBeVisible();
+      await rtt.tap();
+      await expect(popover).toHaveCount(0);
+      await rtt.tap();
+      await expect(popover).toBeVisible();
+      await page.locator(".score-history-help > p").tap();
+      await expect(popover).toHaveCount(0);
+      await rtt.tap();
+      await expect(popover).toBeVisible();
+      await page.setViewportSize({ width: 320, height: 700 });
+      await expect.poll(async () => Number(await plot.getAttribute("width"))).toBe(portraitWidth);
+      await expect(popover).toHaveCount(0);
+      await expectNoPageOverflow(page);
+    }
   }
 });
 
@@ -173,7 +203,13 @@ test.describe("with JavaScript disabled", () => {
   test("mobile score pages keep site navigation and the graph fallback", async ({ page }) => {
     const serverIP = process.env.NTP_SCORES_TEST_IP || "216.239.35.4";
     await page.goto(`/scores/${serverIP}`);
-    await expect(page.getByRole("navigation", { name: "Menu" }).getByRole("link", { name: "Use the pool" })).toBeVisible();
+    const nav = page.getByRole("navigation", { name: "Menu" });
+    await expect(nav.getByRole("link", { name: "Use the pool" })).toBeVisible();
+    await expect(nav.getByRole("link", { name: "News" })).toBeVisible();
+    const german = nav.getByRole("link", { name: "Deutsch" });
+    await expect(german).toBeHidden();
+    await nav.getByText("Translations", { exact: true }).tap();
+    await expect(german).toBeVisible();
     await expect(page.locator(".mobile-nav-toggle")).toBeHidden();
     await expect(page.locator("#graph_noscript img")).toBeVisible();
     await expectNoPageOverflow(page);
