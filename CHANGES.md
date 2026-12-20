@@ -4,6 +4,34 @@ All notable changes to the NTP Pool Project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
+## prod-2026.12.4
+
+### Website
+
+- The public site now works on phones. Pages fit the screen, and a menu
+  button opens the navigation and translations. It works from the
+  keyboard, and the links are still there with JavaScript off.
+- On phones, the homepage has "Use the pool" and "Join the pool" buttons
+  above the list of active servers.
+- Zone and score graphs fit the width of the screen. Wide configuration
+  examples and the DNS status table scroll on their own.
+- On touch screens, tap a monitor name in the score graph legend to see
+  its round-trip time when the legend has no RTT column for it.
+- The "Use" and "Join" links at the top of each page are now translated.
+
+### Accounts and servers
+
+- Fix: server score pages no longer show the account ID next to the
+  account name. On the management site, the account ID appears in the
+  page footer next to the server ID (thanks Jeff Geerling).
+- Fix: account owners can now clear the page URL when turning off their
+  public profile, instead of the empty value being ignored. The account
+  form notes that a public profile requires a page URL.
+- Fix: unnamed accounts now show a fallback label (organization name or
+  account ID) instead of a blank name in the sidebar, team page,
+  move-servers picker, invitations, delete confirmation, and invoice
+  pages.
+
 ## prod-2026.12.3
 
 ### Server score pages
