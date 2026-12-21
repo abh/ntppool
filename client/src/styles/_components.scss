@@ -1087,6 +1087,10 @@ p.develwarning {
 
 #dnsinfo td {
     padding: 8px;
+
+    &.dns-family {
+        padding-left: 2em;
+    }
 }
 
 // Server history styles
