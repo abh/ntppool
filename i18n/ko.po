@@ -94,11 +94,23 @@ msgstr "%1에 대한 통계"
 msgid  "Not active in the pool, monitoring only"
 msgstr "풀에서 활성화되지 않고 모니터링만 함"
 
+msgid  "Not in the pool now, the score is too low"
+msgstr "점수가 너무 낮아서 현재 풀에 없습니다"
+
+msgid  "Not in the pool now, the server is being removed"
+msgstr "서버가 제거 중이므로 현재 풀에 없습니다"
+
+msgid  "Removed from the pool"
+msgstr "풀에서 제거됨"
+
 msgid  "Zones:"
 msgstr "지역:"
 
 msgid  "This server is <span class=\"deletion\">scheduled for deletion</span> on %1."
 msgstr "이 서버는 %1 에 <span class=\"deletion\">삭제될 예정</span>입니다."
+
+msgid  "This server was <span class=\"deletion\">scheduled for deletion</span> on %1."
+msgstr "이 서버는 %1 에 <span class=\"deletion\">삭제될 예정</span>이었습니다."
 
 msgid  "Current score: %1 (only servers with a score higher than %2 are used in the pool)"
 msgstr "현재 점수: %1 (%2점이 넘는 서버들만 풀에 사용됩니다.)"
@@ -108,6 +120,25 @@ msgstr "그래프가 의미하는 것은?"
 
 msgid  "CSV log"
 msgstr "CSV 로그"
+
+# Public navigation
+msgid  "Menu"
+msgstr "메뉴"
+
+msgid  "Close navigation"
+msgstr "내비게이션 닫기"
+
+msgid  "Use the pool"
+msgstr "풀 사용하기"
+
+msgid  "Join the pool"
+msgstr "풀 참여하기"
+
+msgid  "Manage servers"
+msgstr "서버 관리"
+
+msgid  "Browse zones"
+msgstr "지역 탐색"
 
 # tpl/navigation_sidebar.html
 msgid  "News"
